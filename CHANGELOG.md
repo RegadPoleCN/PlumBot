@@ -2,6 +2,48 @@
 
 本项目的显著变更记录在此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [3.0.0] - 2026-12-02
+
+v3 架构重写的首个正式版。完整的功能与配置清单见 [CHANGELOG.md 的 `3.0.0-beta2` / `3.0.0-beta1` 两段](https://github.com/RegadPoleCN/PlumBot/blob/v3/CHANGELOG.md)；本段概述 3.0 的主要变化、升级须知，以及 beta2 之后合入的稳定性与安全修复。
+
+### 3.0 主要变化
+- 独立 `:api` 契约模块与 Bukkit / Velocity / Hytale 三端宿主；OneBot v11 与 MiraiMC 两种协议适配。
+- 新增独立 `:render` 渲染门户：AWT 与 Playwright 双引擎，17 条 route 以 `render-protocol.json` 为协议清单。
+- 配置升级到 `config_version: 2`：图片开关收口到 `render.outputs.*`，指令配置收口到 `command` 段，旧配置在启动时自动迁移。
+- 数据库的 `user_id` 统一按字符串处理；图片发送接口返回布尔结果，通过 `PlumBotAPI` 发送失败时抛 `BotMessageSendException`。
+- 移除旧渲染实现与 `kotlin-reflect` 依赖；前端工作区不再随主仓库分发，`plumbot-web-sdk` 与官方模板由 PlumBot-Web 独立发布。
+
+### 升级须知
+- 升级前备份 `config.yml`、`messages.yml` 与数据库。旧配置会按 `config_version` 自动迁移，缺失的新键由内置模板补齐。
+- 运行时必须为 JDK 25（产物 class 版本 69），JDK 21 及以下无法加载。
+- 附属插件与外部实现：`Binding.bindingTime` 现在可为 `null`（仅表示库中时间字段损坏，应显示「未知」）；`PlatformContext.dispatchConsoleCommand` 已弃用，请迁移到 `dispatchConsoleCommandEcho`；新增的 `IDatabase.getBindsByNames` 与 `PlatformConfig.getDoubleOrNull` 均带默认实现，外部实现无需立即改动。
+- 使用 Playwright 前先执行 `/plumbot render doctor`，缺浏览器时用 `/plumbot render install` 安装；官方模板的 Release 不能标记 prerelease，否则 `releases/latest` 不会指向它。
+
+### Added
+- 远程控制台可按群限制：`feature.remote_console.groups` 留空保持向后兼容，配置后仅名单内的群可执行指令。
+- 远程控制台回显总超时 `feature.remote_console.echo_timeout_ms`（默认 10000 ms，`<=0` 按默认值处理），超时后释放并发额度并单独提示。
+- `IDatabase.getBindsByNames` 批量查询绑定，在线列表不再逐名查询；`PlatformConfig.getDoubleOrNull` 区分「没配」与「配了非数值」。
+- 运行库下载新增 sha256 完整性校验；词库下载校验 URL scheme，仅接受受支持的协议。
+- 群成员缓存对确认不在群内的成员做确定性负缓存，并在成员入群事件时失效。
+
+### Changed
+- 远程控制台的拒绝、超时与执行异常改为独立文案，异常细节只写服务端日志；限流与并发额度的检查、占用改为原子操作。
+- 绑定写入改为原子操作；解绑与踢出按规范化后的玩家名匹配，避免大小写不一致误踢；损坏的绑定时间显示「未知」，不再伪造当前时间。
+- 白名单踢出模板由三端共用一份，变量与文案在各平台保持一致。
+- 配置加载失败时输出可读错误与回退路径，不再静默使用默认值。
+- 渲染模板中的指令用法展示真实前缀，用户可控值统一转义。
+
+### Fixed
+- 修复过滤器可被零宽字符、全角与组合字符绕过的问题：匹配前做长度保持的归一化，并缓存已编译的指令正则。
+- 修复登录白名单校验阻塞事件线程的问题，校验改在异步线程完成，保持启动即校验的 fail-closed 行为。
+- 修复渲染引擎关停与 Chromium 安装的并发问题：安装互斥（含跨进程锁）、关停状态机、页面池与线程池有界释放。
+- 修复渲染缓存未计入尺寸、模板临时文件路径冲突、协程取消被吞、模板下载不受渲染预算约束等问题。
+- 修复渲染诊断提示与实际行为不一致，以及未知引擎、空编码等场景的误导性提示。
+- 修复 OneBot 适配器的发送异常处理、echo 路由与结果类型；断线不再抛出未捕获异常。
+- 修复平台缺少图片发送或群成员查询能力时的静默失败，改为降级为纯文本并计数。
+- 修复回显线程在禁用后未释放、日志尾部在磁盘故障时丢失调试信息的问题。
+- 修复 Bot 生命周期、注册表与任务 scope 的并发竞态；任务 scope 取消后可重建，避免静默瘫痪。
+
 ## [3.0.0-beta2] - 2026-11-01
 
 ### Added
@@ -62,6 +104,7 @@ v3 架构重写的首个测试版：独立 `:api` 契约模块、Bukkit / Veloci
 ## [1.3.0] - 2024-02-09
 集中修复已知缺陷。
 
+[3.0.0]: https://github.com/RegadPoleCN/PlumBot/releases/tag/v3.0.0
 [3.0.0-beta2]: https://github.com/RegadPoleCN/PlumBot/releases/tag/v3.0.0-beta2
 [3.0.0-beta1]: https://github.com/RegadPoleCN/PlumBot/releases/tag/3.0.0-beta1
 [1.3.3]: https://github.com/RegadPoleCN/PlumBot/releases/tag/1.3.3
