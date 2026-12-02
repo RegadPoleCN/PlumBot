@@ -97,7 +97,7 @@ object RuntimeLibraries {
             groupId = "org{}xerial",
             artifactId = "sqlite-jdbc",
             version = RuntimeLibraryVersions.SQLITE_JDBC,
-            sha256 = "1df1b9404b1e434f7215b45e88d3a10558ccf5e905dcd36aff9d7f2c85bc225a",
+            sha256 = "bcb1f51e36f940867e83342f9efbf5968ac44a6bef4d397bb4af7b17b45cd2fb",
         ),
         Spec(
             groupId = "com{}mysql",
@@ -148,7 +148,7 @@ object RuntimeLibraries {
             groupId = "com{}sksamuel{}aedile",
             artifactId = "aedile-core",
             version = RuntimeLibraryVersions.AEDILE,
-            sha256 = "a64066797de8f4e31e7d717ee0d96fc3358319f27153feca217385dfb61d2f1a",
+            sha256 = "0ad98fafaa6619c13d16f92fbe97ab749615639ddf6750ae0413262488cc226e",
             // aedile 的字节码引用 caffeine（原本靠传递依赖拿到未重定位版本 → 类身份歧义）
             relocates = listOf(
                 relocateTo("com{}sksamuel{}aedile"),
@@ -159,7 +159,7 @@ object RuntimeLibraries {
             groupId = "com{}github{}ben-manes{}caffeine",
             artifactId = "caffeine",
             version = RuntimeLibraryVersions.CAFFEINE,
-            sha256 = "7dd15f9df1be238ffaa367ce6f556737a88031de4294dad18eef57c474ddf1d3",
+            sha256 = "9d9d2cfd681fd9272ded3d27c9930db12f89f732345975aa113ebc223bbf1224",
             relocates = listOf(relocateTo("com{}github{}benmanes{}caffeine")),
         ),
         Spec(

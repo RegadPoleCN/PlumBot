@@ -879,6 +879,133 @@ val checkChangelog = tasks.register("checkChangelog") {
 
 
 /**
+ * A03：**「编译期 catalog ↔ 运行时下载清单」版本一致性校验**。
+ *
+ * RuntimeLibraryVersions 是 Libby 运行时下载清单的版本真源，而编译期依赖版本在
+ * gradle/libs.versions.toml。两者是手工镜像：只升 catalog 而忘改常量（或反之）时，
+ * 编译期与运行期会分叉 —— 编译全绿，行为差异与安全修复缺失只在部署后暴露。
+ *
+ * 规则：映射表逐个断言 (常量, catalog alias) 相等；常量缺失、alias 缺失或不一致都判失败
+ * （解析不到 != 没问题）。EXAMINATION_API 与 CAFFEINE 无 catalog 来源，不在此表。
+ *
+ * 负例自检：gradlew checkRuntimeLibraryVersions -PruntimeLibraryVersionSelfTest=true
+ * 会注入一个必然不一致的版本，并断言校验确实能发现它。
+ */
+fun catalogVersionTable(text: String): Map<String, String> {
+    val table = linkedMapOf<String, String>()
+    var inVersions = false
+    text.lineSequence().forEach { raw ->
+        val line = raw.substringBefore('#').trim()
+        when {
+            line == "[versions]" -> inVersions = true
+            line.startsWith("[") -> inVersions = false
+            inVersions && line.isNotEmpty() -> {
+                val alias = line.substringBefore('=').trim()
+                val value = line.substringAfter('=', "").trim().trim('"')
+                if (alias.isNotEmpty() && value.isNotEmpty()) table[alias] = value
+            }
+        }
+    }
+    return table
+}
+
+fun runtimeVersionMismatches(
+    catalog: Map<String, String>,
+    constants: Map<String, String>,
+    mappings: Map<String, String>,
+): List<String> {
+    val problems = mutableListOf<String>()
+    mappings.forEach { (constant, alias) ->
+        val constantValue = constants[constant]
+        val catalogValue = catalog[alias]
+        when {
+            constantValue == null ->
+                problems += "$constant 未在 RuntimeLibraryVersions 中定义（catalog 映射到 $alias）"
+            catalogValue == null ->
+                problems += "$alias 未在 gradle/libs.versions.toml 的 [versions] 中定义（映射到 $constant）"
+            constantValue != catalogValue ->
+                problems += "$constant=$constantValue，但 catalog 的 $alias=$catalogValue"
+        }
+    }
+    return problems
+}
+
+val runtimeLibraryVersionMappings = mapOf(
+    "SQLITE_JDBC" to "sqlite",
+    "MYSQL_CONNECTOR" to "mysql",
+    "HIKARI_CP" to "hikaricp",
+    "GUAVA" to "guava",
+    "SLF4J" to "slf4j",
+    "TABOOLIB_DATABASE" to "taboolibDatabaseVersion",
+    "AONE_BOT" to "aonebot",
+    "GSON" to "gson",
+    "CONFIGURATE_CORE" to "configurateVersion",
+    "CONFIGURATE_YAML" to "configurateVersion",
+    "GEANTYREF" to "geantyref",
+    "KYORI_OPTION" to "kyoriOption",
+    "JAVA_WEBSOCKET" to "javaWebsocket",
+    "ADVENTURE" to "adventureVersion",
+    "AEDILE" to "aedileVersion",
+    "PLAYWRIGHT" to "playwrightVersion",
+    // 不映射：EXAMINATION_API（catalog 无别名）；CAFFEINE（版本由 aedile 的 POM 决定，
+    // 无 catalog 来源，目前靠 KDoc 注释 + 人工核对；RuntimeLibraries 的 sha256 在加载时校验字节）。
+)
+
+val checkRuntimeLibraryVersions = tasks.register("checkRuntimeLibraryVersions") {
+    group = "verification"
+    description = "Asserts RuntimeLibraryVersions mirrors gradle/libs.versions.toml for runtime libraries."
+
+    val catalogFile = layout.projectDirectory.file("gradle/libs.versions.toml")
+    val constantsFile = layout.projectDirectory.file(
+        "common/src/main/kotlin/me/regadpole/plumbot/internal/RuntimeLibraryVersions.kt"
+    )
+    val selfTest = providers.gradleProperty("runtimeLibraryVersionSelfTest").map { it.toBoolean() }.orElse(false)
+
+    inputs.file(catalogFile).withPropertyName("catalog")
+    inputs.file(constantsFile).withPropertyName("runtimeLibraryVersions")
+    inputs.property("selfTest", selfTest)
+
+    doLast {
+        val catalog = catalogVersionTable(catalogFile.asFile.readText())
+        val constants = Regex("const val ([A-Z0-9_]+) = \"([^\"]+)\"")
+            .findAll(constantsFile.asFile.readText())
+            .associate { it.groupValues[1] to it.groupValues[2] }
+
+        if (catalog.isEmpty() || constants.isEmpty()) {
+            throw GradleException(
+                "checkRuntimeLibraryVersions: 解析失败（catalog=" + catalog.size + " 项，常量=" + constants.size + " 项）" +
+                    " —— 解析不到不等于没有问题。"
+            )
+        }
+
+        val problems = runtimeVersionMismatches(catalog, constants, runtimeLibraryVersionMappings)
+
+        if (selfTest.get()) {
+            // 负例：把 sqlite 的 catalog 值改成必然不同的值，断言校验能发现。
+            val injected = catalog + ("sqlite" to "0.0.0-self-test")
+            val detected = runtimeVersionMismatches(injected, constants, runtimeLibraryVersionMappings)
+            if (detected.size <= problems.size) {
+                throw GradleException("checkRuntimeLibraryVersions 自检失败：注入的版本不一致未被发现（校验形同虚设）")
+            }
+            println("checkRuntimeLibraryVersions: 负例自检通过（成功发现注入的版本不一致）。")
+            return@doLast
+        }
+
+        if (problems.isNotEmpty()) {
+            throw GradleException(
+                "checkRuntimeLibraryVersions failed: " + problems.size + " 处编译期版本与运行时下载版本不一致，\n" +
+                    "编译期用新版本、运行期仍下载旧版本，会在部署后才暴露行为差异：\n" +
+                    problems.joinToString("\n") { "  - $it" } + "\n" +
+                    "修法：同步修改 gradle/libs.versions.toml 与 RuntimeLibraryVersions.kt；" +
+                    "若版本确实应当不同，需在 RuntimeLibraryVersions 中写明理由并调整映射。"
+            )
+        }
+
+        println("checkRuntimeLibraryVersions: " + runtimeLibraryVersionMappings.size + " 组版本一致。")
+    }
+}
+
+/**
  * 与 `:api` 的 `checkApiContract`（已挂在 `:api:check`）保持一致。
  */
 subprojects {
@@ -888,6 +1015,7 @@ subprojects {
                 checkRenderBoundaries,
                 checkRenderProtocol,
                 checkRuntimeLibraries,
+                checkRuntimeLibraryVersions,
                 checkSingleDefinitions,
                 checkRenderLayout,
                 checkChangelog
