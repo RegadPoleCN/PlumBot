@@ -1,21 +1,23 @@
+# 依赖更新策略
+#
+# Gradle 依赖不再由 Dependabot 开自动化版本 PR：libs.versions.toml 里的多项是
+# 运行时 Libby 下载清单（RuntimeLibraryVersions / RuntimeLibraries 的 sha256）的镜像，
+# 盲升会让编译期版本领先运行期下载版本；版本升级改由维护者同步修改 catalog、常量与
+# sha256 后统一提交（checkRuntimeLibraryVersions 会拦截漏改）。
+# 安全更新仍走 Dependabot alerts / security updates，它们独立于版本更新配置。
+#
+# GitHub Actions 每月成组升级一次，便于按官方支持线统一验证。
 version: 2
 updates:
-  # 1. 监控 Gradle 依赖与 libs.versions.toml
-  - package-ecosystem: "gradle"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-    target-branch: "v3"
-    commit-message:
-      prefix: "chore(deps)"
-    open-pull-requests-limit: 10
-
-  # 2. 监控 GitHub Actions Workflow 动作版本
   - package-ecosystem: "github-actions"
     directory: "/"
-    schedule:
-      interval: "weekly"
     target-branch: "v3"
+    schedule:
+      interval: "monthly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
     commit-message:
       prefix: "ci(deps)"
     open-pull-requests-limit: 5

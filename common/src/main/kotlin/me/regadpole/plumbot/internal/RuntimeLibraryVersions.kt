@@ -11,7 +11,7 @@ package me.regadpole.plumbot.internal
  * （Kotlin 标准库/协程由产物内联）；各库的传递依赖**不随 POM 解析**，需要什么必须显式列出。
  */
 object RuntimeLibraryVersions {
-    const val SQLITE_JDBC = "3.49.0.0"
+    const val SQLITE_JDBC = "3.53.4.0"
     const val MYSQL_CONNECTOR = "8.3.0"
     const val HIKARI_CP = "4.0.3"
     const val GUAVA = "21.0"
@@ -35,13 +35,13 @@ object RuntimeLibraryVersions {
     /**
      * 缓存（[me.regadpole.plumbot.cache.DefaultBotCache] 等）使用。
      *
-     * aedile-core 自身也引用 caffeine（POM 声明 3.1.8 为 compile 依赖），而运行期关闭了传递解析，
+     * aedile-core 自身也引用 caffeine（POM 声明 3.2.4 为 compile 依赖），而运行期关闭了传递解析，
      * 因此 caffeine 必须在清单里**显式装载并重定位**，产物里对这些类的引用已改写为
      * `me.regadpole.plumbot.lib.com.github.benmanes.caffeine...`。升级 aedile 时必须同步核对
      * 它声明的 caffeine 版本。
      */
-    const val AEDILE = "2.0.3"
-    const val CAFFEINE = "3.1.8"
+    const val AEDILE = "3.0.4"
+    const val CAFFEINE = "3.2.4"
 
     /**
      * Playwright（高清渲染引擎）：**仅在 `engine=playwright` 且真正出图时**才由
