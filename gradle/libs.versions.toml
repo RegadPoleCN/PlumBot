@@ -11,17 +11,22 @@ sqlite = "3.49.0.0"
 mysql = "8.3.0"
 gson = "2.11.0"
 configurateVersion = "4.2.0"
+geantyref = "1.3.16"
+kyoriOption = "1.1.0"
+slf4j = "2.0.16"
+guava = "21.0"
+javaWebsocket = "1.5.7"
 taboolibDatabaseVersion = "1.0.2"
 hikaricp = "4.0.3"
-guava = "21.0"
 aonebot = "1.0.11-beta"
 miraimcVersion = "1.9"
 adventureVersion = "4.21.0"
-adventurePlatformBukkitVersion = "4.4.0"
-libbyVersion = "2.0.0-SNAPSHOT"
+libbyVersion = "2.0.2-SNAPSHOT"
 aedileVersion = "2.0.3"
 shadowVersion = "9.1.0"
 velocityVersion = "3.5.1"
+bstatsVersion = "3.2.1"
+playwrightVersion = "1.49.0"
 
 [libraries]
 kotlinGradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -30,12 +35,10 @@ kotlinxSerialization = { module = "org.jetbrains.kotlinx:kotlinx-serialization-j
 kotlinxCoroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 configurateYaml = { module = "org.spongepowered:configurate-yaml", version.ref = "configurateVersion" }
-configurateExtraKotlin = { module = "org.spongepowered:configurate-extra-kotlin", version.ref = "configurateVersion" }
 taboolibDatabase = { module = "com.github.RegadPoleCN:taboolib-database", version.ref = "taboolibDatabaseVersion" }
 sqlite = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
 mysql = { module = "com.mysql:mysql-connector-j", version.ref = "mysql" }
 hikaricp = { module = "com.zaxxer:HikariCP", version.ref = "hikaricp" }
-guava = { module = "com.google.guava:guava", version.ref = "guava" }
 aonebot = { module = "com.github.alazeprt:AOneBot", version.ref = "aonebot" }
 miraimcIntegration = { module = "io.github.dreamvoid:MiraiMC-Integration", version.ref = "miraimcVersion" }
 miraimcBukkit = { module = "io.github.dreamvoid:MiraiMC-Bukkit", version.ref = "miraimcVersion" }
@@ -43,13 +46,17 @@ miraimcVelocity = { module = "io.github.dreamvoid:MiraiMC-Velocity", version.ref
 adventureApi = { module = "net.kyori:adventure-api", version.ref = "adventureVersion" }
 adventureTextMinimessage = { module = "net.kyori:adventure-text-minimessage", version.ref = "adventureVersion" }
 adventureTextSerializerLegacy = { module = "net.kyori:adventure-text-serializer-legacy", version.ref = "adventureVersion" }
-adventurePlatformBukkit = { module = "net.kyori:adventure-platform-bukkit", version.ref = "adventurePlatformBukkitVersion" }
 libbyCore = { module = "com.alessiodp.libby:libby-core", version.ref = "libbyVersion" }
 libbyBukkit = { module = "com.alessiodp.libby:libby-bukkit", version.ref = "libbyVersion" }
 libbyVelocity = { module = "com.alessiodp.libby:libby-velocity", version.ref = "libbyVersion" }
+libbyHytale = { module = "com.alessiodp.libby:libby-hytale", version.ref = "libbyVersion" }
 velocityApi = { module = "com.velocitypowered:velocity-api", version.ref = "velocityVersion" }
 aedile = { module = "com.sksamuel.aedile:aedile-core", version.ref = "aedileVersion" }
+playwright = { module = "com.microsoft.playwright:playwright", version.ref = "playwrightVersion" }
 shadowGradlePlugin = { module = "com.gradleup.shadow:shadow-gradle-plugin", version.ref = "shadowVersion" }
+bstatsHytale = { module = "org.bstats:bstats-hytale", version.ref = "bstatsVersion"}
+bstatsBukkit = { module = "org.bstats:bstats-bukkit", version.ref = "bstatsVersion"}
+bstatsVelocity = { module = "org.bstats:bstats-velocity", version.ref = "bstatsVersion"}
 
 # Libraries can be bundled together for easier import
 [bundles]

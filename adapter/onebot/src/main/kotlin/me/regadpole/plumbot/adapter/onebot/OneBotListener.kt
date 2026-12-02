@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.adapter.onebot
 
@@ -25,6 +10,7 @@ import top.alazeprt.aonebot.event.SubscribeBotEvent
 import top.alazeprt.aonebot.event.message.GroupMessageEvent
 import top.alazeprt.aonebot.event.message.PrivateMessageEvent
 import top.alazeprt.aonebot.event.notice.GroupMemberDecreaseEvent
+import top.alazeprt.aonebot.event.notice.GroupMemberIncreaseEvent
 
 class OneBotListener(private val onebot: OneBotAdapter): Listener {
     @SubscribeBotEvent
@@ -44,9 +30,19 @@ class OneBotListener(private val onebot: OneBotAdapter): Listener {
     @SubscribeBotEvent
     fun onGroupMemberDecrease(event: GroupMemberDecreaseEvent) {
         if (!onebot.context.config.getLongList("groups").contains(event.groupId)) return
-        onebot.groupMemberCache.invalidate(event.groupId, event.userId)
+        // 成员缓存的失效已收敛到 BotEventDispatcher.dispatchUserDecrease（三端统一），
+        // 此处不再自行失效，避免同一件事出现两个实现而再次跑偏。
         TaskProviderImpl.submitAsync {
             BotEventDispatcher.dispatchUserDecrease(event.groupId, event.userId)
+        }
+    }
+
+    @SubscribeBotEvent
+    fun onGroupMemberIncrease(event: GroupMemberIncreaseEvent) {
+        if (!onebot.context.config.getLongList("groups").contains(event.groupId)) return
+        // 进群失效"不在群内"的负缓存，与退群对称，统一走中心分发点。
+        TaskProviderImpl.submitAsync {
+            BotEventDispatcher.dispatchUserIncrease(event.groupId, event.userId)
         }
     }
 }

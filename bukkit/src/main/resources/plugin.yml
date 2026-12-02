@@ -9,4 +9,9 @@ commands:
   plumbot:
     description: PlumBot 主管理指令
     permission: plumbot.admin
-    usage: /<command> [reload|status|bind]
+    usage: /<command> [reload|status|bind|render|doctor]
+
+permissions:
+  plumbot.admin:
+    description: 允许使用 PlumBot 管理指令
+    default: op

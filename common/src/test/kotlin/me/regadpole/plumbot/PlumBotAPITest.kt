@@ -1,35 +1,12 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot
 
-import kotlinx.coroutines.runBlocking
 import me.regadpole.plumbot.api.Plugin
 import me.regadpole.plumbot.api.PlumBotAPI
 import me.regadpole.plumbot.api.PlumBotApiProvider
-import me.regadpole.plumbot.api.exception.BotNotReadyException
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
+import kotlin.test.*
 
 class PlumBotAPITest {
 
@@ -60,7 +37,6 @@ class PlumBotAPITest {
     fun `subscribeGroupMessage and unregisterAllFor cleans listeners on plugin disable`() {
         val plugin = TestPlugin()
         var invocations = 0
-        // Subscribe via the dispatcher directly using plugin binding
         val handle = me.regadpole.plumbot.bot.BotEventDispatcher.registerGroupMessageHandler {
             invocations++
         }
@@ -69,7 +45,6 @@ class PlumBotAPITest {
         BotEventDispatcherAccessor.dispatchGroupMessage("hello", 1L, 2L)
         assertEquals(1, invocations)
 
-        // Simulate external plugin unload
         me.regadpole.plumbot.bot.BotEventDispatcher.unregisterAllFor(plugin)
 
         BotEventDispatcherAccessor.dispatchGroupMessage("hello", 1L, 2L)
@@ -98,7 +73,6 @@ class PlumBotAPITest {
         me.regadpole.plumbot.bot.BotEventDispatcher.registerGroupMessageHandler {
             throw RuntimeException("boom")
         }
-        // Must not throw
         BotEventDispatcherAccessor.dispatchGroupMessage("hello", 7L, 8L)
     }
 }

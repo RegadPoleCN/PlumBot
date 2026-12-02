@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.cache
 
@@ -27,9 +12,7 @@ import java.util.concurrent.CompletableFuture
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.toJavaDuration
 
-/**
- * 通用缓存抽象，结合 [com.sksamuel.aedile.core.LoadingCache] 实现挂起函数与 CompletableFuture 双契约。
- */
+/** 通用缓存抽象：同时提供挂起函数与 `CompletableFuture` 两套契约（底层为 aedile 的 `LoadingCache`）。 */
 interface BotCache<K : Any, V : Any> {
 
     suspend fun getAsync(key: K): V
@@ -45,9 +28,6 @@ interface BotCache<K : Any, V : Any> {
     fun invalidateAll()
 }
 
-/**
- * [BotCache] 的默认实现，基于 [com.sksamuel.aedile.core.LoadingCache]。
- */
 open class DefaultBotCache<K : Any, V : Any>(
     private val loader: (K) -> CompletableFuture<V>
 ) : BotCache<K, V> {

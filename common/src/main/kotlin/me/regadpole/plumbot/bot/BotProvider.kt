@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.bot
 
@@ -23,6 +8,7 @@ import me.regadpole.plumbot.api.StableApi
 import me.regadpole.plumbot.api.bot.BotAdapterMetadata
 import me.regadpole.plumbot.api.bot.BotFactory
 import me.regadpole.plumbot.api.bot.IBot
+import me.regadpole.plumbot.internal.HealthCounters
 import me.regadpole.plumbot.internal.LogLevel
 import me.regadpole.plumbot.api.platform.PlatformContext
 
@@ -37,6 +23,8 @@ object BotProvider {
 
     private var hasLoaded = false
 
+    /** @deprecated 零调用成员：请改用 `getBot() != null` 判断（主版本内保留）。 */
+    @Deprecated("改用 getBot() != null")
     val isReady: Boolean
         get() = hasLoaded && bot != null
 
@@ -45,17 +33,12 @@ object BotProvider {
     }
 
     /**
-     * Unregister a single bot factory by its [BotAdapterMetadata.type]. Returns
-     * `true` if a factory was removed, `false` otherwise. Used by third-party
-     * extension cleanup paths that need to remove specific adapters without
-     * nuking the entire registry.
+     * 按 [BotAdapterMetadata.type] 注销单个 factory：供第三方扩展精确清理，不必清空整个注册表。
+     *
+     * @return 确实删除了 factory 时返回 `true`，否则 `false`
      */
     fun unregisterFactory(type: String): Boolean {
-        val key = type.lowercase()
-        val before = registry.factories().map { it.metadata.type.lowercase() }
-        if (key !in before) return false
-        registry.unregister(type)
-        return true
+        return registry.unregister(type)
     }
 
     fun clearFactories() {
@@ -82,17 +65,25 @@ object BotProvider {
             throw IllegalStateException("Bot type ${factory.metadata.type} requires missing plugins: ${missingPlugins.joinToString()}")
         }
 
+        var fresh: IBot? = null
         try {
-            bot = factory.create(context).start()
+            // 新实例先落局部变量：start() 抛异常时 `bot` 字段仍是旧值，
+            // 直接用它清理会误关旧实例，真正泄漏的半初始化新实例反而无人释放。
+            fresh = factory.create(context)
+            bot = fresh.start()
             context.log(
                 LogLevel.INFO,
                 "Loaded bot ${factory.metadata.type} with capabilities: ${factory.metadata.capabilities.joinToString()}"
             )
             hasLoaded = true
+            HealthCounters.increment(HealthCounters.Key.BOT_STARTED)
         } catch (e: Exception) {
             context.log(LogLevel.ERROR, "Failed to load bot ${factory.metadata.type}: ${e.message ?: e.javaClass.name}")
             context.log(LogLevel.ERROR, e.stackTraceToString())
             hasLoaded = false
+            // 只释放本次新建的实例（可能已持有连接/协程作用域），避免残留（否则 unloadBot 也够不着它）
+            bot = null
+            runCatching { fresh?.shutdown() }
             throw IllegalStateException("Failed to load bot ${factory.metadata.type}", e)
         }
     }
@@ -107,14 +98,21 @@ object BotProvider {
             ?: throw IllegalStateException("No bot factory registered for requested type '$requestedType' or fallback '$DEFAULT_TYPE'")
     }
 
+    /**
+     * 卸载当前 Bot。
+     *
+     * **无条件尝试释放**：加载失败会留下 `bot` 已赋值、`hasLoaded=false` 的半初始化实例
+     * （连接与协程作用域都还在），若以 `hasLoaded` 为条件调用 `shutdown()`，它就永远不会被回收。
+     */
     fun unloadBot() {
-        if (bot != null && hasLoaded) {
-            bot!!.shutdown()
-            bot = null
-            hasLoaded = false
-        }
-        // Public-API listener cleanup. Public-API handles returned by
-        // PlumBotAPI.subscribeXxx are best-effort closed via this hook.
+        val current = bot
+        bot = null
+        hasLoaded = false
+        HealthCounters.increment(HealthCounters.Key.BOT_UNLOADED)
+        runCatching { current?.shutdown() }
+            .onFailure { System.err.println("[PlumBot] Bot 卸载失败：${it.message ?: it.javaClass.simpleName}") }
+
+        // 顺带清理 Public-API 监听器：PlumBotAPI.subscribeXxx 返回的 handle 在此尽力关闭。
         BotEventDispatcher.clearAllListeners()
     }
 

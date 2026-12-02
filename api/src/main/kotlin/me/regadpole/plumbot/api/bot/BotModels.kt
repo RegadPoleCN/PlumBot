@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.api.bot
 
@@ -25,6 +10,11 @@ import me.regadpole.plumbot.api.platform.PlatformType
 enum class BotCapability {
     GROUP_MESSAGE_SEND,
     USER_MESSAGE_SEND,
+
+    /**
+     * **协议层**发图能力：能把图片字节投递到 IM 平台。不代表渲染可用（无图形环境、引擎关闭、
+     * 模板缺失都会失败）；渲染可用性由渲染门户判定，出图失败路径**必须降级为纯文本**。
+     */
     IMAGE_SEND,
     GROUP_MEMBER_QUERY,
     GROUP_MEMBER_CHECK,

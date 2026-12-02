@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 plugins {
     id("buildsrc.convention.platform-distribution")
     alias(libs.plugins.kotlinPluginSerialization)
@@ -5,20 +8,23 @@ plugins {
 
 dependencies {
     implementation(project(":common"))
+    // 显式依赖：平台层需要装配渲染门户（RenderProvider）并实现 RenderLibraryLoader SPI
+    implementation(project(":render"))
     implementation(project(":adapter:onebot"))
     implementation(project(":adapter:miraimc"))
-    // kotlin
-    implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8")
-    implementation(kotlin("reflect"))
-    implementation(libs.bundles.kotlinxEcosystem)
     testImplementation(kotlin("test"))
+    // 单测在无服务端 JVM 中运行，需要 Adventure 运行时类（生产仍由宿主/Libby 提供）
+    testImplementation(libs.adventureApi)
+    testImplementation(libs.adventureTextSerializerLegacy)
+
     // bukkit
     compileOnly("org.spigotmc:spigot-api:1.13-R0.1-SNAPSHOT")
-    implementation("net.kyori:adventure-platform-bukkit:4.4.0")
-    // libby
-    implementation("com.alessiodp.libby:libby-bukkit:2.0.0-SNAPSHOT")
-    // miraimc
-    compileOnly("io.github.dreamvoid:MiraiMC-Bukkit:1.9")
+    // Adventure 一律走宿主或 Libby 运行期装载，不随产物打包（见 KyoriSupport）
+    compileOnly(libs.adventureApi)
+    compileOnly(libs.adventureTextSerializerLegacy)
+    implementation(libs.libbyBukkit)
+    compileOnly(libs.miraimcBukkit)
+    implementation(libs.bstatsBukkit)
 }
 
 tasks {

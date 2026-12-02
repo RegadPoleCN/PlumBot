@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.bot
 
@@ -27,10 +12,7 @@ import me.regadpole.plumbot.internal.LogLevel
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
-/**
- * Unified event dispatcher for bot-side incoming events (group messages,
- * group member decrease).
- */
+/** bot 侧入站事件（群消息、群成员减少）的统一分发入口。 */
 object BotEventDispatcher {
 
     private val groupMessageHandlers: MutableList<(GroupMessageEvent) -> Unit> = CopyOnWriteArrayList()
@@ -70,7 +52,9 @@ object BotEventDispatcher {
     }
 
     fun dispatchGroupMessage(messageRaw: String, groupId: Long, senderId: Long) {
-        BotProvider.getBot()?.handler?.onGroupMessage(messageRaw, groupId, senderId)
+        // 内置 handler 与第三方监听器互相隔离：内置 handler 抛异常（如数据库挂了）不能让事件送不到注册方，否则一次业务错误就会让所有扩展静默收不到消息。
+        runCatching { BotProvider.getBot()?.handler?.onGroupMessage(messageRaw, groupId, senderId) }
+            .onFailure { logListenerFailure("内置 GroupMessage handler", it) }
 
         val event = GroupMessageEvent(
             botId = currentBotId(),
@@ -83,7 +67,14 @@ object BotEventDispatcher {
     }
 
     fun dispatchUserDecrease(groupId: Long, userId: Long) {
-        BotProvider.getBot()?.handler?.onUserDecrease(groupId, userId)
+        val bot = BotProvider.getBot()
+        // 先失效适配器的本地成员缓存，再走业务处理。所有适配器的监听器都汇聚到本方法，一处失效
+        // 即可对全部生效，也不会因新增适配器而遗漏；若交给各适配器自行失效，漏掉一处就会让退群者
+        // 在缓存 TTL（30 分钟）内仍被判为"仍在群内"。
+        runCatching { bot?.invalidateGroupMember(groupId, userId) }
+            .onFailure { logListenerFailure("成员缓存失效", it) }
+        runCatching { bot?.handler?.onUserDecrease(groupId, userId) }
+            .onFailure { logListenerFailure("内置 GroupMemberDecrease handler", it) }
 
         val event = GroupMemberDecreaseEvent(
             botId = currentBotId(),
@@ -92,6 +83,18 @@ object BotEventDispatcher {
             timestamp = System.currentTimeMillis(),
         )
         dispatchTo(memberDecreaseHandlers, event, "GroupMemberDecrease")
+    }
+
+    /**
+     * 成员进群：失效"不在群内"的负缓存，避免新成员在缓存 TTL（30 分钟）内仍被判为不在群。
+     *
+     * 与 [dispatchUserDecrease] 对称，三端监听器统一汇聚到本方法。目前只做缓存失效，
+     * 不派发公共事件（BotHandler / @PublicApi 事件面暂无进群需求，保持最小改动）。
+     */
+    fun dispatchUserIncrease(groupId: Long, userId: Long) {
+        val bot = BotProvider.getBot()
+        runCatching { bot?.invalidateGroupMember(groupId, userId) }
+            .onFailure { logListenerFailure("成员缓存失效", it) }
     }
 
     private fun <E> dispatchTo(

@@ -1,27 +1,12 @@
-﻿/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.bot.command.whitelist
 
-import me.regadpole.plumbot.config.Messages
 import me.regadpole.plumbot.bot.command.BotCommandService
+import me.regadpole.plumbot.config.Messages
 import me.regadpole.plumbot.database.DatabaseProvider
-import java.sql.SQLException
+import me.regadpole.plumbot.utils.escapeMiniMessageTags
 
 class BindRemoveCommand(service: BotCommandService) : AbstractWhitelistCommand(service) {
 
@@ -47,18 +32,26 @@ class BindRemoveCommand(service: BotCommandService) : AbstractWhitelistCommand(s
                     }
                     requireDatabase().removeBind(playerName)
                     service.context.playerService.kickPlayer(playerName)
-                    val remaining = DatabaseProvider.getBindByUser(targetUser)
-                    val remainingNames = remaining.keys.joinToString(", ")
-                    service.sendBindTemplate(
-                        groupId,
-                        Messages.adminDeleteBind,
-                        *service.originReplacements(groupId, userId),
-                        "%user_id%" to targetUser,
-                        "%user_name%" to service.bot.getGroupUserName(groupId, targetUserId),
-                        "%user_nick%" to service.bot.getGroupUserCard(groupId, targetUserId),
-                        "%target_player%" to playerName,
-                        "%num%" to remaining.size.toString(),
-                        "%current%" to remainingNames
+                    val remaining = DatabaseProvider.getBindByUser(targetUserId)
+                    val remainingNames = remaining.keys.joinToString(", ") { escapeMiniMessageTags(it) }
+                    // 删除结果与申请共用 bindList 路由：走 render.outputs.bind 的同一道图片门控，
+                    // 正文真源仍是 adminDeleteBind，图片版与文字版同源。
+                    service.sendBindList(
+                        groupId = groupId,
+                        title = "白名单已删除 · $playerName",
+                        players = remaining.keys.toList(),
+                        userId = targetUserId.toString(),
+                        limit = service.bindingLimit(),
+                        fallbackText = service.render(
+                            Messages.adminDeleteBind,
+                            *service.originReplacements(groupId, userId),
+                            "%user_id%" to targetUserId.toString(),
+                            "%user_name%" to escapeMiniMessageTags(service.bot.getGroupUserName(groupId, targetUserId)),
+                            "%user_nick%" to escapeMiniMessageTags(service.bot.getGroupUserCard(groupId, targetUserId)),
+                            "%target_player%" to playerName,
+                            "%num%" to remaining.size.toString(),
+                            "%current%" to remainingNames
+                        )
                     )
                     return
                 }
@@ -82,8 +75,8 @@ class BindRemoveCommand(service: BotCommandService) : AbstractWhitelistCommand(s
                             groupId,
                             Messages.qqEmptyBind,
                             "%user_id%" to targetQqStr,
-                            "%user_name%" to service.bot.getGroupUserName(groupId, targetQq),
-                            "%user_nick%" to service.bot.getGroupUserCard(groupId, targetQq)
+                            "%user_name%" to escapeMiniMessageTags(service.bot.getGroupUserName(groupId, targetQq)),
+                            "%user_nick%" to escapeMiniMessageTags(service.bot.getGroupUserCard(groupId, targetQq))
                         )
                         return
                     }
@@ -95,23 +88,29 @@ class BindRemoveCommand(service: BotCommandService) : AbstractWhitelistCommand(s
                     requireDatabase().removeBind(matchedPlayer)
                     service.context.playerService.kickPlayer(matchedPlayer)
                     val remaining = DatabaseProvider.getBindByUser(targetQqStr)
-                    val remainingNames = remaining.keys.joinToString(", ")
-                    service.sendBindTemplate(
-                        groupId,
-                        Messages.adminDeleteBind,
-                        *service.originReplacements(groupId, userId),
-                        "%user_id%" to targetQqStr,
-                        "%user_name%" to service.bot.getGroupUserName(groupId, targetQq),
-                        "%user_nick%" to service.bot.getGroupUserCard(groupId, targetQq),
-                        "%target_player%" to matchedPlayer,
-                        "%num%" to remaining.size.toString(),
-                        "%current%" to remainingNames
+                    val remainingNames = remaining.keys.joinToString(", ") { escapeMiniMessageTags(it) }
+                    // 同上：列表型删除结果统一走 bindList（bind 门控），文字兜底仍是 adminDeleteBind。
+                    service.sendBindList(
+                        groupId = groupId,
+                        title = "白名单已删除 · $matchedPlayer",
+                        players = remaining.keys.toList(),
+                        userId = targetQqStr,
+                        limit = service.bindingLimit(),
+                        fallbackText = service.render(
+                            Messages.adminDeleteBind,
+                            *service.originReplacements(groupId, userId),
+                            "%user_id%" to targetQqStr,
+                            "%user_name%" to escapeMiniMessageTags(service.bot.getGroupUserName(groupId, targetQq)),
+                            "%user_nick%" to escapeMiniMessageTags(service.bot.getGroupUserCard(groupId, targetQq)),
+                            "%target_player%" to matchedPlayer,
+                            "%num%" to remaining.size.toString(),
+                            "%current%" to remainingNames
+                        )
                     )
                     return
                 }
             }
 
-            // 普通用户或管理员直接删除玩家名
             val userBinds = DatabaseProvider.getBindByUser(userId.toString())
             val matchedPlayer = userBinds.keys.firstOrNull { it.equals(trimmedMessage, ignoreCase = true) }
             if (matchedPlayer == null) {
@@ -121,14 +120,21 @@ class BindRemoveCommand(service: BotCommandService) : AbstractWhitelistCommand(s
             requireDatabase().removeBind(matchedPlayer)
             service.context.playerService.kickPlayer(matchedPlayer)
             val remaining = DatabaseProvider.getBindByUser(userId.toString())
-            val remainingNames = remaining.keys.joinToString(", ")
-            service.sendBindTemplate(
-                groupId,
-                Messages.playerDeleteBind,
-                *service.userReplacements(groupId, userId),
-                "%target_player%" to matchedPlayer,
-                "%num%" to remaining.size.toString(),
-                "%current%" to remainingNames
+            val remainingNames = remaining.keys.joinToString(", ") { escapeMiniMessageTags(it) }
+            // 自主删除与自助申请走同一套卡片门控；文字兜底仍是 playerDeleteBind。
+            service.sendBindList(
+                groupId = groupId,
+                title = "白名单已删除 · $matchedPlayer",
+                players = remaining.keys.toList(),
+                userId = userId.toString(),
+                limit = service.bindingLimit(),
+                fallbackText = service.render(
+                    Messages.playerDeleteBind,
+                    *service.userReplacements(groupId, userId),
+                    "%target_player%" to matchedPlayer,
+                    "%num%" to remaining.size.toString(),
+                    "%current%" to remainingNames
+                )
             )
         }
     }

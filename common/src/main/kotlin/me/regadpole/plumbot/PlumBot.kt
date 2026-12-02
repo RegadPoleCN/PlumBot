@@ -1,41 +1,30 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot
 
 import me.regadpole.config.DatabaseSource
 import me.regadpole.plumbot.api.StableApi
-import me.regadpole.plumbot.config.Messages
+import me.regadpole.plumbot.config.MessagesBinder
+import me.regadpole.plumbot.config.RenderTextStyleReader
 import me.regadpole.plumbot.config.YamlConfigurator
 import me.regadpole.plumbot.bot.BotProvider
 import me.regadpole.plumbot.database.DatabaseProvider
 import me.regadpole.plumbot.database.MySQL
 import me.regadpole.plumbot.database.SQLite
 import me.regadpole.plumbot.internal.LogLevel
+import me.regadpole.plumbot.internal.ShutdownRegistry
 import me.regadpole.plumbot.api.platform.PlatformContext
 import me.regadpole.plumbot.task.TaskProviderImpl
-import me.regadpole.plumbot.utils.TextToImg
+import me.regadpole.plumbot.render.RenderConfig
+import me.regadpole.plumbot.render.RenderProvider
+import me.regadpole.plumbot.utils.HttpConstants
 import net.kyori.adventure.text.Component
 import taboolib.module.database.Database
 import java.io.File
+import java.io.IOException
 import java.nio.file.Path
 import kotlin.io.path.pathString
-import kotlin.reflect.KMutableProperty
 
 @StableApi
 interface PlumBot {
@@ -59,10 +48,9 @@ interface PlumBot {
         log(LogLevel.INFO, "Config loaded!")
         debugProvider.load()
         log(LogLevel.INFO, "Debugging loaded!")
-        val fontPath = config.getString("feature", "img", "file")?.replace("%plugin_folder%", dataDirectory.pathString)
-        if (fontPath != null) {
-            TextToImg.ttfFile = File(fontPath)
-        }
+        // 装配渲染门户（唯一实例 + 唯一生命周期），并把字体与下载 UA 作为配置注入，
+        // 取代旧形态：四个模块各自去写渲染引擎的全局可变状态。
+        applyRenderConfig()
         loadDatabase()
         log(LogLevel.INFO, "Database initialized!")
         loadBot()
@@ -72,12 +60,28 @@ interface PlumBot {
     fun disable() {
         BotProvider.unloadBot()
         log(LogLevel.INFO, "Bot stopped!")
+        // 停服路径必须**等待**引擎拆除：shutdown() 是 fire-and-forget，若 disable() 立刻返回，
+        // 平台随即关闭插件类加载器，而回收线程仍在执行 PlaywrightImpl.close() —— 线上实测抛
+        // "The plugin classloader for PlumBot has thrown a zip file error."。
+        val drained = RenderProvider.shutdownAndAwait()
+        if (drained) {
+            log(LogLevel.INFO, "Render portal shutdown!")
+        } else {
+            log(LogLevel.WARN, "Render portal shutdown timed out; Chromium driver will be reaped with the JVM.")
+        }
         DatabaseProvider.shutdown()
         log(LogLevel.INFO, "Database closed!")
         TaskProviderImpl.shutdown()
         log(LogLevel.INFO, "TaskProvider shutdown!")
         debugProvider.unload()
         log(LogLevel.INFO, "Debugging unloaded!")
+
+        // 兜底：关闭所有自行登记的资源（消息广播、词库重载等作用域）。
+        // 放在最后执行，确保即使上面某一环提前失败，这些作用域也不会随 reload 泄漏。
+        val failed = ShutdownRegistry.runAll()
+        if (failed > 0) {
+            log(LogLevel.WARN, "有 $failed 个组件释放失败，详见控制台日志。")
+        }
     }
 
     fun loadBot() {
@@ -90,50 +94,101 @@ interface PlumBot {
         Database.settingsFile = DatabaseSource(datasource.getNode())
         val mode = config.getString("database", "mode")
         val database = when (mode) {
-            "sqlite" -> SQLite(config.getString("database", "sqlite", "path")!!.replace("%plugin_folder%", dataDirectory.pathString))
+            "sqlite" -> SQLite(sqliteDatabasePath())
             "mysql" -> MySQL(config.getNode("database", "mysql"))
             else -> {
                 log(LogLevel.ERROR, "Unknown database type! Using SQLite...")
-                SQLite(config.getString("database", "sqlite", "path")!!.replace("%plugin_folder%", dataDirectory.pathString))
+                SQLite(sqliteDatabasePath())
             }
         }
         DatabaseProvider.start(database)
     }
 
-    fun loadConfig() {
-        val configFile = dataDirectory.resolve("config.yml").toFile()
-        if (configFile.exists()) {
-            val updated = me.regadpole.plumbot.internal.config.ConfigMigrator.completeMissingDefaults(configFile, "/config.yml")
-            if (updated) {
-                log(LogLevel.INFO, "检测到 config.yml 存在新增功能配置，已自动补齐默认项！")
-            }
+    /**
+     * sqlite 文件路径：未配置时回落到数据目录默认名并告警，而不是让空指针砸掉启动。
+     * 显式配置的路径照旧做 %plugin_folder% 占位符替换。
+     */
+    private fun sqliteDatabasePath(): String {
+        val configured = config.getString("database", "sqlite", "path")
+        if (configured != null) {
+            return configured.replace("%plugin_folder%", dataDirectory.pathString)
         }
-        val messagesFile = dataDirectory.resolve("messages.yml").toFile()
-        if (messagesFile.exists()) {
-            val updated = me.regadpole.plumbot.internal.config.ConfigMigrator.completeMissingDefaults(messagesFile, "/messages.yml")
-            if (updated) {
-                log(LogLevel.INFO, "检测到 messages.yml 存在新增消息模板，已自动补齐默认项！")
-            }
-        }
+        val fallback = dataDirectory.resolve("plumbot.db").pathString
+        log(LogLevel.WARN, "database.sqlite.path 未配置，使用默认数据库文件：" + fallback)
+        return fallback
+    }
 
-        config = YamlConfigurator.createConfig(dataDirectory, "config.yml")!!
-        datasource = YamlConfigurator.createConfig(dataDirectory, "datasource.yml")!!
+    /**
+     * 装配/刷新渲染门户配置。
+     *
+     * 由本方法集中读取 `render.font` 与文本可读性规则并注入门户，
+     * 替代原先各模块各自写渲染引擎全局状态的做法。
+     */
+    fun applyRenderConfig() {
+        val fontPath = config.getString("render", "font")
+            ?.replace("%plugin_folder%", dataDirectory.pathString)
+
+        // 文本可读性规则：配置 → 门户 → AWT 引擎。
+        // 读取语义（缺失/非法/0）集中在 RenderTextStyleReader，由单测覆盖；
+        // 此处不得再就地解析 render.text，否则新增键仍会静默漏读。
+        val textStyle = RenderTextStyleReader.read(config)
+
+        // 主线程只做廉价配置注入：门户的 configure() 会把 TTF 读取、字体 CSS 构建、
+        // 主题目录扫描与引擎重建调度到平台异步线程，不得在此处同步读取字体/扫目录。
+        //
+        // **已装配则复用**：bootstrap() 会先同步关闭旧门户，而 Playwright 的
+        // Browser.close()/PlaywrightImpl.close() 会阻塞等待 node 驱动进程退出（实测秒级，
+        // 单 tick MSPT 最高 1817ms）。reload 只需要用新配置重新 configure()，
+        // 引擎重建由紧随其后的 RenderProvider.getOrNull()?.reload() 在异步线程完成。
+        val portal = RenderProvider.getOrNull() ?: RenderProvider.bootstrap(platform)
+        portal.configure(
+            RenderConfig(
+                fontFile = fontPath?.takeIf { it.isNotBlank() }?.let { File(it) },
+                userAgent = HttpConstants.BROWSER_USER_AGENT,
+                textStyle = textStyle
+            )
+        )
+    }
+
+    fun loadConfig() {
+        migrateDefaults(
+            dataDirectory.resolve("config.yml").toFile(), "/config.yml",
+            "检测到 config.yml 需要更新，已自动迁移/补齐默认项并写回；注释以插件内最新模板为准。"
+        )
+        migrateDefaults(
+            dataDirectory.resolve("messages.yml").toFile(), "/messages.yml",
+            "检测到 messages.yml 存在新增消息模板，已自动补齐默认项！"
+        )
+
+        config = requireConfigFile(YamlConfigurator.createConfig(dataDirectory, "config.yml"), "config.yml")
+        datasource = requireConfigFile(YamlConfigurator.createConfig(dataDirectory, "datasource.yml"), "datasource.yml")
         val messagesConf = YamlConfigurator.createConfig(dataDirectory, "messages.yml")
         if (messagesConf == null) {
             log(LogLevel.WARN, "messages.yml 加载失败，使用默认消息配置")
             return
         }
-        Messages::class.members.forEach {
-            if (it is KMutableProperty<*>) {
-                when (it.returnType.classifier) {
-                    String::class -> {
-                        val value = messagesConf.getString(it.name)
-                        if (value != null) it.setter.call(Messages, value)
-                    }
-                    List::class -> it.setter.call(Messages, messagesConf.getStringList(it.name))
-                }
-//                log(LogLevel.DEBUG, "messages: ${it.name} -> ${it.call(Messages)}")
-            }
+        MessagesBinder.apply(messagesConf)
+    }
+
+    /**
+     * 迁移/补齐单个配置文件。解析失败（畸形 YAML 等）时记录原因并抛出可读错误终止启动：
+     * 此前异常裸穿到平台层，Velocity 的 catch 只能打出不含原因的消息。
+     */
+    private fun migrateDefaults(file: File, resource: String, updatedMessage: String) {
+        if (!file.exists()) return
+        try {
+            val updated = me.regadpole.plumbot.internal.config.ConfigMigrator.completeMissingDefaults(file, resource)
+            if (updated) log(LogLevel.INFO, updatedMessage)
+        } catch (e: IOException) {
+            val reason = e.message ?: e.javaClass.simpleName
+            log(LogLevel.ERROR, file.name + " 解析失败：" + reason + "。请修复该文件后重启插件。")
+            throw IllegalStateException(file.name + " 无法解析（" + reason + "），插件拒绝以损坏的配置启动", e)
         }
     }
+
+    /** createConfig 返回 null（文件不可读/无法创建）时的可读错误；具体原因已由 AbstractConfigurator 写入 stderr。 */
+    private fun requireConfigFile(created: YamlConfigurator?, fileName: String): YamlConfigurator =
+        created ?: throw IllegalStateException(
+            fileName + " 加载失败：无法创建或读取文件（原因见上方 [PlumBot-Config] 日志）"
+        )
 }

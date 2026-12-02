@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.velocity
 
@@ -32,25 +17,28 @@ import me.regadpole.plumbot.DebugProvider
 import me.regadpole.plumbot.PlumBot
 import me.regadpole.plumbot.adapter.miraimc.MiraiMCFactory
 import me.regadpole.plumbot.adapter.onebot.OneBotFactory
-import me.regadpole.plumbot.api.PlumBotAPI
 import me.regadpole.plumbot.api.PlumBotApiProvider
 import me.regadpole.plumbot.api.platform.LogLevel
 import me.regadpole.plumbot.api.platform.PlatformContext
+import me.regadpole.plumbot.internal.AdapterTelemetry
 import me.regadpole.plumbot.bot.BotEventDispatcher
 import me.regadpole.plumbot.bot.BotProvider
 import me.regadpole.plumbot.config.YamlConfigurator
 import me.regadpole.plumbot.filter.FilterManagerHolder
 import me.regadpole.plumbot.filter.FilterThesaurusManager
+import me.regadpole.plumbot.internal.BuildConstants
 import me.regadpole.plumbot.internal.createPlumBotApi
 import me.regadpole.plumbot.server.GameEventBridge
 import me.regadpole.plumbot.server.PlayerLoginService
-import me.regadpole.plumbot.utils.TextToImg
+import me.regadpole.plumbot.render.RenderProvider
 import me.regadpole.plumbot.velocity.command.PlumBotVelocityCommand
 import me.regadpole.plumbot.velocity.listener.VelocityMiraiMCListener
 import me.regadpole.plumbot.velocity.listener.VelocityPluginListener
 import me.regadpole.plumbot.velocity.listener.VelocityServerListener
 import me.regadpole.plumbot.velocity.platform.*
 import net.kyori.adventure.text.Component
+import org.bstats.charts.SimplePie
+import org.bstats.velocity.Metrics
 import org.slf4j.Logger
 import java.io.File
 import java.nio.file.Path
@@ -58,8 +46,8 @@ import kotlin.io.path.pathString
 
 @Plugin(
     id = "plumbot",
-    name = "PlumBot",
-    version = "3.0.0",
+    name = BuildConstants.NAME,
+    version = BuildConstants.VERSION,
     description = "Minecraft and QQ Bot cross-platform sync bridge",
     authors = ["RegadPole"],
     dependencies = [
@@ -70,11 +58,12 @@ class PlumBotVelocity @Inject constructor(
     val server: ProxyServer,
     val slf4jLogger: Logger,
     @DataDirectory override var dataDirectory: Path,
-    val pluginManager: PluginManager
+    val pluginManager: PluginManager,
+    private val metricsFactory: Metrics.Factory
 ) : PlumBot, me.regadpole.plumbot.api.Plugin {
 
-    override val name: String = "PlumBot"
-    override val version: String = "3.0.0"
+    override val name: String = BuildConstants.NAME
+    override val version: String = BuildConstants.VERSION
     override var isEnabled: Boolean = false
 
     override lateinit var datasource: YamlConfigurator
@@ -86,7 +75,7 @@ class PlumBotVelocity @Inject constructor(
     }
 
     private val platformScheduler by lazy { VelocityPlatformScheduler(this, server) }
-    private val playerService by lazy { VelocityPlayerService(server) }
+    private val playerService by lazy { VelocityPlayerService(server) { config } }
 
     private val platformContext: VelocityPlatformContext by lazy {
         VelocityPlatformContext(
@@ -110,6 +99,8 @@ class PlumBotVelocity @Inject constructor(
     fun onProxyInitialization(event: ProxyInitializeEvent) {
         try {
             dependencyLoader.loadDependencies()
+            // 把 Libby 装载器交给渲染门户：engine=playwright 且真正出图时才按需下载 Playwright
+            RenderProvider.registerLibraryLoader(dependencyLoader)
         } catch (e: Exception) {
             slf4jLogger.error("[PlumBot] 依赖库加载失败: ${e.message}")
             return
@@ -122,21 +113,30 @@ class PlumBotVelocity @Inject constructor(
             return
         }
 
+        val metrics = metricsFactory.make(this, 19428)
+        // 适配器类别上报：仅类别名，不含任何标识信息
+        registerAdapterChart(metrics)
+
         val botType = config.getString("bot", "type") ?: "onebot"
         val useMirai = botType.equals("miraimc", ignoreCase = true)
         val miraiAvailable = server.pluginManager.isLoaded("miraimc")
 
-        if (useMirai && !miraiAvailable) {
-            slf4jLogger.error("[PlumBot] MiraiMC 插件未加载！若要使用 Mirai bot，请在 Velocity 代理端安装 MiraiMC。")
-            return
-        }
-
         BotProvider.clearFactories()
-        BotProvider.registerFactory(OneBotFactory)
-        if (useMirai && miraiAvailable) {
-            BotProvider.registerFactory(MiraiMCFactory)
-            server.eventManager.register(this, VelocityMiraiMCListener(this))
+        if (useMirai) {
+            if (!miraiAvailable) {
+                slf4jLogger.error("[PlumBot] MiraiMC 插件未加载！若要使用 Mirai bot，请在 Velocity 代理端安装 MiraiMC。")
+                slf4jLogger.error("[PlumBot] 插件将保持未激活状态，安装 MiraiMC 并重启代理后恢复。")
+                // 这里只能"不启用"，不能拿 executorService.shutdown() 充当禁用：
+                // 该线程池属于插件容器、每次代理运行只有一份，提前关掉会让后续任何
+                // 依赖它的组件拿到已死的池。不注册工厂、不启用，插件保持惰性；
+                // 资源回收交给 onProxyShutdown 的常规链路。
+                return
+            } else {
+                BotProvider.registerFactory(MiraiMCFactory)
+                server.eventManager.register(this, VelocityMiraiMCListener(this))
+            }
         }
+        BotProvider.registerFactory(OneBotFactory)
 
         val apiImpl = createPlumBotApi(this)
         PlumBotApiProvider.register(apiImpl)
@@ -147,18 +147,13 @@ class PlumBotVelocity @Inject constructor(
         // 装配敏感词过滤系统并异步预热词库
         val filterManager = FilterThesaurusManager(platformContext)
         FilterManagerHolder.manager = filterManager
-        platformScheduler.runAsync {
-            kotlinx.coroutines.runBlocking {
-                filterManager.reload()
-            }
-        }
+        // 异步预热词库：走插件自有 IO 作用域，不再占用平台调度线程
+        filterManager.reloadAsync()
 
-        // 注册事件网桥
         val eventBridge = GameEventBridge(platform)
         val loginService = PlayerLoginService(platform)
         server.eventManager.register(this, VelocityServerListener(platform, eventBridge, loginService))
 
-        // 注册管理员主指令 /plumbot
         val commandManager = server.commandManager
         val commandMeta = commandManager.metaBuilder("plumbot")
             .plugin(this)
@@ -172,16 +167,11 @@ class PlumBotVelocity @Inject constructor(
     fun reloadPlugin() {
         loadConfig()
         debugProvider.reload()
-        val fontPath = config.getString("feature", "img", "file")?.replace("%plugin_folder%", dataDirectory.pathString)
-        if (fontPath != null) {
-            TextToImg.ttfFile = File(fontPath)
-            TextToImg.reset()
-        }
-        platformScheduler.runAsync {
-            kotlinx.coroutines.runBlocking {
-                FilterManagerHolder.manager?.reload()
-            }
-        }
+        // 统一经门户刷新渲染配置（含字体），并把新主题管理器传播给各驱动
+        applyRenderConfig()
+        RenderProvider.getOrNull()?.reload()
+        // 词库重载已在自有 IO 作用域派发，无需再借平台调度线程
+        FilterManagerHolder.manager?.reloadAsync()
         slf4jLogger.info("[PlumBot] Configuration and resources reloaded.")
     }
 
@@ -230,4 +220,14 @@ class PlumBotVelocity @Inject constructor(
     override fun loadDependencies() {
         dependencyLoader.loadDependencies()
     }
+}
+
+/**
+ * 注册 bStats「适配器类别」chart。
+ *
+ * 只上报类别名（onebot / miraimc / unknown），不含任何标识信息。
+ * 取值只有一个来源：当前已加载适配器的类型（`AdapterTelemetry.current()`），无配置回退分支。
+ */
+private fun registerAdapterChart(metrics: org.bstats.velocity.Metrics) {
+    metrics.addCustomChart(SimplePie(AdapterTelemetry.CHART_ID) { AdapterTelemetry.current() })
 }

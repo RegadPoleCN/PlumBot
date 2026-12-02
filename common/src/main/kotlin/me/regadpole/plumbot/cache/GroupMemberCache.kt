@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.cache
 
@@ -29,9 +14,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.toJavaDuration
 
-/**
- * 群成员缓存抽象，结合 aedile 提供协程异步与 CompletableFuture 契约。
- */
+/** 群成员缓存：协程与 CompletableFuture 两套入口。 */
 interface GroupMemberCache {
 
     suspend fun getAsync(groupId: Long, userId: Long): MemberInfo?
@@ -49,23 +32,35 @@ interface GroupMemberCache {
     fun invalidateAll()
 }
 
-/**
- * [GroupMemberCache] 的实现，基于 [com.sksamuel.aedile.core.LoadingCache]。
- *
- * @param fetchMember Adapter 提供的异步加载器
- */
+/** 基于 [com.sksamuel.aedile.core.LoadingCache] 的实现；加载器由适配层注入。 */
 open class DefaultGroupMemberCache(
     private val fetchMember: (groupId: Long, userId: Long) -> CompletableFuture<MemberInfo?>
 ) : GroupMemberCache {
 
-    private val cache: LoadingCache<Pair<Long, Long>, MemberInfo> = Caffeine.newBuilder()
+    /**
+     * 内部缓存条目：[Present] 为真实成员，[Absent] 为"不在群内"的负缓存哨兵。
+     *
+     * 不能直接把 null 交给 Caffeine：aedile 的 loader future 永远在 IO 线程异步完成，而
+     * Caffeine 对 null 完成的条目是**异步最终移除**（LocalAsyncCache#handleCompletion 在
+     * 完成线程上 remove），第二次 get 可能抢在移除前复用同一个 null future——回源次数不确定，
+     * 且"不在群内"完全没有负缓存，每次查询都打 bot API。用非 null 哨兵后行为确定化，
+     * absent 结果同样享受 refreshAfterWrite / expireAfterWrite。
+     * 详见 coding-docs/review/1112/05-GroupMemberCacheTest-rca.md。
+     */
+    private sealed interface Entry {
+        data class Present(val info: MemberInfo) : Entry
+        data object Absent : Entry
+    }
+
+    private val cache: LoadingCache<Pair<Long, Long>, Entry> = Caffeine.newBuilder()
         .refreshAfterWrite(10.minutes.toJavaDuration())
         .expireAfterWrite(30.minutes.toJavaDuration())
-        .asLoadingCache { (groupId, userId) ->
+        .asLoadingCache<Pair<Long, Long>, Entry> { (groupId, userId) ->
             try {
-                val result = fetchMember(groupId, userId).await()
-                result ?: throw NoSuchElementException("Member not found")
+                val info = fetchMember(groupId, userId).await()
+                if (info == null) Entry.Absent else Entry.Present(info)
             } catch (e: Throwable) {
+                // 故障不是"不在群内"：不缓存，下次查询重新回源。
                 invalidate(groupId, userId)
                 throw e
             }
@@ -73,7 +68,10 @@ open class DefaultGroupMemberCache(
 
     override suspend fun getAsync(groupId: Long, userId: Long): MemberInfo? =
         try {
-            cache.get(groupId to userId)
+            when (val entry = cache.get(groupId to userId)) {
+                is Entry.Present -> entry.info
+                Entry.Absent -> null
+            }
         } catch (_: NoSuchElementException) {
             null
         } catch (_: Throwable) {
@@ -86,7 +84,7 @@ open class DefaultGroupMemberCache(
         }
 
     fun put(groupId: Long, userId: Long, info: MemberInfo) {
-        cache.put(groupId to userId, info)
+        cache.put(groupId to userId, Entry.Present(info))
     }
 
     override suspend fun refreshAsync(groupId: Long) {

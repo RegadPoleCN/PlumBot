@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.adapter.onebot
 
@@ -22,6 +7,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import top.alazeprt.aonebot.action.PostAction
 import top.alazeprt.aonebot.client.websocket.WebsocketBotClient
+import java.util.concurrent.atomic.AtomicLong
 
 class SendGroupMessageSegments(
     private val groupId: Long,
@@ -39,7 +25,7 @@ class SendGroupMessageSegments(
         params.addProperty("auto_escape", autoEscape)
         root.add("params", params)
 
-        val echo = "aob_${System.currentTimeMillis() % 10000}"
+        val echo = OneBotEchoGenerator.next()
         root.addProperty("echo", echo)
 
         return WebsocketBotClient.gson.toJson(root)
@@ -63,9 +49,19 @@ class SendPrivateMessageSegments(
         params.addProperty("auto_escape", autoEscape)
         root.add("params", params)
 
-        val echo = "aob_${System.currentTimeMillis() % 10000}"
+        val echo = OneBotEchoGenerator.next()
         root.addProperty("echo", echo)
 
         return WebsocketBotClient.gson.toJson(root)
     }
+}
+
+/**
+ * echo 标识生成器：旧的毫秒取模 10000 在 10 秒周期内必然重号，并发生成时按 echo
+ * 关联回复会错配；改为进程内单调递增计数器 + 当前毫秒，保证唯一且便于日志定位。
+ */
+internal object OneBotEchoGenerator {
+    private val counter = AtomicLong(0)
+
+    fun next(): String = "aob_" + System.currentTimeMillis() + "_" + counter.incrementAndGet()
 }

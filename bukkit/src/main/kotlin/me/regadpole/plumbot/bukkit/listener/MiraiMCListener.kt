@@ -1,23 +1,9 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.bukkit.listener
 
+import me.dreamvoid.miraimc.bukkit.event.group.member.MiraiMemberJoinEvent
 import me.dreamvoid.miraimc.bukkit.event.group.member.MiraiMemberLeaveEvent
 import me.dreamvoid.miraimc.bukkit.event.message.passive.MiraiGroupMessageEvent
 import me.regadpole.plumbot.PlumBot
@@ -52,6 +38,18 @@ class MiraiMCListener(private val plugin: PlumBot): Listener {
         val targetId = event.targetID
         plugin.platform.scheduler.runAsync {
             BotEventDispatcher.dispatchUserDecrease(groupId, targetId)
+        }
+    }
+
+    @EventHandler
+    fun onGroupIncrease(event: MiraiMemberJoinEvent) {
+        if (!plugin.config.getLongList("groups").contains(event.groupID)) return
+
+        val groupId = event.groupID
+        val memberId = event.newMemberID
+        // 进群失效"不在群内"的负缓存，与退群对称，统一走中心分发点。
+        plugin.platform.scheduler.runAsync {
+            BotEventDispatcher.dispatchUserIncrease(groupId, memberId)
         }
     }
 }
