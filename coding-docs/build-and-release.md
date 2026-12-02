@@ -40,8 +40,9 @@
 | `checkRenderProtocol` | 根 | 渲染协议清单与代码、配置一致 |
 | `checkRuntimeLibraries` | 根 | `compileOnly` 依赖运行期都装得上 |
 | `checkSingleDefinitions` | 根 | 只该有一份的定义没被复制 |
+| `checkChangelog` | 根 | CHANGELOG 最新已发布段与 `version` 一致 |
 
-根工程的五个校验通过 `subprojects { plugins.withId("base") { tasks.named("check") { dependsOn(...) } } }` 挂到每个模块的 `check` 上，`:api:checkApiContract` 由 `:api` 自己挂，`checkRelocation` 不在链上（见下）。
+根工程的六个校验通过 `subprojects { plugins.withId("base") { tasks.named("check") { dependsOn(...) } } }` 挂到每个模块的 `check` 上，`:api:checkApiContract` 由 `:api` 自己挂，`checkRelocation` 不在链上（见下）。
 
 **`checkApiContract`**：按**文件**判定，不是按类或按包——`:api` 下每个 `.kt` 文件剥离注释后必须出现 `@PublicApi` / `@StableApi` / `@ExperimentalApi` 之一；两处硬编码豁免（`fun interface PlatformTaskHandle`、`val Int.ticks`）；不校验包名，也不要求必须用 `@StableApi`。先剥注释是为了防止"注解只写在注释里"骗过校验。失败原因基本只有一个：新增文件忘打注解。改检测逻辑必须跑负例自检 `./gradlew :api:checkApiContract -PapiContractSelfTest=true`（4 个负例 + 4 个正例）。
 
@@ -54,6 +55,8 @@
 **`checkRuntimeLibraries`**：读 `common/src/main/kotlin/me/regadpole/plumbot/internal/RuntimeLibraries.kt` 里的 groupId/artifactId，与所有子模块的 `compileOnly` 声明做差集，差额必须落在带理由的豁免表里（spigot-api、`com.hypixel.hytale:Server`、velocity-api、MiraiMC 的三个坐标、按需装载的 playwright）。解析失败或一个 `compileOnly` 都没读到时直接失败（防空转）。失败原因：加了 `compileOnly` 依赖却没进 `RuntimeLibraries`——编译期毫无提示，运行期 `NoClassDefFoundError`。
 
 **`checkSingleDefinitions`**：扫描 `common/src/main/kotlin` 与 `api/src/main/kotlin`，要求玩家名校验正则 `[a-zA-Z0-9_.]{3,16}` 出现且仅出现一次（应在 `PlayerNameRules`）。失败原因：把规则又抄了一份——两份会各自演化，出现"群里能绑、走 API 绑不上"。目录缺失或一个文件都没扫到同样判失败。
+
+**`checkChangelog`**：取 `CHANGELOG.md` 里第一条非 `Unreleased` 的二级段标题（形如 `## [3.0.0] - 2026-11-16`），要求它逐字符等于 `gradle.properties` 的 `version`。开发期往 `Unreleased` 堆条目不会误报；改了版本号却没补段则直接失败，因为 `release.yml` 从 CHANGELOG 抽发布正文，缺段会让 Release 以空 body 发出。
 
 **`checkRelocation`**：**不在 `check` 链上**（依赖 `dist` 产物）。断言三个包里不含 `top/`、不含 `net/kyori/`、也不含 `me/regadpole/plumbot/lib/net/kyori/`；`com/google/gson` 允许保留原前缀。`dist` 是空的会直接报"dist/ 下没有产物，请先运行 gradlew dist"。失败原因：某个依赖把 Adventure 传递带进了产物，典型症状是 Velocity 上 `/plumbot status` 抛 `NoClassDefFoundError`。
 
@@ -90,8 +93,9 @@
 4. 四个负例自检：`-PrenderProtocolSelfTest=true`、`-PrenderBoundarySelfTest=true`、`-PapiContractSelfTest=true`、`-PruntimeLibrarySelfTest=true`。
 5. `./gradlew --no-daemon -Pversion=$V dist checkRelocation`。
 6. 解包断言两个清单里的版本号等于 `$V`。
-7. 生成 `SHA256SUMS.txt`（三个 jar + `render-protocol.json`）。
-8. 上传 artifact（保留 30 天），用 `softprops/action-gh-release` 发 Release；版本号含 `-` 自动标 prerelease。
+7. 从 `CHANGELOG.md` 抽取 `## [$V]` 段落作为发布正文；抽不到内容直接中止，不发布空正文。
+8. 生成 `SHA256SUMS.txt`（三个 jar + `render-protocol.json`）。
+9. 上传 artifact（保留 30 天），用 `softprops/action-gh-release` 发 Release；版本号含 `-` 自动标 prerelease。
 
 `build.yml` 在 `v3` 分支和 PR 上跑 `./gradlew check` 与 `./gradlew dist checkRelocation`，同样出 `SHA256SUMS.txt` 和 `render-protocol.json`，artifact 保留 14 天。提交信息带 `[ci skip]` / `[skip ci]` / `***NO_CI***` 会跳过。
 

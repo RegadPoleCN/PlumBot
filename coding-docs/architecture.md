@@ -32,6 +32,7 @@ graph LR
   velocity --> onebot
   velocity --> miraimc
   hytale --> common
+  hytale --> render
   hytale --> onebot
 ```
 
@@ -168,12 +169,13 @@ QQ 侧到游戏侧的路径：
 
 产物归集由根项目的 `dist` 任务完成：三个宿主模块的 `shadowJar` 输出分别命名 `PlumBot-Bukkit`、`PlumBot-Velocity`、`PlumBot-Hytale` 并复制到 `dist/`。三个产物共享同一份 `common` 与 `render` 代码，差异只在宿主 API 与入口类；升级依赖时先改 `libs.versions.toml`，再跑校验任务确认装载清单与协议没有脱节。
 
-`check` 链上挂着五个根校验任务（另有 `:api:checkApiContract` 挂在 `:api:check`）：
+`check` 链上挂着六个根校验任务（另有 `:api:checkApiContract` 挂在 `:api:check`）：
 
 - `checkRenderBoundaries`：扫描源码，禁止适配层与宿主引用渲染内部类型；内部类型清单 = 9 个硬编码核心类型 + 从源码派生的 `internal` 顶层声明。
 - `checkRenderLayout`：单文件代码行 ≤600、单包源文件 ≤8、根包文件必须带公开 API 注解，防结构回退成单包或千行文件。
 - `checkRenderProtocol`：`render-protocol.json`、`RenderRoute` 枚举、`config.yml` 的 `render.outputs` 与 text 样式四方一致。
 - `checkRuntimeLibraries`：`compileOnly` 声明必须能在 `RuntimeLibraries` 装载清单里找到，反之亦然；宿主提供的库与按需装载的 Playwright 在豁免表内。
 - `checkSingleDefinitions`：玩家名规则只允许一处定义，防止各服务各写一份正则。
+- `checkChangelog`：`CHANGELOG.md` 最新已发布段必须与 `gradle.properties` 的 `version` 逐字符一致，避免发版时 Release 正文为空。
 
 这些任务是发布前的硬门禁，而不是建议：任一失败都意味着某条契约已经被破坏。`checkRelocation` 需要先有 `dist/` 产物，因此不挂在 `check` 上，发布前单独执行，断言产物里不含任何 kyori 类与旧命名空间前缀（Gson 保留原前缀，与宿主共用）。本地校验顺序：`./gradlew build` → `./gradlew dist` → `./gradlew checkRelocation`。

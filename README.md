@@ -1,68 +1,151 @@
+<div align="center">
+
 # PlumBot
 
-*升级版本前请先备份配置文件。*
+**Minecraft 服务端 ↔ QQ / IM 双向互通**
 
-Minecraft 服务器与 QQ/IM 机器人双向互通插件，支持 Paper/Spigot 后端子服、Velocity 跨服代理端与 Hytale 服务端。
+把游戏内聊天、进服退服、死亡、成就与状态查询同步到群，也能在群里查白名单、执行服务器指令。<br>
+一套配置同时支持 **Paper / Spigot**、**Velocity** 与 **Hytale**。
 
-插件交流群：825894832
+[![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue?style=flat-square)](LICENSE)
+[![Build & Verify](https://github.com/RegadPoleCN/PlumBot/actions/workflows/build.yml/badge.svg?branch=v3)](https://github.com/RegadPoleCN/PlumBot/actions/workflows/build.yml)
+[![CodeFactor](https://www.codefactor.io/repository/github/regadpolecn/plumbot/badge?style=flat-square)](https://www.codefactor.io/repository/github/regadpolecn/plumbot)
+[![GitHub Downloads](https://img.shields.io/github/downloads/RegadPoleCN/PlumBot/total?style=flat-square&logo=github)](https://github.com/RegadPoleCN/PlumBot/releases)
+[![Modrinth](https://img.shields.io/modrinth/dt/PlumBot?style=flat-square&logo=modrinth&label=modrinth)](https://modrinth.com/plugin/plumbot)
+[![JDK](https://img.shields.io/badge/JDK-25-orange?style=flat-square)](https://adoptium.net/)
 
-[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
-[![CodeFactor](https://www.codefactor.io/repository/github/regadpolecn/plumbot/badge)](https://www.codefactor.io/repository/github/regadpolecn/plumbot)
-[![Build & Verify](https://github.com/RegadPoleCN/PlumBot/actions/workflows/build.yml/badge.svg)](https://github.com/RegadPoleCN/PlumBot/actions/workflows/build.yml)
-[![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/RegadPoleCN/PlumBot/total?logo=github)](https://github.com/RegadPoleCN/PlumBot)
-[![Modrinth Downloads](https://img.shields.io/modrinth/dt/PlumBot?logo=modrinth&label=modrinth)](https://modrinth.com/plugin/plumbot)
+[快速开始](#快速开始) · [功能](#功能) · [指令](#指令) · [配置](#配置) · [文档](#文档)
 
-## 特性
+</div>
 
-- 游戏与 QQ 群双向消息转发，可按前缀过滤，转发到游戏前转义 MiniMessage 标签。
-- 白名单申请、查询与删除，进服强制校验，带登录缓存与查询超时上限。
-- 群内查询 1m/5m/15m TPS、MSPT、堆内存与在线人数（`/status`、`/tps`）。
-- 管理员远程执行服务器指令（`/cmd`），按 `admins` 鉴权、每分钟限流、输出截断与回显捕获。
-- Aho-Corasick 多模式敏感词过滤，支持云端词库与本地快照回退。
-- 图片渲染，`:render` 门户统一收口 17 条 route，AWT 与 Playwright 引擎按 route 配置。
-- `:api` 公开契约，OneBot v11 与 MiraiMC 两种协议适配。
-- SQLite / MySQL 持久化绑定数据。
+> [!IMPORTANT]
+> 运行需要 **JDK 25**。升级插件前请先备份插件数据目录下的 `config.yml`、`datasource.yml`、`messages.yml` 与 `database.db`（使用 MySQL 时备份对应数据库）。
 
-## 模块
+## 支持的平台
 
-模块划分与依赖方向（实现依赖 `:api`，宿主依赖实现，`adapter/*` 不依赖 `:render`）：
+| 平台 | 产物 | 要求 |
+|---|---|---|
+| Paper / Spigot | `PlumBot-Bukkit.jar` | 服务端 1.13+（编译基线 Spigot API 1.13） |
+| Velocity | `PlumBot-Velocity.jar` | Velocity 3.5+ |
+| Hytale | `PlumBot-Hytale.jar` | 服务端 0.5.3+ |
 
-```
-PlumBot/
-├── api/            # 公开 API 契约、领域模型与事件
-├── render/         # 渲染门户：AWT / Playwright 引擎、route 注册表、头像合成与缓存
-├── common/         # 平台无关业务核心：消息分发、白名单、敏感词、持久层、指令分发
-├── bukkit/         # Paper/Spigot 宿主
-├── velocity/       # Velocity 跨服代理宿主
-├── hytale/         # Hytale 服务端宿主
-└── adapter/
-    ├── onebot/     # OneBot v11 适配层
-    └── miraimc/    # MiraiMC 适配层
-```
+聊天平台通过 **OneBot v11（正向 WebSocket）** 或 **MiraiMC** 接入；使用 MiraiMC 时需先安装并启用 MiraiMC。
+
+## 功能
+
+- **双向消息互通**：群消息转发到游戏、游戏聊天转发回群，支持前缀过滤，转发前转义 MiniMessage，避免玩家输入被当成组件语法执行。
+- **白名单管理**：群内申请、查询、删除绑定；进服强制校验，登录缓存 + 有界等待，数据库异常时拒绝放行而不是放人。
+- **群内查询**：在线人数、TPS / MSPT、堆内存与运行状态。
+- **远程控制台**：管理员在群内执行服务器指令，按 `admins` 鉴权、限流、截断输出并捕获回显。
+- **事件通知**：进服、退服、换服、死亡、成就、踢出与机器人上下线。
+- **图片卡片**：AWT 或 Playwright 渲染，统一 17 条路由、13 个出图开关；渲染失败自动降级 AWT / 纯文本，不丢消息。
+- **敏感词过滤**：多模式匹配（Aho-Corasick），支持云端词库与本地快照回退。
+- **可扩展**：`:api` 公开契约、OneBot / MiraiMC 适配层，三个宿主共享同一套业务核心与渲染门户。
+- **持久化**：SQLite 开箱即用，MySQL 可选。
 
 ## 快速开始
 
-1. 从 [Releases](https://github.com/RegadPoleCN/PlumBot/releases) 下载对应端的 jar：`PlumBot-Bukkit.jar`、`PlumBot-Velocity.jar` 或 `PlumBot-Hytale.jar`（[Modrinth](https://modrinth.com/plugin/plumbot) 同步发布）。
-2. 放入对应服务端的插件/模块目录，启动一次生成 `config.yml`（运行需要 JDK 25）。
-3. 至少配置 `bot.onebot.address`、`bot.onebot.token`、`groups` 与 `admins`。
-4. 改配置后执行 `/plumbot reload`。
+### 1. 下载
 
-## 配置概述
+从 [Releases](https://github.com/RegadPoleCN/PlumBot/releases/latest) 或 [Modrinth](https://modrinth.com/plugin/plumbot) 下载对应端的 jar：
 
-配置文件为插件数据目录下的 `config.yml`，各键注释见 [config.yml](common/src/main/resources/config.yml)。
+| 端 | 直链 |
+|---|---|
+| Bukkit | [PlumBot-Bukkit.jar](https://github.com/RegadPoleCN/PlumBot/releases/latest/download/PlumBot-Bukkit.jar) |
+| Velocity | [PlumBot-Velocity.jar](https://github.com/RegadPoleCN/PlumBot/releases/latest/download/PlumBot-Velocity.jar) |
+| Hytale | [PlumBot-Hytale.jar](https://github.com/RegadPoleCN/PlumBot/releases/latest/download/PlumBot-Hytale.jar) |
+
+产物文件名不含版本号，上面的链接始终指向最新版；校验和见同页 `SHA256SUMS.txt`。
+
+### 2. 安装并生成配置
+
+把 jar 放入对应服务端的插件 / 模块目录，启动一次，插件会生成 `config.yml`（以及 `datasource.yml`、`messages.yml`）。
+
+### 3. 填写最小配置
+
+```yaml
+bot:
+  type: "onebot"          # onebot 或 miraimc
+  onebot:
+    address: "127.0.0.1:8080"   # OneBot v11 正向 WebSocket 地址
+    token: ""                   # 访问令牌，留空表示不鉴权
+
+groups: [123456789]       # 机器人响应的群
+admins: [10001]           # 可执行管理指令的 QQ 号
+```
+
+- `address` 填 OneBot 实现的 WebSocket 服务地址，支持 `host:port` 或 `ws://host:port`。
+- `groups` 与 `admins` 必填；未列出的群不会收到任何消息。
+- 使用 MiraiMC 时改 `bot.type: "miraimc"`，并配置 `bot.miraimc.botId`。
+
+### 4. 重载并验证
+
+```text
+/plumbot reload
+/plumbot status
+```
+
+`status` 会显示 Bot 连接与数据库状态；群内发一条消息即可确认转发链路。
+
+## 指令
+
+### 群内指令
+
+前缀默认为 `/`，触发词可在 `command.prefix` 与 `command.keys` 中修改。
+
+| 指令 | 作用 |
+|---|---|
+| `/在线人数` | 查询当前在线玩家 |
+| `/申请白名单 <游戏名>` | 申请绑定白名单；管理员可 `qq:<QQ号> <游戏名>` 代绑 |
+| `/查询白名单` | 查询自己的绑定；管理员可用 `id:<游戏名>`、`qq:<QQ号>` |
+| `/删除白名单 <游戏名>` | 删除自己的绑定；管理员可用 `id:<游戏名>`、`qq:<QQ号> <游戏名>` |
+| `/status`、`/tps`、`/状态` | TPS、MSPT、内存与运行状态 |
+| `/cmd <指令>`、`/console`、`/执行` | 管理员远程执行服务器指令 |
+| `/avatar <玩家名>`、`/头像 <玩家名>` | 查询玩家头像 |
+
+### 管理员指令
+
+需要 `plumbot.admin` 权限（默认仅 OP）。
+
+| 指令 | 作用 |
+|---|---|
+| `/plumbot reload` | 热重载配置、字体资源与敏感词库 |
+| `/plumbot status` | 查看 Bot 与数据库状态 |
+| `/plumbot bind query <游戏名\|qq:QQ号>` | 查询绑定（游戏内支持直接填玩家名） |
+| `/plumbot bind add <QQ号> <游戏名>` | 强制绑定 |
+| `/plumbot bind remove <游戏名>` | 解绑并移出白名单 |
+| `/plumbot render doctor` | 诊断渲染环境与 `PW_` 错误码 |
+| `/plumbot render install [--force]` | 下载并安装 Chromium |
+| `/plumbot render stats` / `reset` | 查看 / 清零渲染计数 |
+| `/plumbot doctor echo` | 诊断远程控制台回显通道 |
+
+## 配置
+
+配置文件位于插件数据目录，均带逐键注释：
+
+| 文件 | 内容 |
+|---|---|
+| `config.yml` | 主要配置，见下方分段说明 |
+| `datasource.yml` | SQLite / MySQL 连接参数 |
+| `messages.yml` | 群消息与游戏内提示模板 |
+
+`config.yml` 分段：
 
 | 段 | 作用 |
 |---|---|
-| `bot.type` | `onebot` 或 `miraimc`，分别对应 `bot.onebot.*` / `bot.miraimc.*` |
-| `groups` / `admins` / `command.*` | 响应的群号、可执行管理指令的 QQ 号、群指令前缀与触发词 |
-| `feature.*` | 功能开关：消息转发、白名单、进服/退服通知、状态、远程控制台 |
+| `server.name` | 状态卡片与跨服消息中显示的服务器名 |
+| `bot.type` | `onebot` 或 `miraimc`，对应 `bot.onebot.*` / `bot.miraimc.*` |
+| `groups` / `admins` / `command.*` | 响应的群、管理员 QQ、指令前缀与触发词 |
+| `feature.*` | 功能开关：消息转发、白名单、进退服通知、状态、远程控制台 |
 | `render.*` | 出图开关 `render.outputs.<功能>`、引擎、文本样式、头像缓存 |
 | `filter.*` | 敏感词动作、云端词库地址、本地补充与豁免词 |
-| `database.*` | `sqlite`（默认）或 `mysql` 及连接参数 |
+| `database.*` | `sqlite`（默认）或 `mysql`，连接参数在 `datasource.yml` |
+
+完整默认值与注释见 [config.yml](common/src/main/resources/config.yml)。`config_version` 由程序维护，缺失的键会在启动时自动补齐。
 
 ## 图片渲染（可选）
 
-出图入口统一收口到 `:render` 的 `RenderPortal`，共 17 条 route（含兼容旧模板的 `hytaleAvatar`）。可选引擎：
+出图统一由 `:render` 门户处理，功能是否出图由 `render.outputs.<功能>` 控制。可选引擎：
 
 | 引擎 | 说明 |
 |---|---|
@@ -70,7 +153,7 @@ PlumBot/
 | `awt` | JVM 文本卡片，不需要浏览器 |
 | `playwright` | 浏览器渲染 Vue 单页模板卡片，按需装载 |
 
-`render.engine` 默认 `auto`：头像类 route 走 `playwright`，其余走 `awt`；`render.views.<route>.engine` 可按 route 覆盖，显式值优先。功能是否出图由 `render.outputs.<功能>` 控制。Playwright 需要 Chromium，安装与诊断：
+`render.engine` 默认 `auto`：头像类路由走 `playwright`，其余走 `awt`；`render.views.<route>.engine` 可按路由覆盖，显式值优先。
 
 ```text
 /plumbot render doctor           # 输出 PW_ 错误码、驱动与浏览器路径
@@ -78,35 +161,68 @@ PlumBot/
 /plumbot render install --force  # 强制重装
 ```
 
-浏览器查找顺序：`render.playwright.custom_chrome_path` → `browser_channel`（`chrome` / `msedge`）→ 系统 Chrome/Edge → `browsers_path` 下的托管 Chromium。全部未命中报 `PW_BROWSER_MISSING`，按 `render.playwright.fallback_to_awt`（默认 true）用 AWT 兜底或降级纯文本，不会在渲染线程等待下载。
+浏览器查找顺序：`render.playwright.custom_chrome_path` → `browser_channel`（`chrome` / `msedge`）→ 系统 Chrome / Edge → `browsers_path` 下的托管 Chromium。全部未命中报 `PW_BROWSER_MISSING`，按 `fallback_to_awt`（默认 true）降级 AWT，再失败降级纯文本。
 
-离线环境可手动安装：设置 `PLAYWRIGHT_BROWSERS_PATH` 与 `PLAYWRIGHT_DOWNLOAD_HOST` 后执行 `npx --yes playwright@1.49.0 install chromium --no-shell`；或用插件已下载的 `playwright`、`driver`、`driver-bundle` 三个 jar 调 `com.microsoft.playwright.CLI install chromium --no-shell`。优先用 `/plumbot render install`。
+头像由服务端预取并合成为单张 `data:` URL，来源限 https 且按 `render.avatar.domains` 校验，结果写入 `render.avatar.cache_dir`，缓存时长由 `cache_ttl_hours` 控制（默认 168 小时）。完整规范见 [render.md](coding-docs/render.md)，安装与 `PW_` 排障见 [playwright.md](coding-docs/playwright.md)。
 
-头像由服务端预取并合成为单张 `data:` URL：来源限 https 且解析后拒绝内网 IP，结果写入 `render.avatar.cache_dir`，缓存时长由 `render.avatar.cache_ttl_hours` 控制（默认 168 小时）。完整规范见 [render.md](coding-docs/render.md)；安装与 `PW_` 错误码排障见 [playwright.md](coding-docs/playwright.md)。
-
-## 构建与开发
+## 从源码构建
 
 环境：JDK 25，使用仓库自带的 `./gradlew`。
 
 ```bash
-./gradlew check                 # 单元测试 + 契约/边界/协议/单一真源/装载清单校验
-./gradlew dist checkRelocation  # 构建三个产物并断言重定位结果
+./gradlew check                  # 单元测试 + 契约/边界/布局/协议/运行库/单一真源/CHANGELOG 校验
+./gradlew dist checkRelocation   # 构建三个产物并断言重定位结果
 ```
 
-构建后 `dist/` 输出 `PlumBot-Bukkit.jar`、`PlumBot-Velocity.jar`、`PlumBot-Hytale.jar`。
+构建后 `dist/` 输出 `PlumBot-Bukkit.jar`、`PlumBot-Velocity.jar`、`PlumBot-Hytale.jar`。发布流程见 [build-and-release.md](coding-docs/build-and-release.md)。
+
+## 常见问题
+
+<details>
+<summary><b>启动报 <code>UnsupportedClassVersionError</code></b></summary>
+
+服务端运行的 Java 版本低于 25。PlumBot 以 JDK 25 为目标编译，请升级 JRE / JDK，或改用 JDK 25 启动。
+</details>
+
+<details>
+<summary><b>群里发消息没有反应</b></summary>
+
+依次检查：机器人是否在线（`/plumbot status`）、群号是否在 `groups` 中、`feature.message.enable` 是否为 `true`、OneBot 实现是否与插件建立了连接。
+</details>
+
+<details>
+<summary><b>图片没有出现，只收到文字</b></summary>
+
+确认对应 `render.outputs.<功能>` 已开启；Playwright 报 `PW_BROWSER_MISSING` 时执行 `/plumbot render doctor` 查看原因，再用 `/plumbot render install` 安装 Chromium，或让 `fallback_to_awt` 继续兜底。
+</details>
+
+<details>
+<summary><b>升级后配置丢失或行为变化</b></summary>
+
+升级前备份配置与数据库；插件会通过 `config_version` 自动补齐缺失键，但已删除或改名的旧键不会恢复，白名单表的结构迁移也不可回退。必要时参考 [CHANGELOG.md](CHANGELOG.md) 的升级说明。
+</details>
 
 ## 文档
 
-- [architecture.md](coding-docs/architecture.md)：模块分层与依赖方向
-- [render.md](coding-docs/render.md)：渲染门户、route 与协议
-- [playwright.md](coding-docs/playwright.md)：Playwright 安装与排障
-- [adding-platform.md](coding-docs/adding-platform.md)：接入新宿主平台
-- [extension-guide.md](coding-docs/extension-guide.md)：附属插件与外部扩展
-- [internal-dev.md](coding-docs/internal-dev.md)：内部核心开发
-- [build-and-release.md](coding-docs/build-and-release.md)：构建与发布
-- [CONTRIBUTING.md](CONTRIBUTING.md)：贡献流程
-- [SECURITY.md](SECURITY.md)：安全问题报告
-- [CHANGELOG.md](CHANGELOG.md)：版本变更
+| 文档 | 内容 |
+|---|---|
+| [文档索引](coding-docs/README.md) | 全部开发文档的导航 |
+| [architecture.md](coding-docs/architecture.md) | 模块分层、启动时序、消息流与渲染管线 |
+| [render.md](coding-docs/render.md) | 渲染门户、路由、模板协议与配置 |
+| [playwright.md](coding-docs/playwright.md) | Playwright 安装、离线部署与错误码 |
+| [adding-platform.md](coding-docs/adding-platform.md) | 接入新的宿主平台 |
+| [extension-guide.md](coding-docs/extension-guide.md) | 附属插件与外部扩展 |
+| [internal-dev.md](coding-docs/internal-dev.md) | 核心开发约定与不变量 |
+| [build-and-release.md](coding-docs/build-and-release.md) | 构建、校验与发布流程 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献流程与提交规范 |
+| [SECURITY.md](SECURITY.md) | 安全问题报告方式 |
+| [CHANGELOG.md](CHANGELOG.md) | 版本变更记录 |
+
+## 贡献与安全
+
+- 提交代码前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)，并确保 `./gradlew check` 通过。
+- 发现安全漏洞请勿公开 issue，按 [SECURITY.md](SECURITY.md) 走私密渠道。
+- 使用问题与交流：QQ 群 **825894832**。
 
 ## 许可
 
