@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.internal
 
@@ -24,10 +9,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * R05 验收：控制台输出的**归一化**。
- *
- * 真实控制台输出里混着颜色、清行、窗口标题与 `\r` 进度刷新；它们在 QQ 里是乱码，
- * 而且会**占用截断额度**把有用内容挤掉。
+ * 控制台输出的**归一化**：真实输出里混着颜色、清行、窗口标题与 `\r` 进度刷新，在 QQ 里是乱码，
+ * 还会**占用截断额度**把有用内容挤掉。
  */
 class ConsoleTextTest {
 

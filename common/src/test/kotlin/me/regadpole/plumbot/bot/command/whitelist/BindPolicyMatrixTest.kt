@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.bot.command.whitelist
 
@@ -27,13 +12,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * A05 验收：**写入策略的 5×5 矩阵**。
- *
- * 背景：写入此前分散在三条路径（管理员自助、管理员代绑、玩家自助），各自复制"名额判断 + 重名判断"，
- * 任何一处漏改就造成路径间行为不一致。现在统一走 [BindPolicy]，本用例把**初始库状态 × 请求形态**
- * 的决策结果固定下来 —— 这是"路径间行为一致"唯一可验证的形式。
- *
- * 5 种初始状态 × 5 种请求 = 25 个格子，逐格断言**决策结果**与**库内条数**。
+ * **写入策略的 5×5 矩阵**：5 种初始库状态 × 5 种请求，逐格断言决策结果与库内条数；三条写入
+ * 路径（管理员自助、管理员代绑、玩家自助）都收敛到 [BindPolicy]，固定矩阵才能防止某条路径
+ * 私带"名额判断 + 重名判断"造成路径间行为不一致。
  */
 class BindPolicyMatrixTest {
 
@@ -75,11 +56,7 @@ class BindPolicyMatrixTest {
         Request("已存在的名字（管理员绕过名额）", target, bypass = true),
     )
 
-    /**
-     * 期望表：`状态序号 -> 请求序号 -> (决策, 该 QQ 最终条数)`。
-     *
-     * 手工列出而不是在测试里重算策略，否则"实现即预期"，矩阵就失去意义。
-     */
+    /** 期望表：`状态序号 -> 请求序号 -> (决策, 该 QQ 最终条数)`；手工列出而非重算策略，否则"实现即预期"。 */
     private val expected: Map<Int, Map<Int, Pair<BindPolicy.Result, Int>>> = mapOf(
         // 状态 0：空库 —— 都能写入
         0 to mapOf(

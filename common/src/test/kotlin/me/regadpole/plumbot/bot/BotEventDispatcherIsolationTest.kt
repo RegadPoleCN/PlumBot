@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.bot
 
@@ -28,10 +13,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * A06 / R13 验收：**内置 handler 抛异常不得阻断第三方监听器**。
- *
- * 为什么重要：内置 handler 里是数据库、渲染、成员查询 —— 任何一处抛异常（例如库连接断了），
- * 修复前的实现会让异常直接冒泡，于是**所有扩展都收不到事件**且看不出原因。
+ * **内置 handler 抛异常不得阻断第三方监听器**：内置 handler 里是数据库、渲染、成员查询，任何
+ * 一处抛异常（例如库连接断了）若直接冒泡，**所有扩展都收不到事件**且看不出原因。
  */
 class BotEventDispatcherIsolationTest {
 

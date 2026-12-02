@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.adapter.onebot
 
@@ -23,12 +8,11 @@ import com.google.gson.JsonObject
 import java.util.Base64
 
 /**
- * 专为 OneBot 协议构建标准的 JSON 消息段数组（Segment Array）。
- * 彻底消除 [CQ:xxx] 字符拼接与转义问题。
+ * 构建 OneBot 协议标准的 JSON 消息段数组（Segment Array），
+ * 替代 `[CQ:xxx]` 字符串拼接，从根上避开 CQ 码转义问题。
  */
 object OneBotSegmentBuilder {
 
-    /** 纯文本消息段 */
     fun text(text: String): JsonObject = JsonObject().apply {
         addProperty("type", "text")
         add("data", JsonObject().apply {
@@ -36,7 +20,6 @@ object OneBotSegmentBuilder {
         })
     }
 
-    /** @群成员 消息段 */
     fun at(userId: Long): JsonObject = JsonObject().apply {
         addProperty("type", "at")
         add("data", JsonObject().apply {
@@ -44,7 +27,6 @@ object OneBotSegmentBuilder {
         })
     }
 
-    /** @全体成员 消息段 */
     fun atAll(): JsonObject = JsonObject().apply {
         addProperty("type", "at")
         add("data", JsonObject().apply {
@@ -52,7 +34,7 @@ object OneBotSegmentBuilder {
         })
     }
 
-    /** 图片消息段（Base64 编码，安全且免落盘） */
+    /** 图片段：Base64 内联，免落盘 */
     fun image(bytes: ByteArray): JsonObject = JsonObject().apply {
         val base64 = Base64.getEncoder().encodeToString(bytes)
         addProperty("type", "image")
@@ -61,7 +43,6 @@ object OneBotSegmentBuilder {
         })
     }
 
-    /** 快速打包为段数组 */
     fun buildArray(vararg segments: JsonObject): JsonArray = JsonArray().apply {
         segments.forEach { add(it) }
     }

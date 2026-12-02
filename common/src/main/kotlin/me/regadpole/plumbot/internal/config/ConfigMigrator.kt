@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.internal.config
 
@@ -41,26 +26,25 @@ object ConfigMigrator {
     private val migrations: List<ConfigMigration> = listOf(LegacyConfigMigration)
 
     /**
-     * 按 `config_version` 升级旧结构，再用内置模板补齐缺失的节点。
+     * 按 `config_version` 升级旧结构，再用内置模板补齐缺失节点。版本缺失视为 1；版本高于当前
+     * 代码时不改写，避免旧插件把新配置降级。
      *
-     * 版本缺失视为 1（本版本之前的所有配置）；版本高于当前代码时不做任何改写，
-     * 避免旧插件把新配置降级。
-     *
-     * 2 版在开发期短暂使用过 `feature.<功能>.pic` 结构。正式版仍固定为 2，
-     * 因此对已标记 2、但还残留旧键的配置执行一次[LegacyConfigMigration] 归一化，
-     * 版本号保持不变；新结构不会命中。
+     * 2 版开发期曾用过 `feature.<功能>.pic` 结构，因此对已标记 2 但仍残留旧键的配置再跑一次
+     * [LegacyConfigMigration] 归一化（版本号不变，新结构不会命中）。
      *
      * @return true 代表发生了迁移或补全并成功写回
      */
     fun completeMissingDefaults(localFile: File, defaultResourcePath: String): Boolean {
         if (!localFile.exists()) return false
 
-        val defaultStream = javaClass.getResourceAsStream(defaultResourcePath) ?: return false
-        val defaultLoader = YamlConfigurationLoader.builder()
-            .source { defaultStream.bufferedReader() }
-            .nodeStyle(NodeStyle.BLOCK)
-            .build()
-        val defaultRoot = defaultLoader.load()
+        // use{} 确保模板流关闭：loader 只在 load() 用一次，但流此前从未显式释放。
+        val defaultRoot = javaClass.getResourceAsStream(defaultResourcePath)?.use { defaultStream ->
+            YamlConfigurationLoader.builder()
+                .source { defaultStream.bufferedReader() }
+                .nodeStyle(NodeStyle.BLOCK)
+                .build()
+                .load()
+        } ?: return false
 
         val localLoader = YamlConfigurationLoader.builder()
             .file(localFile)

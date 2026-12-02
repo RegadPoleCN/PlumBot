@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot
 
@@ -22,13 +7,14 @@ import me.regadpole.plumbot.api.platform.PlatformTaskHandle
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.io.path.pathString
 
 class DebugProvider(private val plugin: PlumBot) {
-    private val loggerList = ConcurrentLinkedQueue<String>()
+    // 双端队列：写盘失败时按原序放回，不丢批次；积压超上限丢弃最旧日志防无限膨胀。
+    private val loggerList = ConcurrentLinkedDeque<String>()
     private val diskWriteLock = ReentrantLock()
 
     private lateinit var loggerFile: File
@@ -38,6 +24,14 @@ class DebugProvider(private val plugin: PlumBot) {
 
     @Volatile
     private var timerHandle: PlatformTaskHandle? = null
+
+    /**
+     * debug 是否真正启用（`debug.enable: true` 且 [load] 已跑完）。
+     *
+     * 平台层需要它来决定"把 DEBUG 映射成控制台可见的 INFO"还是"保持隐藏"
+     * 仅看配置项而不看 [initialized] 会把加载失败当成开启。
+     */
+    val isEnabled: Boolean get() = initialized
 
     fun load() {
         val config = plugin.config
@@ -95,7 +89,10 @@ class DebugProvider(private val plugin: PlumBot) {
                 }
             }
         } else {
-            loggerList.add(entry)
+            loggerList.addLast(entry)
+            while (loggerList.size > MAX_BACKLOG) {
+                loggerList.pollFirst()
+            }
         }
     }
 
@@ -104,14 +101,27 @@ class DebugProvider(private val plugin: PlumBot) {
         if (loggerList.isEmpty()) return
 
         diskWriteLock.withLock {
-            val logs = generateSequence { loggerList.poll() }.toList()
+            val logs = ArrayList<String>()
+            while (true) {
+                val entry = loggerList.pollFirst() ?: break
+                logs.add(entry)
+            }
             if (logs.isNotEmpty()) {
                 try {
                     loggerFile.appendText(logs.joinToString(""))
                 } catch (e: Exception) {
-                    System.err.println("[PlumBot-Debug] 批量落盘日志失败: ${e.message}")
+                    // 写失败按原序放回队首，下一周期重试；不放回会让排查时段整段空白。
+                    for (i in logs.indices.reversed()) {
+                        loggerList.addFirst(logs[i])
+                    }
+                    System.err.println("[PlumBot-Debug] 批量落盘日志失败: " + e.message)
                 }
             }
         }
+    }
+
+    private companion object {
+        /** 待写盘积压上限：超出即丢最旧日志，防止磁盘长时间不可写时内存无限膨胀。 */
+        private const val MAX_BACKLOG = 50_000
     }
 }

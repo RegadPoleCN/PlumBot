@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.config
 
@@ -22,8 +7,6 @@ import me.regadpole.plumbot.api.PublicApi
 
 @PublicApi
 object Messages {
-    var prefix: String = "<missing:prefix>"
-
     var load: String = "<missing:load>"
     var unload: String = "<missing:unload>"
 
@@ -47,13 +30,21 @@ object Messages {
     var kickServer: String = "<missing:kickServer>"
     var kickPlatform: String = "<missing:kickPlatform>"
 
+    /** 白名单校验暂时不可用（查询超时 / 数据库未就绪）时报给被拒玩家。 */
+    var kickUnavailable: String = "<missing:kickUnavailable>"
+
     var playerAddBind: String = "<missing:playerAddBind>"
     var playerDeleteBind: String = "<missing:playerDeleteBind>"
     var playerQueryBind: String = "<missing:playerQueryBind>"
 
     var fullBind: String = "<missing:fullBind>"
+    var bindTimeLine: String = "<missing:bindTimeLine>"
+    var bindLimitLine: String = "<missing:bindLimitLine>"
+    var bindPlayersLine: String = "<missing:bindPlayersLine>"
+    var consoleMetaLine: String = "<missing:consoleMetaLine>"
     var qqEmptyBind: String = "<missing:qqEmptyBind>"
     var idEmptyBind: String = "<missing:idEmptyBind>"
+    var bindDataInvalid: String = "<missing:bindDataInvalid>"
     var existsBind: String = "<missing:existsBind>"
     var notExistsBind: String = "<missing:notExistsBind>"
     var notBelongToYou: String = "<missing:notBelongToYou>"
@@ -72,4 +63,9 @@ object Messages {
     var remoteCommandDenied: String = "<missing:remoteCommandDenied>"
     var remoteCommandDisabled: String = "<missing:remoteCommandDisabled>"
     var remoteCommandExecuted: String = "<missing:remoteCommandExecuted>"
+    var remoteCommandNoOutput: String = "<missing:remoteCommandNoOutput>"
+    var remoteCommandUnknown: String = "<missing:remoteCommandUnknown>"
+    var remoteCommandFailed: String = "<missing:remoteCommandFailed>"
+    var remoteCommandError: String = "<missing:remoteCommandError>"
+    var remoteCommandTimeout: String = "<missing:remoteCommandTimeout>"
 }

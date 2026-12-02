@@ -1,26 +1,11 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.bot.command
 
 import me.regadpole.plumbot.config.Messages
 import me.regadpole.plumbot.api.bot.BotCapability
-import me.regadpole.plumbot.bot.requireCapability
+import me.regadpole.plumbot.api.platform.LogLevel
 import me.regadpole.plumbot.utils.escapeMiniMessageTags
 import me.regadpole.plumbot.utils.getComponentFromMiniMsg
 
@@ -44,11 +29,29 @@ class MessageForwardService(private val service: BotCommandService) {
         sendOb2ServerMessage(finalMessage, groupId, userId)
     }
 
+    /** 适配器缺 GROUP_MEMBER_QUERY 的降级只告警一次，避免每条转发刷屏。 */
+    private var warnedNoMemberQuery = false
+
     private fun sendOb2ServerMessage(message: String, groupId: Long, userId: Long) {
-        service.bot.requireCapability(BotCapability.GROUP_MEMBER_QUERY)
-        val groupName = service.bot.getGroupName(groupId)
-        val userName = service.bot.getGroupUserName(groupId, userId)
-        val userCard = service.bot.getGroupUserCard(groupId, userId)
+        // 适配器不支持查询群成员资料时降级渲染：保住"群→服转发"主功能（此前能力缺失时
+        // 异常被事件分发兜底吞掉，to_server 开了也一条都转不过去，且无任何日志提示）。
+        val (groupName, userName, userCard) = if (BotCapability.GROUP_MEMBER_QUERY in service.bot.metadata.capabilities) {
+            Triple(
+                service.bot.getGroupName(groupId),
+                service.bot.getGroupUserName(groupId, userId),
+                service.bot.getGroupUserCard(groupId, userId)
+            )
+        } else {
+            if (!warnedNoMemberQuery) {
+                warnedNoMemberQuery = true
+                service.context.log(
+                    LogLevel.WARN,
+                    "[PlumBot-Forward] 适配器 " + service.bot.metadata.type +
+                        " 未声明 GROUP_MEMBER_QUERY 能力，转发消息中的群名/昵称将使用占位文本。"
+                )
+            }
+            Triple("未知群组", "未知用户", "未知用户")
+        }
 
         val rendered = service.render(
             Messages.ob2server,

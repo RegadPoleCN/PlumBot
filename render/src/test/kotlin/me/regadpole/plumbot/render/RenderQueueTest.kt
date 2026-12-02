@@ -1,27 +1,21 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.render
 
-import kotlinx.coroutines.Dispatchers
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicInteger
+import javax.imageio.ImageIO
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.BeforeTest
+import kotlin.test.Test
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import me.regadpole.plumbot.api.platform.LogLevel
 import me.regadpole.plumbot.api.platform.PlatformConfig
@@ -30,20 +24,14 @@ import me.regadpole.plumbot.api.platform.PlatformPlayerService
 import me.regadpole.plumbot.api.platform.PlatformScheduler
 import me.regadpole.plumbot.api.platform.PlatformTaskHandle
 import me.regadpole.plumbot.api.platform.PlatformType
+import me.regadpole.plumbot.render.engine.ImageRenderer
+import me.regadpole.plumbot.render.engine.RenderOptions
+import me.regadpole.plumbot.render.pipeline.ImageRenderManager
+import me.regadpole.plumbot.render.pipeline.RenderMetrics
 import net.kyori.adventure.text.Component
-import java.awt.image.BufferedImage
-import java.io.ByteArrayOutputStream
-import java.nio.file.Path
-import java.util.concurrent.atomic.AtomicInteger
-import javax.imageio.ImageIO
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
- * A12 验收：**队列容量**与**同目标串行**。
- *
- * 两件事必须成立：
+ * **队列容量**与**同目标串行**。两件事必须成立：
  * 1. 容量 = 并发 2 + 排队 6（共 8）；
  *    超出立即降级为 `Unavailable`（而不是无限排队把内存吃光）；
  * 2. **同一目标**（群/用户）的出图必须串行 —— 修复前 `targetLocks.clear()` 会把别人正在持有的
@@ -120,6 +108,12 @@ class RenderQueueTest {
     private fun portalWith(renderer: SlowRenderer): RenderPortal =
         ImageRenderManager(TestContext()).also { it.registerEngineForTest(renderer) }
 
+    @BeforeTest
+    fun resetMetrics() {
+        // RenderMetrics 是进程级单例：同一个 JVM 里其它用例的拒绝数会污染这里的等式断言。
+        RenderMetrics.reset()
+    }
+
     private fun request(targetKey: String?) = RenderRequest(
         route = RenderRoute.STATUS.route,
         payload = mapOf("serverName" to "test"),
@@ -149,6 +143,11 @@ class RenderQueueTest {
             rejected.toLong(),
             portal.metrics()["render.queueRejected"],
             "拒绝次数必须被计数（否则线上看不出'一直在丢请求'）"
+        )
+        assertEquals(
+            rejected.toLong(),
+            portal.renderHealth().queueRejected,
+            "队列拒绝必须同时进健康口径（/plumbot status 读的是 renderHealth）"
         )
     }
 

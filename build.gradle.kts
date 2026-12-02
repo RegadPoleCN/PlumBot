@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 
 group = "me.regadpole"
@@ -14,7 +17,8 @@ fun boundaryLineViolations(
     lines: List<String>,
     forbidRenderImport: Boolean,
     forbidInternals: Boolean,
-    renderInternals: List<String>
+    renderInternals: List<String>,
+    derivedInternals: List<String> = emptyList()
 ): List<String> {
     val found = mutableListOf<String>()
     lines.forEachIndexed { index, line ->
@@ -23,9 +27,22 @@ fun boundaryLineViolations(
             found += "$rel:$lineNo 适配层不得依赖 :render —— $line"
         }
         if (forbidInternals) {
+            // 核心内部类型：连注释里提及都算违规（门户纪律的硬约束）。
             renderInternals.forEach { internal ->
                 if (Regex("\\b$internal\\b").containsMatchIn(line)) {
                     found += "$rel:$lineNo 跨模块引用了 :render 内部类型 $internal —— $line"
+                }
+            }
+            // 派生内部类型（随源码自动增减）：只判代码，避免外部模块 KDoc 的正常提及被误报。
+            if (derivedInternals.isNotEmpty()) {
+                val codePart = line.substringBefore("//").let { segment ->
+                    val trimmed = segment.trim()
+                    if (trimmed.startsWith("*") || trimmed.startsWith("/*")) "" else segment
+                }
+                derivedInternals.forEach { internal ->
+                    if (Regex("\\b$internal\\b").containsMatchIn(codePart)) {
+                        found += "$rel:$lineNo 跨模块引用了 :render 内部类型 $internal —— $line"
+                    }
                 }
             }
         }
@@ -55,8 +72,14 @@ fun protocolRouteViolations(
             violations += "route '$name' 的配置不是对象"
             return@forEach
         }
-        if (!entry.containsKey("featureGate")) violations += "route '$name' 缺少 featureGate"
-        if (!entry.containsKey("defaultEngine")) violations += "route '$name' 缺少 defaultEngine"
+        val gate = entry["featureGate"]
+        if (gate !is String || gate.isBlank()) {
+            violations += "route '$name' 的 featureGate 必须是非空字符串"
+        }
+        val engine = entry["defaultEngine"]
+        if (engine !is String || engine.isBlank()) {
+            violations += "route '$name' 的 defaultEngine 必须是非空字符串"
+        }
         val payload = entry["payload"]
         if (payload !is Map<*, *> || payload.isEmpty()) {
             violations += "route '$name' 缺少非空 payload 声明"
@@ -66,13 +89,60 @@ fun protocolRouteViolations(
     return violations
 }
 
-val copyDist = tasks.register<Copy>("dist") {    group = "distribution"
+/**
+ * RenderCard 载荷形状的**逐路由判定**（纯函数，便于负例自检）。
+ *
+ * 所有 route 必须共用同一形状：`{ text:string, title:string?, data:{} }`。
+ * 这里只校验清单里的声明，不校验运行期数据；目的是让"AWT 只读 text、浏览器只读 data"
+ * 这两套投影永远建立在同一张卡片上，而不是各自维护一份字段表。
+ */
+fun renderCardPayloadViolations(manifestRoutes: Map<String, Any?>): List<String> {
+    val violations = mutableListOf<String>()
+
+    manifestRoutes.forEach { (name, raw) ->
+        val entry = raw as? Map<*, *> ?: run {
+            violations += "route '$name' 的配置不是对象"
+            return@forEach
+        }
+        val payload = entry["payload"] as? Map<*, *> ?: run {
+            violations += "route '$name' 的 payload 不是对象"
+            return@forEach
+        }
+
+        if (payload["text"] != "string") {
+            violations += "route '$name' 的 payload.text 必须声明为 string"
+        }
+        if (payload["title"] != "string?") {
+            violations += "route '$name' 的 payload.title 必须声明为 string?"
+        }
+        val data = payload["data"]
+        if (data !is Map<*, *>) {
+            violations += "route '$name' 的 payload.data 必须声明为对象（无字段时写 {}）"
+        } else {
+            data.forEach { (key, type) ->
+                if (key !is String || key.isBlank()) {
+                    violations += "route '$name' 的 payload.data 含空字段名"
+                } else if (type !is String || type.isBlank()) {
+                    violations += "route '$name' 的 payload.data.$key 缺少类型声明"
+                }
+            }
+        }
+        (payload.keys.map { it.toString() } - setOf("text", "title", "data")).forEach { extra ->
+            violations += "route '$name' 的 payload 含未声明字段 '$extra'（只允许 text/title/data）"
+        }
+    }
+
+    return violations
+}
+
+val copyDist = tasks.register<Copy>("dist") {
+    group = "distribution"
     description = "Collects distribution ShadowJars from all platform modules into /dist"
     destinationDir = file("dist")
 }
 
 /**
- * 模块边界机械校验（基线 §3.6.7 层 3）。
+ * 模块边界机械校验。
  *
  * 1. **适配层零依赖 `:render`** —— 适配层只应"把字节发出去"，任何渲染引用都属越级；
  * 2. **`:render` 内部类型不得被跨模块引用** —— 门户是唯一入口；
@@ -86,6 +156,7 @@ val checkRenderBoundaries = tasks.register("checkRenderBoundaries") {
 
     val rootDir = rootProject.projectDir
     doLast {
+        // 门户核心内部类型：白纸黑字的硬约束（连注释提及都算违规），不随重构漂移。
         val renderInternals = listOf(
             "TextToImg",
             "ThemeManager",
@@ -97,6 +168,44 @@ val checkRenderBoundaries = tasks.register("checkRenderBoundaries") {
             "ImageRenderManager",
             "ImageRenderer"
         )
+        // 派生内部类型：从 :render 源码自动发现，新增 internal 类型立刻纳入覆盖（只判代码）。
+        // 排除两类名字：① 其它模块自有同名声明（无法归因）；② 与核心清单重复。
+        val separator = File.separator
+        val internalDeclRe = Regex(
+            """^\s*internal\s+(?:sealed\s+|data\s+|enum\s+|value\s+|abstract\s+|open\s+|const\s+|inline\s+)*(?:class|interface|object|typealias)\s+([A-Za-z_][A-Za-z0-9_]*)""",
+            RegexOption.MULTILINE
+        )
+        val outsideDeclRe = Regex("""\b(?:class|interface|object)\s+([A-Za-z_][A-Za-z0-9_]*)""")
+        val outsideImportRe = Regex("""^import\s+([A-Za-z0-9_.]+)\.([A-Za-z_][A-Za-z0-9_]*)\s*$""", RegexOption.MULTILINE)
+        val outsideDecls = mutableSetOf<String>()
+        listOf("api", "common", "bukkit", "velocity", "hytale", "adapter").forEach { moduleName ->
+            val moduleDir = File(rootDir, moduleName)
+            if (!moduleDir.isDirectory) return@forEach
+            moduleDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .filterNot { it.path.contains(separator + "build" + separator) }
+                .forEach { src ->
+                    val text = src.readText()
+                    outsideDeclRe.findAll(text).forEach { outsideDecls += it.groupValues[1] }
+                    // 外部模块从第三方库导入的同名类型（如 gson 的 JsonParser）同样无法归因。
+                    outsideImportRe.findAll(text).forEach { match ->
+                        if (!match.groupValues[1].startsWith("me.regadpole.plumbot.render")) {
+                            outsideDecls += match.groupValues[2]
+                        }
+                    }
+                }
+        }
+        val boundaryRenderSrc = File(rootDir, "render/src/main/kotlin")
+        val renderInternalNames = if (boundaryRenderSrc.isDirectory) {
+            boundaryRenderSrc.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .flatMap { src -> internalDeclRe.findAll(src.readText()).map { it.groupValues[1] } }
+                .toSet()
+        } else emptySet()
+        if (renderInternalNames.isEmpty()) {
+            throw GradleException("checkRenderBoundaries: 未从 :render 源码派生出任何内部类型 —— 判失败。")
+        }
+        val derivedInternals = (renderInternalNames - renderInternals.toSet() - outsideDecls).sorted()
         val violations = mutableListOf<String>()
 
         // 负例自检：规则引擎的每条判定都必须真的能拦住违规，否则"全绿"毫无意义。
@@ -143,7 +252,8 @@ val checkRenderBoundaries = tasks.register("checkRenderBoundaries") {
                         lines = file.readLines(),
                         forbidRenderImport = forbidRenderImport,
                         forbidInternals = forbidInternals,
-                        renderInternals = renderInternals
+                        renderInternals = renderInternals,
+                        derivedInternals = derivedInternals
                     )
                 }
         }
@@ -201,13 +311,17 @@ fun yamlBlock(file: File, path: List<String>): Map<String, String>? {
     for (segment in path) {
         var found = -1
         var foundIndent = -1
+        var childIndent = -1
         while (index < lines.size) {
             val raw = lines[index]
             val trimmed = raw.trim()
             if (trimmed.isEmpty() || trimmed.startsWith("#")) { index++; continue }
             val currentIndent = raw.indexOfFirst { it != ' ' }
             if (indent >= 0 && currentIndent <= indent) break // 跳出当前块
-            if (trimmed == "$segment:" || trimmed.startsWith("$segment:")) {
+            // 只认**当前层的第一个子缩进**：否则 render.outputs.text 会抢先命中
+            // 后面的 render.text，导致 text 节点取到 output 的布尔值。
+            if (childIndent < 0) childIndent = currentIndent
+            if (currentIndent == childIndent && (trimmed == "$segment:" || trimmed.startsWith("$segment:"))) {
                 found = index
                 foundIndent = currentIndent
                 break
@@ -238,20 +352,84 @@ fun yamlBlock(file: File, path: List<String>): Map<String, String>? {
 }
 
 /**
- * 渲染协议清单一致性校验（基线 §4.5 轻档）。
+ * `:render` 包结构的机械校验。
+ *
+ * 1. **单文件规模** —— 代码行（非空、非注释）超过阈值即失败，防止再长出千行文件；
+ * 2. **单包规模** —— 同一包（目录）内 .kt 文件数超过阈值即失败，防止回归「一个包塞全部」；
+ * 3. **根包即公开面** —— 直接位于 render 包根的文件必须携带契约注解，内部实现必须下沉到领域子包。
+ *
+ * 阈值衡量的是维护成本，不是美学：与 checkRenderBoundaries 的门户纪律互补，让结构回退在 CI 直接失败。
+ */
+val checkRenderLayout = tasks.register("checkRenderLayout") {
+    group = "verification"
+    description = "Validates :render package layout (file size, package size, public-surface root)."
+
+    val rootDir = rootProject.projectDir
+    val maxCodeLines = 600
+    val maxFilesPerPackage = 8
+    // 遗留豁免：结构整改尚未收口的超长文件。当前已收口（最大文件 < 600 代码行），保持空集，
+    // 新增长文件必须真拆，不允许往这里加名字。
+    val grandfatheredLongFiles = emptySet<String>()
+    // 根包白名单由契约注解自动判定（见规则 3），因此这里不硬编码文件名。
+    doLast {
+        val renderSrc = File(rootDir, "render/src/main/kotlin/me/regadpole/plumbot/render")
+        if (!renderSrc.isDirectory) throw GradleException("缺少 :render 源码目录: " + renderSrc.path)
+        val violations = mutableListOf<String>()
+        val contractRe = Regex("""@(?:PublicApi|StableApi|ExperimentalApi)\b""")
+        val ktFiles = renderSrc.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+
+        // 1. 单文件规模
+        ktFiles.forEach { file ->
+            val codeLines = file.readLines().count { line ->
+                val trimmed = line.trim()
+                trimmed.isNotEmpty() && !trimmed.startsWith("//") && !trimmed.startsWith("/*") && !trimmed.startsWith("*")
+            }
+            if (codeLines > maxCodeLines && file.name !in grandfatheredLongFiles) {
+                violations += file.relativeTo(rootDir).path + ": " + codeLines + " 代码行 > " + maxCodeLines
+            }
+        }
+
+        // 2. 单包规模（按目录归组）
+        ktFiles.groupBy { it.parentFile }.forEach { (dir, files) ->
+            if (files.size > maxFilesPerPackage) {
+                violations += dir.relativeTo(rootDir).path + ": " + files.size + " 个源文件 > " + maxFilesPerPackage +
+                    " —— 请按职责拆分子包"
+            }
+        }
+
+        // 3. 根包即公开面：根包文件必须是契约类型（带 @PublicApi/@StableApi/@ExperimentalApi）
+        ktFiles.filter { it.parentFile == renderSrc }.forEach { file ->
+            if (!file.readLines().any { contractRe.containsMatchIn(it) }) {
+                violations += file.relativeTo(rootDir).path +
+                    ": render 根包只放公开契约文件，内部实现请下沉到领域子包"
+            }
+        }
+
+        if (violations.isNotEmpty()) {
+            throw GradleException(
+                "checkRenderLayout failed with " + violations.size + " violation(s):\n" +
+                    violations.joinToString("\n") { "  - " + it }
+            )
+        }
+        println("checkRenderLayout: " + ktFiles.size + " 个源文件、" +
+            ktFiles.mapNotNull { it.parentFile }.distinct().size + " 个包，布局校验通过。")
+    }
+}
+/**
+ * 渲染协议清单一致性校验。
  *
  * 单一真源为 `render/src/main/resources/render-protocol.json`。本任务保证：
  * 1. 清单中的 route 集合与 Kotlin 的 [RenderRoute] 枚举**完全一致**（双向，防止任一侧漂移）；
- * 2. 每条 route 都声明了 `featureGate` / `defaultEngine` / `payload`；
- * 3. 若本地检出了独立前端 SDK（`web/packages/plumbot-web-sdk/src/protocol.ts`，该目录不入库），
- *    其协议版本与 route 集合必须与清单一致。
- * 4. 在同样前提下，模板路由（`web/packages/plumbot-web-templates/src/router.ts`）
- *    必须覆盖全部协议 route 且逐字一致；额外路径仅允许开发画廊 `preview`。
- * 5. 文本可读性规则需在协议清单、config.yml、AWT 引擎默认值与运行时载体之间四方一致。
+ * 2. 每条 route 都声明了 `featureGate` / `defaultEngine` / `payload`，且 payload 统一为
+ *    `{ text:string, title:string?, data:object }` 的 RenderCard 形状；
+ * 3. 前端一致性**不在构建期读取前端源码**：协议号与 route 集合由运行时 manifest 握手保证
+ *    （模板注入的 `__PLUMBOT_MANIFEST__` 的 protocol/routes 与 `render.playwright.template_protocol`
+ *    不匹配即报 `PW_TEMPLATE_INVALID`），字段漂移由运行时字段自检兜底。
+ * 4. 文本可读性规则需在协议清单、config.yml、AWT 引擎默认值与运行时载体之间四方一致。
  */
 val checkRenderProtocol = tasks.register("checkRenderProtocol") {
     group = "verification"
-    description = "Validates render-protocol.json against the Kotlin route registry and optional local frontend sources."
+    description = "Validates render-protocol.json against the Kotlin route registry, config.yml and the text-style carriers."
 
     val rootDir = rootProject.projectDir
     doLast {
@@ -270,8 +448,11 @@ val checkRenderProtocol = tasks.register("checkRenderProtocol") {
         // 运行方式：gradlew checkRenderProtocol -PrenderProtocolSelfTest=true
         if (providers.gradleProperty("renderProtocolSelfTest").map { it.toBoolean() }.getOrElse(false)) {
             val failures = mutableListOf<String>()
+            val okPayload = mapOf<String, Any?>(
+                "text" to "string", "title" to "string?", "data" to emptyMap<String, Any?>()
+            )
             val okEntry = mapOf<String, Any?>(
-                "featureGate" to "status", "defaultEngine" to "awt", "payload" to mapOf("a" to 1)
+                "featureGate" to "status", "defaultEngine" to "awt", "payload" to okPayload
             )
 
             val enumExtra = protocolRouteViolations(mapOf("status" to okEntry), setOf("status", "kick"))
@@ -287,6 +468,19 @@ val checkRenderProtocol = tasks.register("checkRenderProtocol") {
             if (missingFields.none { it.contains("defaultEngine") }) failures += "漏报：缺少 defaultEngine 未被拦下"
             if (missingFields.none { it.contains("非空 payload") }) failures += "漏报：空 payload 未被拦下"
 
+            val cardMissingText = renderCardPayloadViolations(
+                mapOf("status" to mapOf<String, Any?>("payload" to mapOf("title" to "string?", "data" to emptyMap<String, Any?>())))
+            )
+            if (cardMissingText.none { it.contains("payload.text") }) failures += "漏报：payload 缺少 text 未被拦下"
+
+            val cardMissingData = renderCardPayloadViolations(
+                mapOf("status" to mapOf<String, Any?>("payload" to mapOf("text" to "string", "title" to "string?")))
+            )
+            if (cardMissingData.none { it.contains("payload.data") }) failures += "漏报：payload 缺少 data 未被拦下"
+
+            val cardConsistent = renderCardPayloadViolations(mapOf("status" to okEntry))
+            if (cardConsistent.isNotEmpty()) failures += "误报：RenderCard 形状被判违规：$cardConsistent"
+
             val consistent = protocolRouteViolations(mapOf("status" to okEntry), setOf("status"))
             if (consistent.isNotEmpty()) failures += "误报：一致输入被判违规：$consistent"
 
@@ -295,70 +489,47 @@ val checkRenderProtocol = tasks.register("checkRenderProtocol") {
                     "checkRenderProtocol 自检失败（${failures.size} 项）：\n" + failures.joinToString("\n") { "  - $it" }
                 )
             }
-            println("checkRenderProtocol: 自检通过（负例 3 项全部检出，正例 1 项无误报）。")
+            println("checkRenderProtocol: 自检通过（负例 5 项全部检出，正例 2 项无误报）。")
             return@doLast
         }
 
         // 1. 与 Kotlin 枚举双向一致
-        val enumSource = File(
-            rootDir,
-            "render/src/main/kotlin/me/regadpole/plumbot/render/RenderPortal.kt"
-        ).readText()
+        // 源码定位集中在此处：调整 :render 的包结构时只需要改这三行。
+        val renderMainSrc = File(rootDir, "render/src/main/kotlin/me/regadpole/plumbot/render")
+        val portalSourceFile = File(renderMainSrc, "RenderPortal.kt")
+        val textEngineSourceFile = File(renderMainSrc, "engine/TextToImg.kt")
+        if (!portalSourceFile.isFile) throw GradleException("缺少门户契约源码: ${portalSourceFile.path}")
+        if (!textEngineSourceFile.isFile) throw GradleException("缺少文本引擎源码: ${textEngineSourceFile.path}")
+        val enumSource = portalSourceFile.readText()
         val enumRoutes = Regex("""^\s*([A-Z][A-Z0-9_]*)\("([A-Za-z0-9_]+)",\s*("([A-Za-z0-9_]+)"|null)\)""", RegexOption.MULTILINE)
             .findAll(enumSource)
             .map { it.groupValues[2] }
             .toSet()
 
         violations += protocolRouteViolations(routeEntries, enumRoutes)
+        violations += renderCardPayloadViolations(routeEntries)
 
-        // 3. 前端 SDK 一致性（仅本地检出 web/ 时生效，该目录不入库）
-        val sdkProtocol = File(rootDir, "web/packages/plumbot-web-sdk/src/protocol.ts")
-        if (sdkProtocol.isFile) {
-            val ts = sdkProtocol.readText()
-            val tsProtocol = Regex("""PROTOCOL\s*=\s*(\d+)""").find(ts)?.groupValues?.get(1)
-            val expected = manifest["protocol"].toString()
-            if (tsProtocol != expected) {
-                violations += "前端 SDK 协议版本 ($tsProtocol) 与清单 ($expected) 不一致"
-            }
-            routeEntries.keys.forEach { route ->
-                // 同时接受单引号与双引号字面量
-                if (!ts.contains("\"$route\"") && !ts.contains("'$route'")) {
-                    violations += "前端 SDK 未声明 route '$route'"
+        // 2.1 每个 featureGate 都必须在 config.yml 的 render.outputs 中真实存在，
+        // 且不能留下无人使用的孤儿开关 —— 否则"配置里关不掉/开了没效果"会静默发生。
+        val configYml = File(rootDir, "common/src/main/resources/config.yml")
+        if (configYml.isFile) {
+            val outputs = yamlBlock(configYml, listOf("render", "outputs"))
+            if (outputs == null) {
+                violations += "config.yml 缺少 render.outputs 节点"
+            } else {
+                val declaredGates = routeEntries.values.mapNotNull { entry ->
+                    (entry as? Map<*, *>)?.get("featureGate") as? String
+                }.toSet()
+                (declaredGates - outputs.keys).forEach {
+                    violations += "route 使用了 render.outputs.$it，但 config.yml 未声明该开关"
+                }
+                (outputs.keys - declaredGates).forEach {
+                    violations += "config.yml 的 render.outputs.$it 没有任何 route 使用"
                 }
             }
         }
 
-        // 4. 前端路由路径必须与协议 route 名**逐字一致**（若模板存在）
-        //
-        // 这一条是补上的：此前路由写作 `/list` 而协议名是 `playerList`，
-        // 插件导航到 `#/playerList` 会命中 404 → 握手判为 RouteUnsupported →
-        // 该 route 的 Playwright 路径**永远静默降级**，且构建期毫无提示。
-        //
-        // 模板位于 web/packages/plumbot-web-templates/src/router.ts（仅本地可选）。
-        // `preview` 是开发画廊，不属于协议路由，校验时显式放行。
-        val routerFile = File(rootDir, "web/packages/plumbot-web-templates/src/router.ts")
-        if (routerFile.isFile) {
-            val routerSource = routerFile.readText()
-            val declaredPaths = Regex("""path:\s*['"]([^'"]+)['"]""")
-                .findAll(routerSource)
-                .map { it.groupValues[1].removePrefix("/") }
-                .filter { it.isNotEmpty() }
-                .toSet()
-
-            val routeNames = routeEntries.keys
-            (routeNames - declaredPaths).forEach {
-                violations += "前端路由表缺失 route '$it' 的视图路径（会静默降级为 awt）"
-            }
-            (declaredPaths - routeNames - setOf("preview")).forEach {
-                violations += "前端路由表存在协议未声明的路径 '/$it'"
-            }
-            // 明确禁止改名的历史写法，避免再次回退
-            if (declaredPaths.contains("list")) {
-                violations += "前端路由表出现 '/list'：协议 route 名为 'playerList'，必须逐字一致"
-            }
-        }
-
-        // 5. 文本可读性规则**四方一致**：协议清单 ↔ config.yml ↔ 引擎默认值 ↔ 运行时载体
+        // 4. 文本可读性规则**四方一致**：协议清单 ↔ config.yml ↔ 引擎默认值 ↔ 运行时载体
         //
         // 这一条是补上的：此前清单与前端 SDK 都声明了底板色/描边阈值，但 AWT 引擎用的是
         // 写死的 Style.DEFAULT，配置里根本没有 text 节点 —— 三方数值只是"恰好一致"，
@@ -377,7 +548,7 @@ val checkRenderProtocol = tasks.register("checkRenderProtocol") {
             val expectColor = normColor(manifestText["color"])
             val expectThreshold = normNum(manifestText["threshold"])
 
-            // 5.1 config.yml（无第三方依赖的缩进感知解析：render → text）
+            // 4.1 config.yml（无第三方依赖的缩进感知解析：render → text）
             val configYml = File(rootDir, "common/src/main/resources/config.yml")
             if (configYml.isFile) {
                 val textNode = yamlBlock(configYml, listOf("render", "text"))
@@ -396,11 +567,8 @@ val checkRenderProtocol = tasks.register("checkRenderProtocol") {
                 }
             }
 
-            // 5.2 引擎默认值（TextToImg.Style.DEFAULT）
-            val engineSource = File(
-                rootDir,
-                "render/src/main/kotlin/me/regadpole/plumbot/render/TextToImg.kt"
-            ).readText()
+            // 4.2 引擎默认值（TextToImg.Style.DEFAULT）
+            val engineSource = textEngineSourceFile.readText()
             val enginePlate = Regex("""plateColor\s*:\s*Color\s*=\s*Color\(0x([0-9A-Fa-f]{6})\)""")
                 .find(engineSource)?.groupValues?.get(1)?.uppercase()
             val engineText = Regex("""textColor\s*:\s*Color\s*=\s*Color\(0x([0-9A-Fa-f]{6})\)""")
@@ -418,11 +586,8 @@ val checkRenderProtocol = tasks.register("checkRenderProtocol") {
                 violations += "引擎描边阈值默认值不一致：清单=$expectThreshold TextToImg=$engineThreshold"
             }
 
-            // 5.3 运行时载体（RenderTextStyle 默认值，配置缺失时由它兜底）
-            val portalSource = File(
-                rootDir,
-                "render/src/main/kotlin/me/regadpole/plumbot/render/RenderPortal.kt"
-            ).readText()
+            // 4.3 运行时载体（RenderTextStyle 默认值，配置缺失时由它兜底）
+            val portalSource = portalSourceFile.readText()
             val carrierBase = Regex("""baseColor:\s*String\s*=\s*"(#[0-9A-Fa-f]{6})"""")
                 .find(portalSource)?.groupValues?.get(1)?.let { normColor(it) }
             if (carrierBase != expectBase) {
@@ -452,7 +617,7 @@ subprojects {
 }
 
 /**
- * 产物重定位断言（A24 / D7 验收；发布前必跑）。
+ * 产物重定位断言（发布前必跑）。
  *
  * 需要 `dist` 产物，因此**不挂进 `check`**（否则每次 check 都要跑一遍 shadowJar）；
  * 单独运行：`gradlew checkRelocation`。
@@ -463,7 +628,7 @@ subprojects {
  *    一旦打包，插件里的 `Component` 与宿主就不是同一个类，跨 API 传递必炸
  *    （Velocity `/plumbot status` 的 `NoClassDefFoundError` 即此因）。
  * 2. 不得出现 `top/` 命名空间（历史方案的回归防线）；
- * 3. `com/google/gson` **允许**保留原前缀（D7 明确豁免 —— 接受宿主自带 Gson）。
+ * 3. `com/google/gson` **允许**保留原前缀（接受宿主自带 Gson，避免版本冲突）。
  */
 val checkRelocation = tasks.register("checkRelocation") {
     group = "verification"
@@ -495,7 +660,7 @@ val checkRelocation = tasks.register("checkRelocation") {
                 "checkRelocation failed with ${violations.size} violation(s):\n" + violations.joinToString("\n") { "  - $it" }
             )
         }
-        println("checkRelocation: 产物重定位断言通过（${jars.size} 个包；无 kyori 类；com/google/gson 按 D7 豁免）。")
+        println("checkRelocation: 产物重定位断言通过（${jars.size} 个包；无 kyori 类；com/google/gson 豁免）。")
     }
 }
 
@@ -671,12 +836,62 @@ val checkSingleDefinitions = tasks.register("checkSingleDefinitions") {
 }
 
 /**
+ * CHANGELOG 与版本号的一致性：发布版本必须先在 CHANGELOG.md 里落段。
+ *
+ * 背景：release.yml 从 CHANGELOG.md 抽发布说明（body_path），一旦忘写对应段，
+ * Release 会以空 body 发出去，而 check 全绿 —— 没人会发现。把这条纪律前移到构建期。
+ *
+ * 规则：取 CHANGELOG.md 里第一条非 Unreleased 的二级段标题（形如 "## [3.0.0-beta2]"），
+ * 要求它逐字符等于 gradle.properties 的 version。开发期「版本号不动、往 Unreleased 里
+ * 堆条目」不会误报；改了 version 却没补段则直接失败。
+ */
+val checkChangelog = tasks.register("checkChangelog") {
+    group = "verification"
+    description = "Asserts the newest released CHANGELOG section matches gradle.properties version."
+
+    val changelog = layout.projectDirectory.file("CHANGELOG.md")
+    val expected = version.toString()
+
+    inputs.file(changelog)
+    inputs.property("version", expected)
+
+    doLast {
+        val file = changelog.asFile
+        if (!file.isFile) {
+            throw GradleException("checkChangelog: 找不到 ${file.path}，校验会静默通过，判失败。")
+        }
+        val released = file.readLines()
+            .filter { it.startsWith("## [") }
+            .map { it.removePrefix("## [").substringBefore("]") }
+            .firstOrNull { it != "Unreleased" }
+            ?: throw GradleException(
+                "checkChangelog: CHANGELOG.md 里没有已发布段（形如 ## [x.y.z] - YYYY-MM-DD）。"
+            )
+        if (released != expected) {
+            throw GradleException(
+                "checkChangelog failed: 最新已发布段是 [$released]，与 gradle.properties 的 version=$expected 不一致。\n" +
+                    "发布前请把 CHANGELOG.md 顶部的 ## [Unreleased] 改成 ## [$expected] - YYYY-MM-DD，并补上底部的版本链接。"
+            )
+        }
+        println("checkChangelog: 最新已发布段 [$released] 与 version 一致。")
+    }
+}
+
+
+/**
  * 与 `:api` 的 `checkApiContract`（已挂在 `:api:check`）保持一致。
  */
 subprojects {
     plugins.withId("base") {
         tasks.named("check") {
-            dependsOn(checkRenderBoundaries, checkRenderProtocol, checkRuntimeLibraries, checkSingleDefinitions)
+            dependsOn(
+                checkRenderBoundaries,
+                checkRenderProtocol,
+                checkRuntimeLibraries,
+                checkSingleDefinitions,
+                checkRenderLayout,
+                checkChangelog
+            )
         }
     }
 }

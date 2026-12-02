@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.hytale.listener
 
@@ -35,10 +20,20 @@ class HytaleServerListener(
     private val loginService: PlayerLoginService
 ) {
 
+    /** 来源服名：优先取 `server.name` 配置，缺省回落 "Hytale"（与 Velocity 侧同一约定）。 */
+    private fun resolveServerName(): String {
+        val configured = plugin.config.getString("server", "name")
+        if (!configured.isNullOrBlank()) return configured
+        return "Hytale"
+    }
+
     fun register() {
         // 1. 最前置握手白名单拦截：在区块和实体加载前直接阻断
+        // 平台事件回调是同步的（PlayerSetupConnectEvent 无异步续延 API）：缓存命中时零阻塞
+        // 放行/拒绝，未命中才走有界同步查询（上限 feature.bind.login_lookup_timeout_ms，
+        // fail-closed 语义不变）。
         eventRegistry.register(PlayerSetupConnectEvent::class.java) { event ->
-            val result = loginService.check(event.username)
+            val result = loginService.checkCached(event.username) ?: loginService.check(event.username)
             if (!result.allowed) {
                 event.isCancelled = true
                 event.reason = Message.raw(result.kickMessage ?: "未在白名单内")
@@ -58,7 +53,7 @@ class HytaleServerListener(
             val sender = event.sender.username
             val message = event.content
             plugin.platform.scheduler.runAsync {
-                eventBridge.onChat(sender, "Hytale", message)
+                eventBridge.onChat(sender, resolveServerName(), message)
             }
         }
 
@@ -66,7 +61,7 @@ class HytaleServerListener(
         eventRegistry.register(PlayerDisconnectEvent::class.java) { event ->
             val username = event.playerRef.username
             plugin.platform.scheduler.runAsync {
-                eventBridge.onLeave(username, "Hytale")
+                eventBridge.onLeave(username, resolveServerName())
             }
         }
     }
