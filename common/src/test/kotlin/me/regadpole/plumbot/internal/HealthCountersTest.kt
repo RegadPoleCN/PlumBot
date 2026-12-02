@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.internal
 
@@ -60,17 +45,20 @@ class HealthCountersTest {
         val threads = 8
         val perThread = 200
         val start = CountDownLatch(1)
+        // 同样用增量断言：单例计数器可能已被同一 JVM 内的其它用例累加过。
+        val key = HealthCounters.Key.RENDER_SEND_FAILED
+        val before = HealthCounters.get(key)
 
         val workers = (1..threads).map {
             Thread {
                 start.await()
-                repeat(perThread) { HealthCounters.increment(HealthCounters.Key.RENDER_QUEUE_REJECTED) }
+                repeat(perThread) { HealthCounters.increment(key) }
             }.also { it.start() }
         }
         start.countDown()
         workers.forEach { it.join() }
 
-        assertEquals((threads * perThread).toLong(), HealthCounters.get(HealthCounters.Key.RENDER_QUEUE_REJECTED))
+        assertEquals(before + (threads * perThread).toLong(), HealthCounters.get(key))
     }
 
     @Test

@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.hytale
 
@@ -68,8 +53,9 @@ class PlumBotHytale(init: JavaPluginInit) : JavaPlugin(init), PlumBot {
         HytaleDependencyLoader(this) { if (::config.isInitialized) config else null }
     }
 
-    private val platformScheduler by lazy { HytalePlatformScheduler() }
-    private val playerService by lazy { HytalePlayerService() }
+    // 调度器需要告警出口：拿不到世界 tick 线程时 runSync 会悄悄回退异步，必须留痕。
+    private val platformScheduler by lazy { HytalePlatformScheduler(warn = { logger.atWarning().log(it) }) }
+    private val playerService by lazy { HytalePlayerService { config } }
 
     private val platformContext: HytalePlatformContext by lazy {
         HytalePlatformContext(
@@ -85,21 +71,35 @@ class PlumBotHytale(init: JavaPluginInit) : JavaPlugin(init), PlumBot {
 
     override val platform: PlatformContext get() = platformContext
 
+    /** setup() 失败后置位：start() 据此跳过，避免在配置未加载的状态下二次爆炸。 */
+    private var setupFailed = false
+
     override fun setup() {
-        // 1. 动态注入 SQLite/MySQL 运行时驱动
-        dependencyLoader.loadDependencies()
-        // 1.1 把 Libby 装载器交给渲染门户：engine=playwright 且真正出图时才按需下载 Playwright
-        RenderProvider.registerLibraryLoader(dependencyLoader)
-        // 1.2 装配 Hytale 外观解析器：服主覆盖目录 + 平台日志出口
-        HytaleAvatarResolver.overrideRoot = dataDirectory.resolve("assets/characters").toFile()
-        HytaleAvatarResolver.logSink = { message -> logger.atWarning().log(message) }
-        // 2. 加载与自愈补齐配置文件
-        loadConfig()
-        metrics
+        try {
+            dependencyLoader.loadDependencies()
+            // 交给渲染门户：engine=playwright 且真正出图时才按需下载 Playwright
+            RenderProvider.registerLibraryLoader(dependencyLoader)
+            // 外观解析器：服主覆盖目录 + 平台日志出口
+            HytaleAvatarResolver.overrideRoot = dataDirectory.resolve("assets/characters").toFile()
+            HytaleAvatarResolver.logSink = { message -> logger.atWarning().log(message) }
+            loadConfig()
+            metrics
+        } catch (t: Throwable) {
+            // 与 Bukkit/Velocity 启动入口对齐：失败要留下 PlumBot 侧的可读错误，
+            // 而不是把裸堆栈丢给宿主；跳过剩余初始化，让服务器继续运行。
+            setupFailed = true
+            logger.atSevere().log("[PlumBot] Hytale 平台初始化失败，插件已停用：${t.message ?: t.javaClass.simpleName}")
+            if (debugProvider.isEnabled) {
+                debugProvider.log("[PlumBot] 初始化失败堆栈：${t.stackTraceToString()}")
+            }
+        }
     }
 
     override fun start() {
-        // 3. 注册内置 OneBot 工厂与公开 API 门面
+        if (setupFailed) {
+            logger.atSevere().log("[PlumBot] 初始化阶段已失败，跳过启动。")
+            return
+        }
         BotProvider.clearFactories()
         BotProvider.registerFactory(OneBotFactory)
 
@@ -107,21 +107,18 @@ class PlumBotHytale(init: JavaPluginInit) : JavaPlugin(init), PlumBot {
         PlumBotApiProvider.register(apiImpl)
         BotEventDispatcher.attachedPlugin = this
 
-        // 4. 初始化持久层与 Bot 客户端
         enable()
 
-        // 5. 初始化敏感词过滤
         val filterThesaurus = FilterThesaurusManager(platformContext)
         FilterManagerHolder.manager = filterThesaurus
         // 异步预热词库：走插件自有 IO 作用域，不再占用平台调度线程
         filterThesaurus.reloadAsync()
 
-        // 6. 注册事件网桥 (最前置白名单鉴权 + 就绪后进服广播)
+        // 事件网桥：最前置的白名单鉴权 + 就绪后进服广播
         val eventBridge = GameEventBridge(platform)
         val loginService = PlayerLoginService(platform)
         HytaleServerListener(this, eventRegistry, eventBridge, loginService).register()
 
-        // 7. 注册 Hytale 原生管理指令 /plumbot
         commandRegistry.registerCommand(HytalePlumBotCommand(this))
     }
 
@@ -159,10 +156,8 @@ class PlumBotHytale(init: JavaPluginInit) : JavaPlugin(init), PlumBot {
 }
 
 /**
- * 注册 bStats「适配器类别」chart（决策：chart 做适配器类别）。
- *
- * 只上报类别名（onebot / miraimc / unknown），不含任何标识信息；
- * 配置未就绪时回退到当前已加载适配器的类型。
+ * 注册 bStats「适配器类别」chart：只上报类别名（onebot / miraimc / unknown），
+ * 不含任何标识信息；配置未就绪时回退到当前已加载适配器的类型。
  */
 private fun registerAdapterChart(metrics: org.bstats.hytale.Metrics) {
     metrics.addCustomChart(SimplePie(AdapterTelemetry.CHART_ID) { AdapterTelemetry.current() })

@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.velocity
 
@@ -90,7 +75,7 @@ class PlumBotVelocity @Inject constructor(
     }
 
     private val platformScheduler by lazy { VelocityPlatformScheduler(this, server) }
-    private val playerService by lazy { VelocityPlayerService(server) }
+    private val playerService by lazy { VelocityPlayerService(server) { config } }
 
     private val platformContext: VelocityPlatformContext by lazy {
         VelocityPlatformContext(
@@ -129,7 +114,7 @@ class PlumBotVelocity @Inject constructor(
         }
 
         val metrics = metricsFactory.make(this, 19428)
-        // 适配器类别上报（决策：bStats chart 用适配器类别；仅类别名，无标识信息）
+        // 适配器类别上报：仅类别名，不含任何标识信息
         registerAdapterChart(metrics)
 
         val botType = config.getString("bot", "type") ?: "onebot"
@@ -140,7 +125,11 @@ class PlumBotVelocity @Inject constructor(
         if (useMirai) {
             if (!miraiAvailable) {
                 slf4jLogger.error("[PlumBot] MiraiMC 插件未加载！若要使用 Mirai bot，请在 Velocity 代理端安装 MiraiMC。")
-                pluginManager.getPlugin("plumbot").get().executorService.shutdown()
+                slf4jLogger.error("[PlumBot] 插件将保持未激活状态，安装 MiraiMC 并重启代理后恢复。")
+                // 这里只能"不启用"，不能拿 executorService.shutdown() 充当禁用：
+                // 该线程池属于插件容器、每次代理运行只有一份，提前关掉会让后续任何
+                // 依赖它的组件拿到已死的池。不注册工厂、不启用，插件保持惰性；
+                // 资源回收交给 onProxyShutdown 的常规链路。
                 return
             } else {
                 BotProvider.registerFactory(MiraiMCFactory)
@@ -161,12 +150,10 @@ class PlumBotVelocity @Inject constructor(
         // 异步预热词库：走插件自有 IO 作用域，不再占用平台调度线程
         filterManager.reloadAsync()
 
-        // 注册事件网桥
         val eventBridge = GameEventBridge(platform)
         val loginService = PlayerLoginService(platform)
         server.eventManager.register(this, VelocityServerListener(platform, eventBridge, loginService))
 
-        // 注册管理员主指令 /plumbot
         val commandManager = server.commandManager
         val commandMeta = commandManager.metaBuilder("plumbot")
             .plugin(this)
@@ -236,10 +223,10 @@ class PlumBotVelocity @Inject constructor(
 }
 
 /**
- * 注册 bStats「适配器类别」chart（决策：chart 做适配器类别）。
+ * 注册 bStats「适配器类别」chart。
  *
- * 只上报类别名（onebot / miraimc / unknown），不含任何标识信息；
- * 配置未就绪时回退到当前已加载适配器的类型。
+ * 只上报类别名（onebot / miraimc / unknown），不含任何标识信息。
+ * 取值只有一个来源：当前已加载适配器的类型（`AdapterTelemetry.current()`），无配置回退分支。
  */
 private fun registerAdapterChart(metrics: org.bstats.velocity.Metrics) {
     metrics.addCustomChart(SimplePie(AdapterTelemetry.CHART_ID) { AdapterTelemetry.current() })

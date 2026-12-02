@@ -1,23 +1,10 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.velocity.listener
 
+import com.velocitypowered.api.event.Continuation
+import com.velocitypowered.api.event.EventTask
 import com.velocitypowered.api.event.PostOrder
 import com.velocitypowered.api.event.Subscribe
 import com.velocitypowered.api.event.connection.DisconnectEvent
@@ -42,12 +29,21 @@ class VelocityServerListener(
         return player?.currentServer?.map { it.serverInfo.name }?.orElse("Proxy") ?: "Proxy"
     }
 
+    /**
+     * 白名单校验移交 Velocity 的异步事件任务执行：返回 [EventTask] 后，事件线程（Netty
+     * event loop）不再同步等待数据库查询，连接风暴下的登录排队不会放大到事件循环。
+     * [Continuation.resume] 必须无条件调用（含失败路径），否则整个事件处理会挂起。
+     */
     @Subscribe(order = PostOrder.FIRST)
-    fun onPreLogin(event: PreLoginEvent) {
-        val result = loginService.check(event.username)
-        if (!result.allowed) {
-            val kickReason = (result.kickMessage ?: "Not in whitelist").asMiniMessage()
-            event.result = PreLoginEvent.PreLoginComponentResult.denied(kickReason)
+    fun onPreLogin(event: PreLoginEvent): EventTask = EventTask.withContinuation { continuation ->
+        try {
+            val result = loginService.check(event.username)
+            if (!result.allowed) {
+                val kickReason = (result.kickMessage ?: "Not in whitelist").asMiniMessage()
+                event.result = PreLoginEvent.PreLoginComponentResult.denied(kickReason)
+            }
+        } finally {
+            continuation.resume()
         }
     }
 

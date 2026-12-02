@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.bot
 
@@ -40,19 +25,10 @@ import kotlin.test.assertTrue
 /**
  * 退群时**成员缓存失效**的接线测试。
  *
- * ## 背景（这正是一处因"读代码"才发现的不对称）
- *
- * 三个适配器监听器（OneBot、MiraiMC-Bukkit、MiraiMC-Velocity）在收到成员退群事件时
- * 都汇聚到 `BotEventDispatcher.dispatchUserDecrease`，但**只有 OneBot 自己失效了缓存**：
- *
- * ```
- * OneBotListener.kt:47              onebot.groupMemberCache.invalidate(...)   ← 有
- * MiraiMCListener.kt:48-56          （无）
- * VelocityMiraiMCListener.kt:48-56  （无）
- * ```
- *
- * 后果：MiraiMC 下退群者会在 `GroupMemberCache` 的写入过期（默认 30 分钟）内
- * 继续被判定为"仍在群内"。现在失效逻辑收敛到中心分发点，本测试锁住它不再跑偏。
+ * 三个适配器监听器（OneBot、MiraiMC-Bukkit、MiraiMC-Velocity）的退群事件都汇聚到
+ * `BotEventDispatcher.dispatchUserDecrease`，但此前只有 OneBot 自己失效了缓存；
+ * MiraiMC / Velocity 下退群者会在 `GroupMemberCache` 写入过期（默认 30 分钟）前继续被判为
+ * "仍在群内"。现在失效收敛到中心分发点，本测试锁住它不再跑偏。
  */
 class UserDecreaseInvalidationTest {
 
@@ -80,7 +56,7 @@ class UserDecreaseInvalidationTest {
         override fun sendUserPicWithText(targetId: Long, message: String) = Unit
         override fun getGroupUserName(groupId: Long, targetId: Long): String = "user$targetId"
         override fun getGroupUserCard(groupId: Long, targetId: Long): String = "card$targetId"
-        override fun sendGroupImage(targetId: Long, imageFile: File) = Unit
+        override fun sendGroupImage(targetId: Long, imageFile: File) = true
         override fun sendGroupMsgAt(targetId: Long, userId: Long, message: String) = Unit
         override fun sendGroupMsgAtAll(targetId: Long, message: String) = Unit
     }

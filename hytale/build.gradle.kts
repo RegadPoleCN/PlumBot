@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 plugins {
     id("buildsrc.convention.platform-distribution")
     alias(libs.plugins.kotlinPluginSerialization)
@@ -10,7 +13,6 @@ dependencies {
     implementation(project(":adapter:onebot"))
     testImplementation(kotlin("test"))
 
-    // hytale
     compileOnly("com.hypixel.hytale:Server:+")
     // Hytale 宿主不带 kyori：运行期由 KyoriSupport 检测并交给 Libby 装载
     compileOnly(libs.adventureApi)

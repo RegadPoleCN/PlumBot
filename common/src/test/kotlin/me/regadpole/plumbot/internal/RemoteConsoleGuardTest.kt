@@ -1,31 +1,17 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.internal
 
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * R05 验收：远程控制台的**两道闸门**。
- *
- * 时间源注入 → 不需要真的等待；并发计数用"不释放"来模拟指令仍在跑。
+ * 远程控制台的**两道闸门**（按用户限流 + 全局并发上限）。时间源可注入，因此无需真的等待；
+ * 并发计数用"不释放"来模拟指令仍在跑。
  */
 class RemoteConsoleGuardTest {
 
@@ -43,7 +29,7 @@ class RemoteConsoleGuardTest {
 
     @Test
     fun `refills the bucket over time`() {
-        // 并发上限放到很大：本用例测的是**补桶**，不该被并发闸门挡住（首次写测试时正是被它误伤）
+        // 并发上限放到很大：本用例测的是**补桶**，不该被并发闸门挡住
         val guard = guard(perMinute = 60, maxConcurrent = 10_000)
         repeat(60) { guard.tryAcquire(1L) }
         assertEquals(RemoteConsoleGuard.Decision.RateLimited, guard.tryAcquire(1L))
@@ -102,5 +88,49 @@ class RemoteConsoleGuardTest {
         repeat(3_000) { guard.tryAcquire(it.toLong()) }
         // 不直接断言内部表大小，但必须仍然可用且不抛错（无界增长会在此类压测下暴露内存问题）
         assertTrue(guard.tryAcquire(999_999L) == RemoteConsoleGuard.Decision.Allowed)
+    }
+
+    @Test
+    fun `concurrent acquires never exceed the cap`() {
+        val guard = guard(perMinute = 0, maxConcurrent = 4)
+        val holders = AtomicInteger(0)
+        val peak = AtomicInteger(0)
+        val allowed = AtomicInteger(0)
+        val rejected = AtomicInteger(0)
+        val start = CountDownLatch(1)
+        val threads = (1..64).map {
+            Thread {
+                start.await()
+                if (guard.tryAcquire(1L) == RemoteConsoleGuard.Decision.Allowed) {
+                    allowed.incrementAndGet()
+                    val nowHolders = holders.incrementAndGet()
+                    peak.updateAndGet { old -> maxOf(old, nowHolders) }
+                    Thread.sleep(2)
+                    holders.decrementAndGet()
+                    guard.release()
+                } else {
+                    rejected.incrementAndGet()
+                }
+            }
+        }
+        threads.forEach(Thread::start)
+        start.countDown()
+        threads.forEach(Thread::join)
+
+        assertTrue(peak.get() <= 4, "实际并发持有数不得超过上限（峰值 ${peak.get()}）")
+        assertEquals(64, allowed.get() + rejected.get(), "所有尝试都应有明确结论")
+        assertEquals(0, guard.inFlightCount(), "全部结束后在途计数必须归零")
+    }
+
+    @Test
+    fun `a rate limited acquire does not occupy the concurrency slot`() {
+        val guard = guard(perMinute = 1, maxConcurrent = 4)
+        assertEquals(RemoteConsoleGuard.Decision.Allowed, guard.tryAcquire(1L))
+        // 只补到 0.5 个令牌，不足以再执行：这次尝试应被限流
+        now += 30_000
+        assertEquals(RemoteConsoleGuard.Decision.RateLimited, guard.tryAcquire(1L))
+        assertEquals(1, guard.inFlightCount(), "限流路径不得占用并发额度（否则额度被逐步泄漏）")
+        guard.release()
+        assertEquals(0, guard.inFlightCount())
     }
 }

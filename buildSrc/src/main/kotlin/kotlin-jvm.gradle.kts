@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // The code in this file is a convention plugin - a Gradle mechanism for sharing reusable build logic.
 // `buildSrc` is a Gradle-recognized directory and every plugin there will be easily available in the rest of the build.
@@ -76,6 +61,23 @@ kotlin.sourceSets.named("main") {
 tasks.withType<Test>().configureEach {
     // Configure all test Gradle tasks to use JUnitPlatform.
     useJUnitPlatform()
+
+    // 测试临时目录落地到 build/ 内，不再写系统 %TEMP%。
+    //
+    // 背景：测试里裸用 `Files.createTempDirectory(...)` 且从不删除（`deleteOnExit`
+    // 对非空目录无效），每次 `gradlew build` 都在 %TEMP% 里长一批 `plumbot-*`
+    // —— 实测累积到 1300 个目录。逐处改成 @TempDir 需要改动 18 个测试类、
+    // 且没有共享的 testFixtures，容易漏；在本文件改一次即可覆盖全部现有与新增测试。
+    //
+    // java.io.tmpdir 必须显式指定：Gradle 不会替测试 JVM 覆盖它（正因如此原先漏到 %TEMP%）。
+    val testTempDir = layout.buildDirectory.dir("tmp/test-jvm").get().asFile
+    systemProperty("java.io.tmpdir", testTempDir.absolutePath)
+
+    // 目录必须先存在：java.io.tmpdir 不存在时 Files.createTempDirectory 直接抛 NoSuchFileException。
+    doFirst { testTempDir.mkdirs() }
+    // 跑完就清掉。删不掉不算失败（Windows 上可能有句柄未释放），目录已在 build/ 内，
+    // 下一次 clean 或构建都会重来。
+    doLast { runCatching { testTempDir.deleteRecursively() } }
 
     // Log information about all test results, not only the failed ones.
     testLogging {

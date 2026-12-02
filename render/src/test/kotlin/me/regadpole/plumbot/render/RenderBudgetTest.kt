@@ -1,31 +1,16 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.render
 
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.test.Test
+import me.regadpole.plumbot.render.pipeline.RenderBudget
 
 /**
- * A13 验收：`options.timeoutMs` 是**整次渲染**预算，各阶段只能花"剩余额度"。
- *
+ * `options.timeoutMs` 是**整次渲染**预算，各阶段只能花"剩余额度"。
  * 用可控时钟模拟"阶段耗时累计"，因此不需要真实浏览器即可断言预算语义。
  */
 class RenderBudgetTest {

@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.internal
 
@@ -24,10 +9,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * 远程控制台审计文案（决策 D9）。
- *
- * 只保留一条用例：它同时覆盖两个分支与**唯一真正重要的断言**（关闭时不得泄露参数值）。
- * 原先 4 条里其余三条（"无参数记 0 个""首尾空格被裁剪"等）属实现细节，收益低于维护成本。
+ * 远程控制台审计文案：一条用例覆盖两个分支与**唯一真正重要的断言**——关闭记录时不得泄露参数值。
  */
 class RemoteConsoleAuditTest {
 

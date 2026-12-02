@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.bot.command
 
@@ -27,13 +12,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * R05 端到端：远程控制台的**闸门、输出归一化与截断联动**。
+ * 远程控制台的端到端契约：闸门、输出归一化与截断联动。
  *
- * 覆盖点（前三点此前完全无测试）：
  * 1. 非管理员被拦截（且不触碰平台调度）；
  * 2. 超频被限流（按 QQ）；
- * 3. 控制序列被清理后才进聊天（否则聊天里是乱码，且会吃掉截断额度）；
- * 4. `max_output_length` 超过平台捕获上限时**钳制并显式告知**（不再是静默不一致）。
+ * 3. 控制序列在进聊天前清理（否则聊天里是乱码，且会吃掉截断额度）；
+ * 4. `max_output_length` 超过平台捕获上限时**钳制并显式告知**，不静默不一致。
  */
 class RemoteConsoleServiceTest {
 
@@ -85,9 +69,8 @@ class RemoteConsoleServiceTest {
         val output = allOutput(context, bot)
         assertFalse(output.contains('\u001B'), "控制序列必须在进聊天前被清理：$output")
         assertTrue(output.isNotBlank(), "执行后必须给出回显：$output")
-        // 说明：本项目单测**不加载 messages.yml**（见 `BindApplyCommandGroupGateTest` / `CommandGateForwardingTest` 的同类注释），
-        // 因此 `Messages.remoteCommandExecuted` 会渲染成 `<missing:…>`，正文内容在此不可观测。
-        // "内容本身被保留（只去掉控制序列）"由 `ConsoleTextTest` 直接覆盖。
+        // 本项目单测**不加载 messages.yml**，`Messages.remoteCommandExecuted` 会渲染成
+        // `<missing:…>`，正文内容在此不可观测；"内容保留、只去控制序列"由 `ConsoleTextTest` 覆盖。
     }
 
     @Test
@@ -100,6 +83,38 @@ class RemoteConsoleServiceTest {
 
         assertEquals(1, context.consoleCommands.size, "第二次必须被限流，不得执行")
         assertTrue(allOutput(context, bot).contains("频繁"), "限流应给出可理解的提示：${allOutput(context, bot)}")
+    }
+
+    @Test
+    fun `a synchronous dispatch failure releases the concurrency slot`() {
+        val context = context(
+            mapOf(
+                "feature.remote_console.rate_limit_per_minute" to 0,
+                "feature.remote_console.max_concurrent" to 1,
+            )
+        )
+        var failNext = true
+        context.consoleCommandResult = { command ->
+            if (failNext) {
+                failNext = false
+                throw IllegalStateException("测试：平台同步失败")
+            }
+            CompletableFuture.completedFuture("已执行: $command")
+        }
+        val (service, bot) = service(context)
+
+        service.execute("list", groupId, adminQq)
+        // 第一次同步抛异常；若没有释放并发额度，第二次会被 TooManyConcurrent 拦下。
+        service.execute("list", groupId, adminQq)
+
+        assertEquals(2, context.consoleCommands.size, "同步异常后并发额度必须释放：${allOutput(context, bot)}")
+        val visible = (context.sentMessages + bot.sentMessages).joinToString("\n")
+        assertTrue(visible.isNotBlank(), "异常必须告知用户，不能静默吞掉：${allOutput(context, bot)}")
+        assertFalse(visible.contains("测试：平台同步失败"), "异常细节不得回显到群聊：$visible")
+        assertTrue(
+            context.logs.joinToString("\n").contains("测试：平台同步失败"),
+            "异常细节应进服务端日志以便排查：${context.logs}"
+        )
     }
 
     @Test
@@ -116,5 +131,56 @@ class RemoteConsoleServiceTest {
             output.length < 3_000,
             "回显长度应被钳制到平台上限附近（实际 ${output.length}）—— 若等于原始长度说明截断根本没生效"
         )
+    }
+
+    @Test
+    fun `commands from groups outside the allowlist are rejected`() {
+        val context = context(mapOf("feature.remote_console.groups" to listOf(20002L)))
+        val (service, bot) = service(context)
+
+        service.execute("list", groupId = 30003L, userId = adminQq)
+
+        assertEquals(0, context.consoleCommands.size, "允许名单外的群不得派发指令")
+        assertTrue(allOutput(context, bot).isNotEmpty(), "应给出明确拒绝提示")
+    }
+
+    @Test
+    fun `commands from allowed groups still dispatch`() {
+        val context = context(mapOf("feature.remote_console.groups" to listOf(20002L)))
+        val (service, bot) = service(context)
+
+        service.execute("list", groupId, adminQq)
+
+        assertEquals(1, context.consoleCommands.size, "允许名单内的群应正常派发")
+    }
+
+    @Test
+    fun `an empty group allowlist keeps every group allowed`() {
+        val context = context()
+        val (service, bot) = service(context)
+
+        service.execute("list", groupId = 30003L, userId = adminQq)
+
+        assertEquals(1, context.consoleCommands.size, "未配置 groups 时不应收紧现有行为")
+    }
+
+    @Test
+    fun `a stuck dispatch times out and frees the concurrency slot`() {
+        val context = context(mapOf("feature.remote_console.echo_timeout_ms" to 200))
+        context.consoleCommandResult = { CompletableFuture.supplyAsync { Thread.sleep(10_000); "永不完成" } }
+        val (service, bot) = service(context)
+
+        service.execute("list", groupId, adminQq)
+        assertEquals(1, context.consoleCommands.size)
+        Thread.sleep(400) // 等待兜底超时触发
+
+        // 超时后并发额度必须释放：下一次指令应能正常派发
+        context.consoleCommandResult = { command -> CompletableFuture.completedFuture("已执行: $command") }
+        service.execute("list", groupId, adminQq)
+        assertEquals(2, context.consoleCommands.size, "超时后并发额度必须释放：${allOutput(context, bot)}")
+
+        val visible = (context.sentMessages + bot.sentMessages).joinToString("\n")
+        assertTrue(visible.contains("remoteCommandTimeout"), "超时应单独告知用户：$visible")
+        assertTrue(context.logs.joinToString("\n").contains("超时"), "超时应记录服务端日志：${context.logs}")
     }
 }

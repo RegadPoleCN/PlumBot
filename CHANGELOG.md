@@ -1,0 +1,113 @@
+# Changelog
+
+本项目的显著变更记录在此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
+
+## [3.0.0] - 2026-12-02
+
+v3 架构重写的首个正式版。完整的功能与配置清单见 [CHANGELOG.md 的 `3.0.0-beta2` / `3.0.0-beta1` 两段](https://github.com/RegadPoleCN/PlumBot/blob/v3/CHANGELOG.md)；本段概述 3.0 的主要变化、升级须知，以及 beta2 之后合入的稳定性与安全修复。
+
+### 3.0 主要变化
+- 独立 `:api` 契约模块与 Bukkit / Velocity / Hytale 三端宿主；OneBot v11 与 MiraiMC 两种协议适配。
+- 新增独立 `:render` 渲染门户：AWT 与 Playwright 双引擎，17 条 route 以 `render-protocol.json` 为协议清单。
+- 配置升级到 `config_version: 2`：图片开关收口到 `render.outputs.*`，指令配置收口到 `command` 段，旧配置在启动时自动迁移。
+- 数据库的 `user_id` 统一按字符串处理；图片发送接口返回布尔结果，通过 `PlumBotAPI` 发送失败时抛 `BotMessageSendException`。
+- 移除旧渲染实现与 `kotlin-reflect` 依赖；前端工作区不再随主仓库分发，`plumbot-web-sdk` 与官方模板由 PlumBot-Web 独立发布。
+
+### 升级须知
+- 升级前备份 `config.yml`、`messages.yml` 与数据库。旧配置会按 `config_version` 自动迁移，缺失的新键由内置模板补齐。
+- 运行时必须为 JDK 25（产物 class 版本 69），JDK 21 及以下无法加载。
+- 附属插件与外部实现：`Binding.bindingTime` 现在可为 `null`（仅表示库中时间字段损坏，应显示「未知」）；`PlatformContext.dispatchConsoleCommand` 已弃用，请迁移到 `dispatchConsoleCommandEcho`；新增的 `IDatabase.getBindsByNames` 与 `PlatformConfig.getDoubleOrNull` 均带默认实现，外部实现无需立即改动。
+- 使用 Playwright 前先执行 `/plumbot render doctor`，缺浏览器时用 `/plumbot render install` 安装；官方模板的 Release 不能标记 prerelease，否则 `releases/latest` 不会指向它。
+
+### Added
+- 远程控制台可按群限制：`feature.remote_console.groups` 留空保持向后兼容，配置后仅名单内的群可执行指令。
+- 远程控制台回显总超时 `feature.remote_console.echo_timeout_ms`（默认 10000 ms，`<=0` 按默认值处理），超时后释放并发额度并单独提示。
+- `IDatabase.getBindsByNames` 批量查询绑定，在线列表不再逐名查询；`PlatformConfig.getDoubleOrNull` 区分「没配」与「配了非数值」。
+- 运行库下载新增 sha256 完整性校验；词库下载校验 URL scheme，仅接受受支持的协议。
+- 群成员缓存对确认不在群内的成员做确定性负缓存，并在成员入群事件时失效。
+
+### Changed
+- 远程控制台的拒绝、超时与执行异常改为独立文案，异常细节只写服务端日志；限流与并发额度的检查、占用改为原子操作。
+- 绑定写入改为原子操作；解绑与踢出按规范化后的玩家名匹配，避免大小写不一致误踢；损坏的绑定时间显示「未知」，不再伪造当前时间。
+- 白名单踢出模板由三端共用一份，变量与文案在各平台保持一致。
+- 配置加载失败时输出可读错误与回退路径，不再静默使用默认值。
+- 渲染模板中的指令用法展示真实前缀，用户可控值统一转义。
+
+### Fixed
+- 修复过滤器可被零宽字符、全角与组合字符绕过的问题：匹配前做长度保持的归一化，并缓存已编译的指令正则。
+- 修复登录白名单校验阻塞事件线程的问题，校验改在异步线程完成，保持启动即校验的 fail-closed 行为。
+- 修复渲染引擎关停与 Chromium 安装的并发问题：安装互斥（含跨进程锁）、关停状态机、页面池与线程池有界释放。
+- 修复渲染缓存未计入尺寸、模板临时文件路径冲突、协程取消被吞、模板下载不受渲染预算约束等问题。
+- 修复渲染诊断提示与实际行为不一致，以及未知引擎、空编码等场景的误导性提示。
+- 修复 OneBot 适配器的发送异常处理、echo 路由与结果类型；断线不再抛出未捕获异常。
+- 修复平台缺少图片发送或群成员查询能力时的静默失败，改为降级为纯文本并计数。
+- 修复回显线程在禁用后未释放、日志尾部在磁盘故障时丢失调试信息的问题。
+- 修复 Bot 生命周期、注册表与任务 scope 的并发竞态；任务 scope 取消后可重建，避免静默瘫痪。
+
+## [3.0.0-beta2] - 2026-11-01
+
+### Added
+- 新增独立 `:render` 渲染门户模块：AWT 与 Playwright 双引擎，`render.engine: auto` 时由各 route 自选首选引擎；17 条 route 以 `render-protocol.json` 为协议清单，构建期 `checkRenderProtocol` 保证清单、`config.yml` 与引擎默认值三方一致。
+- 新增群内头像查询（`avatar` 指令词、`render.outputs.avatar`）：解析正版皮肤档案、裁出头像层并落盘缓存，`render.avatar.*` 控制域名白名单、缓存目录与 TTL、头图尺寸、超时预算与失败冷却。
+- 模板下载支持多镜像与完整性校验：`render.playwright.template_urls` 非空时完全覆盖候选，`template_sha256` 校验内容，`download_host` 指定 Chromium 安装镜像；`template_url` 以 github.com 为起点时自动追加 ghproxy.net / gh-proxy.com / ghfast.top，任一可用即停止。
+- 新增 `/plumbot render stats|reset`：`stats` 列出出图 / 降级 / 失败、AWT 兜底、队列拒绝与引擎未就绪、配置关闭等分类计数及最近一次失败原因；`reset` 成对清零门户与业务层计数。
+- 通用文本卡片路由 `render.outputs.text`：聊天转发、控制台回显等纯文本输出可选走渲染，默认关闭以免占满浏览器队列。
+- 新增 `/plumbot render doctor|install` 子命令：前者列出浏览器、驱动与模板的缺失项，后者把 Chromium 安装到 `render.playwright.browsers_path`，`--force` 可强制重装。
+- Playwright 不再隐式下载浏览器：按显式 `browser_channel`、自定义路径、系统 Chrome/Edge、托管 Chromium 的顺序解析，缺失时报 `PW_BROWSER_MISSING` 并给出手动安装命令。
+- 新增 `/plumbot doctor echo`，只读探测远程控制台的各回显通道并输出诊断行，不会向服务器派发指令。
+- 新增运行时健康计数：渲染关闭、引擎预热失败、图片发送失败、词库重载失败、数据库初始化失败等，均汇总到群内 `/status` 的健康行与 `/plumbot doctor render`。
+- QQ 与玩家的绑定记录持久化来源群（`source_group`），退群解绑只处理本群来源的记录，来源未知的历史数据不受影响。
+- 新增 bStats 指标上报，用于统计适配器类型等运行信息。
+
+### Changed
+- 配置升级到 `config_version: 2`：图片开关统一收口到 `render.outputs.<功能>`，旧版配置在启动时自动迁移。
+- 指令配置整体收口到 `command` 段：`feature.cmdPrefix` → `command.prefix`，`keys` → `command.keys`，并新增 `avatar` 指令词；字体项 `feature.img.file` 移到 `render.font`。
+- 远程控制台细化为可调项：`feature.remote_console.log_commands` / `rate_limit_per_minute` / `max_concurrent`；回显捕获由 `feature.remote_console.echo.*` 配置通道顺序、等待窗口与旁路日志源（log4j2 / JUL / latest.log），RCON、NMS 与代理端 sender 默认关闭。
+- 新增若干可调项：`feature.message.console_echo`（群消息是否同时写入服务端控制台）、`feature.bind.login_cache_ttl_seconds` 与 `login_lookup_timeout_ms`（登录校验的进程内缓存与查询超时）、`render.limits.*`（载荷上限）、`render.playwright.{fallback_to_awt, install_shell, browsers_path, custom_chrome_path, browser_channel, dev_web_dir}`。
+- 构建期新增结构化校验：`:api` 契约、渲染边界与包布局、运行库清单、单一来源定义，发布流水线逐项跑负例自检，`checkRelocation` 随 `dist` 一同执行。
+- `render.views` 支持按路由覆盖 `engine` 与 `timeout_ms`；`render.engine` 默认 `auto`，显式值优先于路由首选引擎。
+- 渲染下载允许任意 https 跳转目标，以兼容 CDN 与镜像站的 302；每一跳只要求 https，头像下载的起点还受 `render.avatar.domains` 白名单约束。
+- 下载日志按等级拆分：拒绝记 WARN，逐跳跟随与连接失败记 DEBUG。
+- 构建与 CI 工具链统一为 JDK 25。
+- `/plumbot` 的 help、status、bind、reload 逻辑由三端共用一份实现，平台模块只保留指令注册。
+- 运行期优先使用宿主提供的 Adventure/kyori，不再打包或重定位；不带 kyori 的宿主由 Libby 在启动时装入。
+- `IBot` 的图片发送接口返回布尔结果，`PlumBotAPI` 在失败时抛 `BotMessageSendException`；适配器失败后回退纯文本并计数，不再只写日志。
+- 数据库的 `user_id` 统一按字符串处理，SQLite 与 MySQL 共用同一套契约。
+
+### Fixed
+- 登录白名单校验改为 fail-closed：查询超时或数据库未就绪时拒绝登录，并区分「未绑定」与「暂时无法校验」的踢出原因。
+- 服务器指标缺失时显示统一的 `N/A`，不再回落成看起来正常的 20.0 TPS。
+- Bot 上下线提示只在连接建立后发送；连接过程由状态机建模，并体现在 `/status` 的 Bot 状态里。
+- 修复 SQLite/MySQL 建表、既有表补列、绑定写入与配额并发问题。
+- 修复卸载流程：有界排空渲染任务，释放线程池、数据库连接池与缓存。
+- 修复远程控制台输出截断与请求限流，避免回显刷屏或阻塞主线程。
+- 修复云端词库拉取无上限的问题，超限时降级读取本地快照。
+- 修复 Bukkit 多日志后端的回显捕获，使游戏内回复与群聊回复保持一致。
+- 配置关闭出图（`render.outputs.<功能>: false`）不再与引擎兜底降级混算：前者不计入降级指标，后者每次写 ERROR（5 分钟去重）并计数。
+
+### Removed
+- 移除旧渲染实现与 `kotlin-reflect` 依赖。
+- 前端工作区不再随主仓库分发，`plumbot-web-sdk` 与官方模板由独立仓库发布。
+
+## [3.0.0-beta1] - 2026-09-30
+v3 架构重写的首个测试版：独立 `:api` 契约模块、Bukkit / Velocity / Hytale 三端宿主、Aho-Corasick 敏感词过滤与 AWT 渲染兜底。
+
+## [1.3.3] - 2024-07-12
+白名单管理增强（管理员不受数量限制，可查询与删除）。
+
+## [1.3.2] - 2024-05-26
+修复 Velocity 群聊数据读取，加入 BungeeCord 支持，并补充构建与文档维护。
+
+## [1.3.1] - 2024-02-20
+适配 Bukkit 1.7.10–1.20.x，修复自定义命令与 QQ 消息转发。
+
+## [1.3.0] - 2024-02-09
+集中修复已知缺陷。
+
+[3.0.0]: https://github.com/RegadPoleCN/PlumBot/releases/tag/v3.0.0
+[3.0.0-beta2]: https://github.com/RegadPoleCN/PlumBot/releases/tag/v3.0.0-beta2
+[3.0.0-beta1]: https://github.com/RegadPoleCN/PlumBot/releases/tag/3.0.0-beta1
+[1.3.3]: https://github.com/RegadPoleCN/PlumBot/releases/tag/1.3.3
+[1.3.2]: https://github.com/RegadPoleCN/PlumBot/releases/tag/1.3.2
+[1.3.1]: https://github.com/RegadPoleCN/PlumBot/releases/tag/1.3.1
+[1.3.0]: https://github.com/RegadPoleCN/PlumBot/releases/tag/1.3.0

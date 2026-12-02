@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.internal
 
@@ -24,10 +9,8 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
- * R31 验收：**指标缺失时的展示语义**。
- *
- * 核心断言是"缺失**不得**显示成看起来正常的数值"：旧实现把读不到的 TPS 显示为 `20.0`
- * （完美 TPS），于是代理端服主会看到一张"一切正常"的卡片，而指标其实根本没读到。
+ * **指标缺失时的展示语义**：缺失**不得**显示成看起来正常的数值——TPS 读不到却显示 `20.0`，
+ * 服主会看到一张"一切正常"的卡片，而指标根本没读到。
  */
 class ServerMetricsTextTest {
 

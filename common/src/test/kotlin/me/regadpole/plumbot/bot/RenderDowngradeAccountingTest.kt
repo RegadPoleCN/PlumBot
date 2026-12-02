@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.bot
 
@@ -27,10 +12,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * A23 验收补充：**"配置关闭"与"渲染降级"必须分开计数**。
- *
- * 两者在用户侧都表现为"消息变成了纯文本"，但前者是预期行为、后者是故障。
- * 混用同一个计数器会让降级指标长期虚高，真故障被淹没（公告类消息每次启停都会 +1）。
+ * **"配置关闭"与"渲染降级"必须分开计数**：两者在用户侧都表现为"消息变成纯文本"，
+ * 但前者是预期、后者是故障；混用同一个计数器会让降级指标长期虚高，真故障被淹没（公告每次启停 +1）。
  */
 class RenderDowngradeAccountingTest {
 

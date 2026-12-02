@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 plugins {
     id("buildsrc.convention.platform-distribution")
     alias(libs.plugins.kotlinPluginSerialization)
@@ -20,6 +23,10 @@ dependencies {
     compileOnly(libs.adventureTextMinimessage)
     compileOnly(libs.miraimcVelocity)
     kapt(libs.velocityApi)
+
+    testImplementation(kotlin("test"))
+    testImplementation(libs.velocityApi)
+    testImplementation(libs.adventureApi)
 
     implementation(libs.libbyVelocity)
     implementation(libs.bstatsVelocity)

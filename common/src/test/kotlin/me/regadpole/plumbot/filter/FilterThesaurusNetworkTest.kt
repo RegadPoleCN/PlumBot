@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.filter
 
@@ -30,13 +15,11 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * A19 验收：**词库抓取的真实网络分支**（用本地 HTTP 服务器）。
+ * **词库抓取的真实网络分支**（本地 HTTP 服务器）。
  *
- * 为什么这里能用本地服务器（而 A18 不能）：词库抓取走的是普通 `HttpURLConnection`，
- * **不受** `SafeHttp` 的"仅 https + 拒绝内网/回环"约束 —— 因此 `http://127.0.0.1:port`
- * 是合法源地址，真实分支可以被完整执行。
- *
- * 覆盖：① 200 正常 JSON 生效；② 非 200 降级读历史快照；③ 坏响应（HTML/空体）**不覆盖快照**。
+ * 词库抓取走普通 `HttpURLConnection`，**不受** `SafeHttp` 的"仅 https + 拒绝内网/回环"约束，
+ * 因此 `http://127.0.0.1:port` 是合法源地址，真实分支可被完整执行。覆盖：200 正常 JSON 生效、
+ * 非 200 降级读历史快照、坏响应（HTML/空体）**不覆盖快照**。
  */
 class FilterThesaurusNetworkTest {
 
@@ -51,7 +34,6 @@ class FilterThesaurusNetworkTest {
         me.regadpole.plumbot.internal.HealthCounters.reset()
     }
 
-    /** 起一个本地源站；[body] 为响应体，[status] 为响应码，[delayMs] 用于模拟慢响应/超时。 */
     private fun serve(
         status: Int = 200,
         body: String = "{}",
@@ -231,6 +213,32 @@ class FilterThesaurusNetworkTest {
             assertTrue(
                 manager.process("这里包含慢词").matchedWords.isEmpty(),
                 "较慢的旧 reload 不得在完成后把过期词库写回（乱序覆盖）"
+            )
+        } finally {
+            manager.shutdown()
+        }
+    }
+
+    @Test
+    fun `a non http source is rejected and other sources still load`() {
+        // 下载端把连接强转成 HttpURLConnection，file: 等协议只会得到难排查的 ClassCastException；
+        // 解析配置时必须直接拒绝该源，且不影响其余源。
+        val url = serve(body = """{"words":["好词"]}""")
+        val cacheDir = java.nio.file.Files.createTempDirectory("plumbot-thesaurus-scheme").toFile()
+        val context = contextWith(url, cacheDir)
+        context.set("filter.cloud.urls", listOf("file:///etc/passwd", url))
+        val manager = FilterThesaurusManager(context)
+
+        try {
+            runBlocking { manager.reload() }
+
+            assertTrue(
+                manager.process("这里包含好词").matchedWords.isNotEmpty(),
+                "非法协议源被跳过后，其余源必须照常生效"
+            )
+            assertTrue(
+                context.logs.any { it.contains("仅支持 http/https") },
+                "非法协议必须给出清晰告警（实际日志：${context.logs}）"
             )
         } finally {
             manager.shutdown()

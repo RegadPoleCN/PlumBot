@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.internal
 
@@ -55,7 +40,7 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
     override val currentBotId: String
         get() = BotProvider.getBot()?.metadata?.type ?: "unknown"
 
-    /** @deprecated 见 `PlumBotAPI.isBotConnected`（D8 弃用周期）。 */
+    /** @deprecated 见 `PlumBotAPI.isBotConnected`；旧入口只保留一个发布周期。 */
     @Deprecated("语义含糊，请改用状态查询 API")
     override val isBotConnected: Boolean
         // R02：语义收紧为「**在线**」。此前只要 Bot 已加载就返回 true，
@@ -91,25 +76,34 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
         }
     }
 
-    override suspend fun sendGroupImage(groupId: Long, imageFile: File) = withContext(Dispatchers.IO) {
+    override suspend fun sendGroupImage(groupId: Long, imageFile: File): Unit = withContext(Dispatchers.IO) {
         val bot = BotProvider.getBot() ?: throw BotNotReadyException()
         if (!imageFile.exists() || !imageFile.isFile) {
             throw IllegalArgumentException("指定图片文件不存在: ${imageFile.absolutePath}")
         }
         try {
-            bot.sendGroupImage(groupId, imageFile)
+            // 适配器在明确未送达时返回 false（不再静默吞异常）；对外 API 语义仍是"抛异常"，保持一致。
+            if (!bot.sendGroupImage(groupId, imageFile)) {
+                throw BotMessageSendException("发送群图片失败 (群: $groupId)：协议层未送达", null)
+            }
+        } catch (e: BotMessageSendException) {
+            throw e
         } catch (e: Throwable) {
             throw BotMessageSendException("发送群图片失败 (群: $groupId)", e)
         }
     }
 
-    override suspend fun sendGroupImage(groupId: Long, imageBytes: ByteArray) = withContext(Dispatchers.IO) {
+    override suspend fun sendGroupImage(groupId: Long, imageBytes: ByteArray): Unit = withContext(Dispatchers.IO) {
         if (imageBytes.isEmpty()) {
             throw IllegalArgumentException("图片字节为空")
         }
         val bot = BotProvider.getBot() ?: throw BotNotReadyException()
         try {
-            bot.sendGroupImage(groupId, imageBytes)
+            if (!bot.sendGroupImage(groupId, imageBytes)) {
+                throw BotMessageSendException("发送群图片失败 (群: $groupId)：协议层未送达", null)
+            }
+        } catch (e: BotMessageSendException) {
+            throw e
         } catch (e: Throwable) {
             throw BotMessageSendException("发送群图片失败 (群: $groupId)", e)
         }
@@ -175,9 +169,11 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
         val database = DatabaseProvider.getDatabase() ?: return@withContext false
         val cleanName = playerName.trim()
         if (!PlayerNameRules.isValid(cleanName)) return@withContext false
-        if (isPlayerWhitelisted(cleanName)) return@withContext false
 
-        database.addBind(userId, cleanName)
+        // 原子写入：此前"先查再写"在并发调用下两个请求都可能通过预检，
+        // 依赖唯一索引兜底会以 SQLException 的形式砸给调用方。addBindIfAbsent
+        // 把存在性检查挪进写入路径，冲突时安静地返回 false（视为已绑定）。
+        if (!database.addBindIfAbsent(userId.toString(), cleanName)) return@withContext false
         if (uuid != null) {
             database.setUUID(cleanName, uuid)
         }

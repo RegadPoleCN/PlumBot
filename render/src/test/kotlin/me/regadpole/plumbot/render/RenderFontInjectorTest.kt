@@ -1,34 +1,18 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.render
 
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.Test
+import me.regadpole.plumbot.render.theme.RenderFontInjector
 
 /**
- * 页面字体注入测试（基线 E4：中文 / Emoji 豆腐块）。
- *
- * 采用"注入服主已为 AWT 配置的同一个 TTF"而不是内嵌模板字体：
- * 模板经 `vite-plugin-singlefile` 打成单文件并在运行时下载，内嵌中文字体会让它从几十 KB 涨到数 MB。
+ * 页面字体注入测试（中文 / Emoji 豆腐块）：注入服主已为 AWT 配置的同一个字体，
+ * 而不是内嵌模板字体 —— 后者会让单文件模板从几十 KB 涨到数 MB。
  */
 class RenderFontInjectorTest {
 

@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.bukkit.listener
 
@@ -22,6 +7,7 @@ import me.regadpole.plumbot.PlumBot
 import me.regadpole.plumbot.api.platform.PlatformCapability
 import me.regadpole.plumbot.server.GameEventBridge
 import me.regadpole.plumbot.server.PlayerLoginService
+import me.regadpole.plumbot.server.PreLoginDenial
 import me.regadpole.plumbot.utils.getPlainTextFromComponent
 import me.regadpole.plumbot.utils.stripMinecraftFormatting
 import org.bukkit.Bukkit
@@ -48,11 +34,14 @@ class ServerListener(private val plugin: PlumBot) : Listener {
     @EventHandler
     fun onChat(event: AsyncPlayerChatEvent) {
         if (event.isCancelled) return
-        bridge.onChat(
-            event.player.name,
-            resolveServerName(),
-            event.message
-        )
+        val playerName = event.player.name
+        val serverName = resolveServerName()
+        val message = event.message
+
+        // 与相邻 handler 对齐：桥接涉及过滤、查库与渲染，聊天高峰期不在事件线程上同步执行。
+        plugin.platform.scheduler.runAsync {
+            bridge.onChat(playerName, serverName, message)
+        }
     }
 
     @EventHandler
@@ -63,10 +52,14 @@ class ServerListener(private val plugin: PlumBot) : Listener {
         if (result.allowed) {
             event.allow()
         } else {
-            event.disallow(
-                AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST,
-                result.kickMessage
-            )
+            // 查清「没绑定」= 白名单未通过；「没查清」（超时/库未就绪）= 校验通道故障，
+            // 用 KICK_OTHER 区分，免得运维把数据库故障误读成玩家没申请白名单。
+            val reason = if (result.denial == PreLoginDenial.LOOKUP_UNAVAILABLE) {
+                AsyncPlayerPreLoginEvent.Result.KICK_OTHER
+            } else {
+                AsyncPlayerPreLoginEvent.Result.KICK_WHITELIST
+            }
+            event.disallow(reason, result.kickMessage)
         }
     }
 
@@ -106,10 +99,10 @@ class ServerListener(private val plugin: PlumBot) : Listener {
 
         val advancement = event.advancement
         val key = advancement.key.key
-        // 1. 过滤配方解锁
+        // 配方解锁随进度大量刷出，不是成就播报内容。
         if (key.startsWith("recipes/")) return
 
-        // 2. 尝试通过反射获取 display（Paper 1.13+ 或更高版本提供）
+        // display 只有 Paper 提供，用反射兼容不带该 API 的宿主。
         val titleText: String = try {
             val displayMethod = advancement.javaClass.methods.firstOrNull { it.name == "getDisplay" || it.name == "display" }
             val displayObj = displayMethod?.invoke(advancement)

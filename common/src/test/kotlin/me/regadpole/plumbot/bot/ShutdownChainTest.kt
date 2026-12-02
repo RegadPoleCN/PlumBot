@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.bot
 
@@ -29,11 +14,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * A08 / R08 验收：**关闭链必须"关得干净"** —— 反复启停不留线程与作用域。
- *
- * 两条断言一强一弱，互补：
- * 1. **强（确定性）**：每一轮的处理器的 `shutdown()` 都被调用，且关闭后不留作用域、不留登记项；
- * 2. **弱（启发式）**：20 轮启停后活线程数不显著增长（容忍池化线程的滞后回收）。
+ * **关闭链必须"关得干净"**：反复启停不留线程与作用域。两条断言一强一弱——确定性的一条查每轮
+ * 的 `shutdown()` 都被调用、关闭后不留作用域与登记项；启发式的一条查 20 轮启停后活线程数
+ * 不显著增长（容忍池化线程的滞后回收）。
  */
 class ShutdownChainTest {
 

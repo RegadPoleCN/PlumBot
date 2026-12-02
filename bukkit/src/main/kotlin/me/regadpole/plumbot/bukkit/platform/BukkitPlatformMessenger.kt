@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.bukkit.platform
 
@@ -34,9 +19,15 @@ class BukkitPlatformMessenger(
 ) {
     private val legacy: LegacyComponentSerializer = LegacyComponentSerializer.legacySection()
 
-    fun sendMessage(message: Component) {
+    /**
+     * 落地一条消息：控制台 + 在线玩家。
+     *
+     * @param echoToConsole 是否同时写入控制台（配置项 `feature.message.console_echo`）。
+     *   默认 `true` 保持旧行为；关闭后只发给在线玩家，控制台不再刷群消息。
+     */
+    fun sendMessage(message: Component, echoToConsole: Boolean = true) {
         val text = legacy.serialize(message)
-        plugin.server.consoleSender.sendMessage(text)
+        if (echoToConsole) plugin.server.consoleSender.sendMessage(text)
         plugin.server.onlinePlayers.forEach { it.sendMessage(text) }
     }
 }

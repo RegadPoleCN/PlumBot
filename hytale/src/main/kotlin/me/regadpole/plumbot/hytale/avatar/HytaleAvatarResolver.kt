@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.hytale.avatar
 
@@ -37,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Hytale 原生外观 → 头像图层。
  *
- * ## 资产策略（基线 §7.2）
+ * ## 资产策略
  *
  * **全程运行时解析，绝不随插件分发**：`Server-0.6.8.pom` 声明的是
  * *Hypixel Studios Proprietary License*，把它的 cosmetic 贴图打进 PlumBot 属许可违规。
@@ -48,14 +33,14 @@ import java.util.concurrent.ConcurrentHashMap
  * ③ 部件默认  <category>/default.png
  * ```
  *
- * ## 调用链（逐环 `javap` 实测）
+ * ## 调用链（javap 反编译确认）
  *
  * `Universe.getPlayerByUsername` → `PlayerRef.getComponent(PlayerSkinComponent.getComponentType())`
  * → `protocol.PlayerSkin`（20 个字符串字段）→ `PlayerSkin.PlayerSkinPartId.fromString`
  * → `CosmeticsModule.get().registry` 的对应部件表 → `PlayerSkinPart.textures[textureId]`
  * → `PlayerSkinPartTexture.texture`（路径）与 `baseColor`（染色）。
  *
- * ## ⚠️ 验证状态（诚实声明）
+ * ## 验证状态
  *
  * 本文件通过**编译期类型校验**，但**未在真实 Hytale 服务端上运行验证**：
  * ① asset pack 内部的贴图路径格式属于运行时数据，离线无法确认，故采用
@@ -75,7 +60,7 @@ internal object HytaleAvatarResolver {
 
     private val warned = ConcurrentHashMap.newKeySet<String>()
 
-    /** 头部相关部件：`(类别, 读取皮肤字段, 覆盖目录名)`，顺序即绘制顺序（自底向上）。 */
+    /** 头部相关部件：`(部件名, 皮肤字段名, 读取器)`，顺序即绘制顺序（自底向上）。 */
     private val HEAD_PARTS: List<HeadPart> = listOf(
         HeadPart("face", "face") { it.face },
         HeadPart("ears", "ears") { it.ears },
@@ -160,7 +145,7 @@ internal object HytaleAvatarResolver {
             else -> null
         }
 
-    /** 三段解析。 */
+    /** 覆盖 → 官方材质 → 部件默认，三段回退。 */
     private fun readAsset(texturePath: String, part: HeadPart): ByteArray? {
         val fileName = runCatching { Paths.get(texturePath).fileName?.toString() }.getOrNull()
 

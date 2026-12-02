@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.adapter.miraimc
 
@@ -26,6 +11,12 @@ import me.regadpole.plumbot.api.bot.BotFactory
 import me.regadpole.plumbot.api.platform.PlatformContext
 import me.regadpole.plumbot.api.platform.PlatformType
 
+/**
+ * MiraiMC 适配器工厂：声明能力集，并在 `bot.type=miraimc` 时由 `BotProvider` 装配出 [MiraiMCAdapter]。
+ *
+ * 消息经 MiraiMC 内置的 MiraiBot 会话直连、不走 OneBot，因此宿主必须加载 MiraiMC；
+ * `create()` 只做构造，Bot 未登录或不存在要到适配器 `start()` 时才抛 `IllegalStateException`。
+ */
 @PublicApi
 object MiraiMCFactory: BotFactory {
     override val metadata: BotAdapterMetadata = BotAdapterMetadata(

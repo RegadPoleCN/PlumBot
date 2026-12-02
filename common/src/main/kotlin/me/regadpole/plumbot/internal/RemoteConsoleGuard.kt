@@ -1,20 +1,5 @@
-/*
- *     PlumBot-V3
- *     Copyright (C) 2026  RegadPoleCN
- *
- *     This program is free software: you can redistribute it and/or modify
- *     it under the terms of the GNU Affero General Public License as
- *     published by the Free Software Foundation, either version 3 of the
- *     License, or (at your option) any later version.
- *
- *     This program is distributed in the hope that it will be useful,
- *     but WITHOUT ANY WARRANTY; without even the implied warranty of
- *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- *     GNU Affero General Public License for more details.
- *
- *     You should have received a copy of the GNU Affero General Public License
- *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
- */
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 package me.regadpole.plumbot.internal
 
@@ -23,17 +8,15 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.min
 
 /**
- * 远程控制台的**执行闸门**（R05；决策 D3 已排除 deny 列表，因此这里只做限流与并发控制）。
+ * 远程控制台的**执行闸门**：只做限流与并发控制（不做指令黑名单）。
  *
- * ## 为什么必须限流
- * 远程控制台是"以服务器身份执行任意指令"的能力。管理员账号被盗、或群里被诱导刷指令时，
- * 没有限流意味着可以**瞬间打满服务端**（例如连续 `save-all`、`reload`）。
- * 只看"是不是管理员"不够 —— 管理员也可能误操作或被冒充。
+ * 远程控制台是"以服务器身份执行任意指令"的能力。管理员账号被盗、或群里被诱导刷指令时，没有
+ * 限流就能**瞬间打满服务端**（连续 `save-all`、`reload`）；只看"是不是管理员"不够 —— 管理员
+ * 也可能误操作或被冒充。
  *
- * ## 两道闸门
- * 1. **令牌桶（按 QQ）**：容量 = 每分钟允许次数，按时间匀速补充 —— 允许短时突发，
- *    但持续刷屏会被拦；比"固定间隔"更符合人工操作习惯。
- * 2. **全局并发上限**：同时在跑的指令数封顶，避免一串阻塞型指令把调度线程/输出缓冲吃光。
+ * 两道闸门：**令牌桶（按 QQ）**，容量 = 每分钟允许次数、按时间匀速补充，允许短时突发但持续
+ * 刷屏会被拦（比"固定间隔"更符合人工操作习惯）；**全局并发上限**，同时在跑的指令数封顶，避免
+ * 一串阻塞型指令把调度线程/输出缓冲吃光。
  *
  * 时间源可注入，因此测试不需要真的等待。
  */
@@ -59,29 +42,41 @@ internal class RemoteConsoleGuard(
     private val buckets = ConcurrentHashMap<Long, Bucket>()
     private val inFlight = AtomicInteger(0)
 
-    /** 桶容量上限：超过这个数量的 QQ 记录会被清理，避免长期运行后无界增长。 */
+    /** 最多跟踪的 QQ 数：超过后清理令牌已满（即长时间未活动）的记录，避免长期运行后无界增长。 */
     private val maxTrackedUsers = 1024
 
     fun tryAcquire(userId: Long): Decision {
-        if (maxConcurrent > 0 && inFlight.get() >= maxConcurrent) return Decision.TooManyConcurrent
-        if (perMinute <= 0) {
-            inFlight.incrementAndGet()
-            return Decision.Allowed
+        // 占位必须与检查原子化：先 get() 判断再 incrementAndGet 的写法在并发下会让多个线程
+        // 同时通过检查、实际并发突破上限。compareAndSet 循环保证拒绝路径不污染计数。
+        while (true) {
+            val current = inFlight.get()
+            if (maxConcurrent > 0 && current >= maxConcurrent) return Decision.TooManyConcurrent
+            if (inFlight.compareAndSet(current, current + 1)) break
         }
+
+        if (perMinute <= 0) return Decision.Allowed
 
         val now = clock()
         val bucket = buckets.computeIfAbsent(userId) { Bucket(perMinute.toDouble(), now) }
+        var rateLimited = false
         synchronized(bucket) {
             val elapsed = (now - bucket.lastRefillMs).coerceAtLeast(0L)
             bucket.tokens = min(perMinute.toDouble(), bucket.tokens + elapsed * perMinute / 60_000.0)
             bucket.lastRefillMs = now
 
-            if (bucket.tokens < 1.0) return Decision.RateLimited
-            bucket.tokens -= 1.0
+            if (bucket.tokens < 1.0) {
+                rateLimited = true
+            } else {
+                bucket.tokens -= 1.0
+            }
+        }
+        if (rateLimited) {
+            // 已占用的并发额度必须退回，否则限流路径会泄漏并发计数。
+            inFlight.decrementAndGet()
+            return Decision.RateLimited
         }
 
         pruneIfNeeded()
-        inFlight.incrementAndGet()
         return Decision.Allowed
     }
 
