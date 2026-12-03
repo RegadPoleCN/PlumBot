@@ -7,6 +7,8 @@ import me.regadpole.plumbot.api.platform.EchoResult
 import me.regadpole.plumbot.api.platform.EchoState
 import me.regadpole.plumbot.api.platform.PlatformCapability
 import me.regadpole.plumbot.config.Messages
+import me.regadpole.plumbot.config.getAdmins
+import me.regadpole.plumbot.config.getRemoteConsoleGroups
 import me.regadpole.plumbot.internal.ConsoleText
 import me.regadpole.plumbot.internal.LogLevel
 import me.regadpole.plumbot.internal.RemoteConsoleGuard
@@ -29,14 +31,14 @@ class RemoteConsoleCommandService(private val service: BotCommandService) {
         const val DEFAULT_ECHO_TIMEOUT_MS = 10_000
     }
 
-    fun execute(command: String, groupId: Long, userId: Long) {
+    fun execute(command: String, groupId: String, userId: String) {
         val remoteConsoleEnabled = service.context.config.getBoolean("feature", "remote_console", "enable")
         if (!remoteConsoleEnabled) {
             service.sendRawMessage(groupId, Messages.remoteCommandDisabled)
             return
         }
 
-        val admins = service.context.config.getLongList("admins")
+        val admins = service.context.config.getAdmins()
         if (userId !in admins) {
             service.context.log(
                 LogLevel.WARN,
@@ -48,7 +50,7 @@ class RemoteConsoleCommandService(private val service: BotCommandService) {
 
         // 管理员之外的第二道门槛：按群开关远程控制台。默认空 = 全部互通群可用（向后兼容）；
         // 配置后仅在指定群生效，防止管理员在未预期的群被诱导执行指令。
-        val allowedGroups = service.context.config.getLongList("feature", "remote_console", "groups")
+        val allowedGroups = service.context.config.getRemoteConsoleGroups()
         if (allowedGroups.isNotEmpty() && groupId !in allowedGroups) {
             service.context.log(
                 LogLevel.WARN,

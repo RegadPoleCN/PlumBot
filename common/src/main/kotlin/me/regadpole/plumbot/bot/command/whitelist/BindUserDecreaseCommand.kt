@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class BindUserDecreaseCommand(service: BotCommandService) : AbstractWhitelistCommand(service) {
 
-    override fun handle(message: String, groupId: Long, userId: Long) {
+    override fun handle(message: String, groupId: String, userId: String) {
         if (!BindFeature.enabled(service.config)) {
             service.context.log(
                 LogLevel.DEBUG,
@@ -33,8 +33,8 @@ class BindUserDecreaseCommand(service: BotCommandService) : AbstractWhitelistCom
         }
 
         val database = requireDatabase()
-        val rows = database.getByUser(userId.toString())
-        val groupKey = groupId.toString()
+        val rows = database.getByUser(userId)
+        val groupKey = groupId
         val mine = rows.filter { it.sourceGroup == groupKey }
         val unknown = rows.filter { it.sourceGroup.isNullOrBlank() }
 
@@ -68,7 +68,7 @@ class BindUserDecreaseCommand(service: BotCommandService) : AbstractWhitelistCom
                         "[PlumBot-Bind] 退群解绑时踢出失败（${row.playerName}）：${it.message}"
                     )
                 }
-            runCatching { database.removeBindByNum(userId.toString(), row.id) }
+            runCatching { database.removeBindByNum(userId, row.id) }
                 .onSuccess { if (it != null) removed++ }
                 .onFailure {
                     service.context.log(

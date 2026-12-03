@@ -11,9 +11,9 @@ import me.regadpole.plumbot.internal.LogLevel
 
 abstract class AbstractWhitelistCommand(protected val service: BotCommandService) : WhitelistCommand {
 
-    protected abstract fun handle(message: String, groupId: Long, userId: Long)
+    protected abstract fun handle(message: String, groupId: String, userId: String)
 
-    final override fun execute(message: String, groupId: Long, userId: Long) {
+    final override fun execute(message: String, groupId: String, userId: String) {
         try {
             requireDatabase()
             handle(message, groupId, userId)
@@ -27,7 +27,7 @@ abstract class AbstractWhitelistCommand(protected val service: BotCommandService
             ?: throw IllegalStateException("Database is not initialized")
     }
 
-    protected fun sendInternalError(groupId: Long, e: Throwable) {
+    protected fun sendInternalError(groupId: String, e: Throwable) {
         service.context.log(LogLevel.ERROR, e.stackTraceToString())
         service.sendBindMessage(groupId, Messages.internalError)
     }

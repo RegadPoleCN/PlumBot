@@ -20,7 +20,7 @@ avatarUsage: "用法：%cmdprefix%avatar <玩家名>"
 # user_id —— feature.bind.require_in_group 代绑校验失败时的拒绝文案
 # 注意：成员查询"确认不在群"与"超时未返回"不可区分，故文案需对两种情况都成立
 # 变量: user_id
-notInGroup: "无法为 QQ %user_id% 添加白名单：该账号不在本群，或成员查询超时未返回。请核对 QQ 号后重试。"
+notInGroup: "无法为账号 %user_id% 添加白名单：该账号不在本群 / 频道，或成员查询超时未返回。请核对账号后重试。"
 
 # player_name
 joinProxy: "%player_name% join the proxy"
@@ -35,10 +35,10 @@ death: "[%server%] 玩家 %player_name% 遇难了：%death_message%"
 # server, player_name, advancement_title
 advancement: "[%server%] 恭喜 %player_name% 达成了进度 [%advancement_title%]！"
 
-# xxx 为占位文字，请改成实际的群号 / 加群方式（不参与变量替换）
+# xxx 为占位文字，请改成实际的群号 / 频道（不参与变量替换）
 # 代码会把被拒玩家所在的互通群列表传给 %groups%，默认模板未使用
 # 变量: groups
-kickServer: "请加入qq群:xxx申请白名单"
+kickServer: "请加入服务器群:xxx申请白名单"
 # player_name
 kickPlatform: "%player_name%未在白名单内而被踢出服务器"
 # 白名单校验暂时不可用（查询超时 / 数据库未就绪）时报给被拒玩家
@@ -66,15 +66,18 @@ bindPlayersLine: "当前绑定: %players%"
 # 远程控制台回显的状态/通道行
 # 变量: state, channel
 consoleMetaLine: "状态: %state% · 通道: %channel%"
-# 代查他人 QQ 时对方未绑定（代码会传 user_id/user_name/user_nick）
+# 代查他人账号时对方未绑定（代码会传 user_id/user_name/user_nick）
 # 变量: user_id, user_name, user_nick
-qqEmptyBind: "%user_name% 尚未申请白名单"
+userEmptyBind: "%user_name% 尚未申请白名单"
 # 按玩家名查询时玩家未绑定
 # 变量: player
 idEmptyBind: "%player% 尚未申请白名单"
-# 按玩家名查询命中脏数据（绑定的 QQ 号不是数字），需人工修库
+# 按玩家名查询命中脏数据（绑定记录缺少账号字段），需人工修库
 # 变量: player
-bindDataInvalid: "绑定记录数据异常（%player% 的绑定不是合法 QQ 号），无法查询，请检查数据库。"
+bindDataInvalid: "绑定记录数据异常（%player% 的绑定缺少账号字段），无法查询，请检查数据库。"
+# 账号参数为空或超过上限
+# 变量: id, max
+idInvalid: "账号 %id% 无效：不能为空或超过 %max% 个字符。"
 # player_name
 existsBind: "%player_name% 已被他人绑定!"
 # 变量: player_name
@@ -89,7 +92,7 @@ adminAddBind: "%origin_id% has sudo %user_id% added %target_player% for the bind
 # 变量: origin_id, user_id, target_player, num, current
 adminDeleteBind: "%origin_id% has sudo %user_id% deleted %target_player% for the bind\n%user_id% now has %num% bind: %current%"
 # user_id, num, current
-adminQueryQQBind: "%user_id% now has %num% bind: %current%"
+adminQueryUserBind: "%user_id% now has %num% bind: %current%"
 # player, user_id
 adminQueryIdBind: "%player% now has been bound by %user_id%"
 

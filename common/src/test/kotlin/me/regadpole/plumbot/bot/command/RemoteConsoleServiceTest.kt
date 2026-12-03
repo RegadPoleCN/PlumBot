@@ -21,8 +21,8 @@ import kotlin.test.assertTrue
  */
 class RemoteConsoleServiceTest {
 
-    private val adminQq = 10001L
-    private val groupId = 20002L
+    private val adminQq = "10001"
+    private val groupId = "20002"
 
     private fun context(extra: Map<String, Any> = emptyMap()): FakePlatformContext =
         FakePlatformContext(
@@ -51,7 +51,7 @@ class RemoteConsoleServiceTest {
         val context = context()
         val (service, bot) = service(context)
 
-        service.execute("say hi", groupId, userId = 999L)
+        service.execute("say hi", groupId, userId = "999")
 
         assertTrue(context.consoleCommands.isEmpty(), "非管理员不得触发平台执行")
         assertTrue(allOutput(context, bot).isNotEmpty(), "应给出明确拒绝提示")
@@ -135,10 +135,10 @@ class RemoteConsoleServiceTest {
 
     @Test
     fun `commands from groups outside the allowlist are rejected`() {
-        val context = context(mapOf("feature.remote_console.groups" to listOf(20002L)))
+        val context = context(mapOf("feature.remote_console.groups" to listOf("20002")))
         val (service, bot) = service(context)
 
-        service.execute("list", groupId = 30003L, userId = adminQq)
+        service.execute("list", groupId = "30003", userId = adminQq)
 
         assertEquals(0, context.consoleCommands.size, "允许名单外的群不得派发指令")
         assertTrue(allOutput(context, bot).isNotEmpty(), "应给出明确拒绝提示")
@@ -146,7 +146,7 @@ class RemoteConsoleServiceTest {
 
     @Test
     fun `commands from allowed groups still dispatch`() {
-        val context = context(mapOf("feature.remote_console.groups" to listOf(20002L)))
+        val context = context(mapOf("feature.remote_console.groups" to listOf("20002")))
         val (service, bot) = service(context)
 
         service.execute("list", groupId, adminQq)
@@ -159,7 +159,7 @@ class RemoteConsoleServiceTest {
         val context = context()
         val (service, bot) = service(context)
 
-        service.execute("list", groupId = 30003L, userId = adminQq)
+        service.execute("list", groupId = "30003", userId = adminQq)
 
         assertEquals(1, context.consoleCommands.size, "未配置 groups 时不应收紧现有行为")
     }

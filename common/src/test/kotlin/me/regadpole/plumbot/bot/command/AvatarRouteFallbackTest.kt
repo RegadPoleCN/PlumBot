@@ -61,7 +61,7 @@ import kotlin.test.assertTrue
  */
 class AvatarRouteFallbackTest {
 
-    private val groupId = 100L
+    private val groupId = "100"
     private val playerName = "Steve"
 
     /** 模板 manifest 拒绝未声明路由时的真实判词形状（见浏览器引擎驱动层的 manifest 校验）。 */
@@ -301,9 +301,6 @@ class AvatarRouteFallbackTest {
         override fun getLong(vararg path: String?): Long = (values[key(path)] as? Number)?.toLong() ?: 0L
         override fun getInteger(vararg path: String?): Int = (values[key(path)] as? Number)?.toInt() ?: 0
         override fun getBoolean(vararg path: String?): Boolean = values[key(path)] as? Boolean ?: false
-        override fun getLongList(vararg path: String?): List<Long> =
-            @Suppress("UNCHECKED_CAST")
-            (values[key(path)] as? List<Long>) ?: emptyList()
 
         override fun getStringList(vararg path: String?): List<String?> = emptyList()
         override fun getSubConfig(vararg path: String?): PlatformConfig = this
@@ -352,44 +349,44 @@ class AvatarRouteFallbackTest {
 
         override fun start(): IBot = this
         override fun shutdown() = Unit
-        override fun getGroupName(groupId: Long): String = "group-$groupId"
-        override fun checkUserInGroup(userId: Long, groupId: Long): Boolean = true
+        override fun getGroupName(groupId: String): String = "group-$groupId"
+        override fun checkUserInGroup(userId: String, groupId: String): Boolean = true
 
-        override fun sendMsg(isGroup: Boolean, targetId: Long, message: String?, isPic: Boolean) {
+        override fun sendMsg(isGroup: Boolean, targetId: String, message: String?, isPic: Boolean) {
             message?.let {
                 sentMessages += it
                 picFlags += isPic
             }
         }
 
-        override fun sendGroupMsg(targetId: Long, message: String) {
+        override fun sendGroupMsg(targetId: String, message: String) {
             sentMessages += message
             picFlags += false
         }
 
-        override fun sendUserMsg(targetId: Long, message: String) {
+        override fun sendUserMsg(targetId: String, message: String) {
             sentMessages += message
             picFlags += false
         }
 
-        override fun sendGroupPicWithText(targetId: Long, message: String) {
+        override fun sendGroupPicWithText(targetId: String, message: String) {
             sentMessages += message
         }
 
-        override fun sendUserPicWithText(targetId: Long, message: String) {
+        override fun sendUserPicWithText(targetId: String, message: String) {
             sentMessages += message
         }
 
-        override fun getGroupUserName(groupId: Long, targetId: Long): String = "user$targetId"
-        override fun getGroupUserCard(groupId: Long, targetId: Long): String = "card$targetId"
+        override fun getGroupUserName(groupId: String, targetId: String): String = "user$targetId"
+        override fun getGroupUserCard(groupId: String, targetId: String): String = "card$targetId"
 
-        override fun sendGroupImage(targetId: Long, imageFile: File): Boolean {
+        override fun sendGroupImage(targetId: String, imageFile: File): Boolean {
             imageSends++
             return true
         }
 
-        override fun sendGroupMsgAt(targetId: Long, userId: Long, message: String) = Unit
-        override fun sendGroupMsgAtAll(targetId: Long, message: String) = Unit
+        override fun sendGroupMsgAt(targetId: String, userId: String, message: String) = Unit
+        override fun sendGroupMsgAtAll(targetId: String, message: String) = Unit
     }
 
     private class InMemoryDatabase : IDatabase {

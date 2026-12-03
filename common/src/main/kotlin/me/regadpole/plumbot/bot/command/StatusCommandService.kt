@@ -22,7 +22,7 @@ import me.regadpole.plumbot.internal.ServerMetricsText
  */
 class StatusCommandService(private val service: BotCommandService) {
 
-    fun showStatus(message: String, groupId: Long, userId: Long) {
+    fun showStatus(message: String, groupId: String, userId: String) {
         if (!service.context.hasCapability(PlatformCapability.SERVER_TPS_METRICS)) {
             service.sendRawMessage(groupId, Messages.statusUnavailable)
             return

@@ -3,6 +3,7 @@
 
 package me.regadpole.plumbot.bot.command.whitelist
 
+import me.regadpole.plumbot.api.BotIds
 import me.regadpole.plumbot.bot.command.BotCommandService
 import me.regadpole.plumbot.config.Messages
 import me.regadpole.plumbot.database.DatabaseProvider
@@ -10,7 +11,7 @@ import me.regadpole.plumbot.utils.escapeMiniMessageTags
 
 class BindRemoveCommand(service: BotCommandService) : AbstractWhitelistCommand(service) {
 
-    override fun handle(message: String, groupId: Long, userId: Long) {
+    override fun handle(message: String, groupId: String, userId: String) {
         val trimmedMessage = message.trim()
             if (trimmedMessage.isEmpty()) {
                 service.sendWrongUsage(groupId)
@@ -25,9 +26,9 @@ class BindRemoveCommand(service: BotCommandService) : AbstractWhitelistCommand(s
                         return
                     }
                     val targetUser = DatabaseProvider.getBindByName(playerName)
-                    val targetUserId = targetUser?.toLongOrNull()
-                    if (targetUserId == null) {
-                        service.sendWrongUsage(groupId)
+                    val targetUserId = targetUser?.trim().orEmpty()
+                    if (targetUserId.isEmpty()) {
+                        service.sendBindTemplate(groupId, Messages.bindDataInvalid, "%player%" to playerName)
                         return
                     }
                     requireDatabase().removeBind(playerName)
@@ -40,12 +41,12 @@ class BindRemoveCommand(service: BotCommandService) : AbstractWhitelistCommand(s
                         groupId = groupId,
                         title = "白名单已删除 · $playerName",
                         players = remaining.keys.toList(),
-                        userId = targetUserId.toString(),
+                        userId = targetUserId,
                         limit = service.bindingLimit(),
                         fallbackText = service.render(
                             Messages.adminDeleteBind,
                             *service.originReplacements(groupId, userId),
-                            "%user_id%" to targetUserId.toString(),
+                            "%user_id%" to targetUserId,
                             "%user_name%" to escapeMiniMessageTags(service.bot.getGroupUserName(groupId, targetUserId)),
                             "%user_nick%" to escapeMiniMessageTags(service.bot.getGroupUserCard(groupId, targetUserId)),
                             "%target_player%" to playerName,
@@ -56,15 +57,15 @@ class BindRemoveCommand(service: BotCommandService) : AbstractWhitelistCommand(s
                     return
                 }
 
-                if (trimmedMessage.startsWith("qq:")) {
-                    val parts = trimmedMessage.removePrefix("qq:").trim().split(Regex("""\s+"""))
+                if (trimmedMessage.startsWith("user:")) {
+                    val parts = trimmedMessage.removePrefix("user:").trim().split(Regex("""\s+"""))
                     if (parts.size != 2) {
                         service.sendWrongUsage(groupId)
                         return
                     }
                     val targetQqStr = parts[0]
                     val playerName = parts[1]
-                    val targetQq = targetQqStr.toLongOrNull()
+                    val targetQq = BotIds.normalize(targetQqStr)
                     if (targetQq == null) {
                         service.sendWrongUsage(groupId)
                         return
@@ -73,7 +74,7 @@ class BindRemoveCommand(service: BotCommandService) : AbstractWhitelistCommand(s
                     if (userBinds.isEmpty()) {
                         service.sendBindTemplate(
                             groupId,
-                            Messages.qqEmptyBind,
+                            Messages.userEmptyBind,
                             "%user_id%" to targetQqStr,
                             "%user_name%" to escapeMiniMessageTags(service.bot.getGroupUserName(groupId, targetQq)),
                             "%user_nick%" to escapeMiniMessageTags(service.bot.getGroupUserCard(groupId, targetQq))
@@ -111,7 +112,7 @@ class BindRemoveCommand(service: BotCommandService) : AbstractWhitelistCommand(s
                 }
             }
 
-            val userBinds = DatabaseProvider.getBindByUser(userId.toString())
+            val userBinds = DatabaseProvider.getBindByUser(userId)
             val matchedPlayer = userBinds.keys.firstOrNull { it.equals(trimmedMessage, ignoreCase = true) }
             if (matchedPlayer == null) {
                 service.sendBindTemplate(groupId, Messages.notBelongToYou, "%player_name%" to trimmedMessage)
@@ -119,14 +120,14 @@ class BindRemoveCommand(service: BotCommandService) : AbstractWhitelistCommand(s
             }
             requireDatabase().removeBind(matchedPlayer)
             service.context.playerService.kickPlayer(matchedPlayer)
-            val remaining = DatabaseProvider.getBindByUser(userId.toString())
+            val remaining = DatabaseProvider.getBindByUser(userId)
             val remainingNames = remaining.keys.joinToString(", ") { escapeMiniMessageTags(it) }
             // 自主删除与自助申请走同一套卡片门控；文字兜底仍是 playerDeleteBind。
             service.sendBindList(
                 groupId = groupId,
                 title = "白名单已删除 · $matchedPlayer",
                 players = remaining.keys.toList(),
-                userId = userId.toString(),
+                userId = userId,
                 limit = service.bindingLimit(),
                 fallbackText = service.render(
                     Messages.playerDeleteBind,

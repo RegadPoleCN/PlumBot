@@ -36,29 +36,29 @@ class UserDecreaseInvalidationTest {
     private lateinit var bot: RecordingBot
 
     private class RecordingBot : IBot {
-        val invalidated = mutableListOf<Pair<Long, Long>>()
+        val invalidated = mutableListOf<Pair<String, String>>()
 
         override var handler: BotHandler? = null
         override val metadata = BotAdapterMetadata(type = "recording", displayName = "Recording")
 
-        override fun invalidateGroupMember(groupId: Long, userId: Long) {
+        override fun invalidateGroupMember(groupId: String, userId: String) {
             invalidated += groupId to userId
         }
 
         override fun start(): IBot = this
         override fun shutdown() = Unit
-        override fun getGroupName(groupId: Long): String = "group-$groupId"
-        override fun checkUserInGroup(userId: Long, groupId: Long): Boolean = false
-        override fun sendMsg(isGroup: Boolean, targetId: Long, message: String?, isPic: Boolean) = Unit
-        override fun sendGroupMsg(targetId: Long, message: String) = Unit
-        override fun sendUserMsg(targetId: Long, message: String) = Unit
-        override fun sendGroupPicWithText(targetId: Long, message: String) = Unit
-        override fun sendUserPicWithText(targetId: Long, message: String) = Unit
-        override fun getGroupUserName(groupId: Long, targetId: Long): String = "user$targetId"
-        override fun getGroupUserCard(groupId: Long, targetId: Long): String = "card$targetId"
-        override fun sendGroupImage(targetId: Long, imageFile: File) = true
-        override fun sendGroupMsgAt(targetId: Long, userId: Long, message: String) = Unit
-        override fun sendGroupMsgAtAll(targetId: Long, message: String) = Unit
+        override fun getGroupName(groupId: String): String = "group-$groupId"
+        override fun checkUserInGroup(userId: String, groupId: String): Boolean = false
+        override fun sendMsg(isGroup: Boolean, targetId: String, message: String?, isPic: Boolean) = Unit
+        override fun sendGroupMsg(targetId: String, message: String) = Unit
+        override fun sendUserMsg(targetId: String, message: String) = Unit
+        override fun sendGroupPicWithText(targetId: String, message: String) = Unit
+        override fun sendUserPicWithText(targetId: String, message: String) = Unit
+        override fun getGroupUserName(groupId: String, targetId: String): String = "user$targetId"
+        override fun getGroupUserCard(groupId: String, targetId: String): String = "card$targetId"
+        override fun sendGroupImage(targetId: String, imageFile: File) = true
+        override fun sendGroupMsgAt(targetId: String, userId: String, message: String) = Unit
+        override fun sendGroupMsgAtAll(targetId: String, message: String) = Unit
     }
 
     private class FakeConfig : PlatformConfig {
@@ -66,7 +66,6 @@ class UserDecreaseInvalidationTest {
         override fun getLong(vararg path: String?): Long = 0L
         override fun getInteger(vararg path: String?): Int = 0
         override fun getBoolean(vararg path: String?): Boolean = false
-        override fun getLongList(vararg path: String?): List<Long> = emptyList()
         override fun getStringList(vararg path: String?): List<String?> = emptyList()
         override fun getSubConfig(vararg path: String?): PlatformConfig = this
     }
@@ -106,10 +105,10 @@ class UserDecreaseInvalidationTest {
         var listenerFired = false
         val handle = BotEventDispatcher.registerMemberDecreaseHandler { listenerFired = true }
 
-        BotEventDispatcher.dispatchUserDecrease(groupId = 700L, userId = 42L)
+        BotEventDispatcher.dispatchUserDecrease(groupId = "700", userId = "42")
 
         assertEquals(
-            listOf(700L to 42L),
+            listOf("700" to "42"),
             bot.invalidated,
             "退群必须让适配器失效本地成员缓存，否则退群者会在缓存 TTL 内仍被判为在群"
         )
@@ -122,6 +121,6 @@ class UserDecreaseInvalidationTest {
         BotProvider.unloadBot()
 
         // 旧实现在此依赖 ?. 保护；新增的失效调用必须保持同样的容错
-        BotEventDispatcher.dispatchUserDecrease(1L, 2L)
+        BotEventDispatcher.dispatchUserDecrease("1", "2")
     }
 }

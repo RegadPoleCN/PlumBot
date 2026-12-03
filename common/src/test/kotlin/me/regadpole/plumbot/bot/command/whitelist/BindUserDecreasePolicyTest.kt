@@ -55,8 +55,8 @@ class BindUserDecreasePolicyTest {
     @Test
     fun `only bindings from the leaving group are unbound and kicked`() {
         // 每个用例用独立群号：告警去重表是进程内 companion 状态，跨用例会互相吞掉告警
-        val groupId = 9101L
-        val userId = 5001L
+        val groupId = "9101"
+        val userId = "5001"
         database.seed(userId.toString(), "Steve", groupId.toString())
         database.seed(userId.toString(), "Alex", "9202")
         database.seed(userId.toString(), "Herobrine", null)
@@ -82,8 +82,8 @@ class BindUserDecreasePolicyTest {
 
     @Test
     fun `nothing is touched when the leaving group contributed no binding`() {
-        val groupId = 9102L
-        val userId = 5002L
+        val groupId = "9102"
+        val userId = "5002"
         database.seed(userId.toString(), "Alex", "9202")
         database.seed(userId.toString(), "Herobrine", null)
         val context = FakeContext()
@@ -100,8 +100,8 @@ class BindUserDecreasePolicyTest {
 
     @Test
     fun `feature switch turned off leaves every binding alone`() {
-        val groupId = 9103L
-        val userId = 5003L
+        val groupId = "9103"
+        val userId = "5003"
         database.seed(userId.toString(), "Steve", groupId.toString())
         val context = FakeContext()
         context.set("feature.bind.enable", false)
@@ -118,13 +118,13 @@ class BindUserDecreasePolicyTest {
 
     @Test
     fun `unknown source group is warned about only once per group`() {
-        val groupId = 9104L
+        val groupId = "9104"
         database.seed("5004", "Herobrine", null)
         database.seed("5005", "Notch", null)
         val context = FakeContext()
 
-        BindUserDecreaseCommand(BotCommandService(context, FakeBot())).execute("", groupId, 5004L)
-        BindUserDecreaseCommand(BotCommandService(context, FakeBot())).execute("", groupId, 5005L)
+        BindUserDecreaseCommand(BotCommandService(context, FakeBot())).execute("", groupId, "5004")
+        BindUserDecreaseCommand(BotCommandService(context, FakeBot())).execute("", groupId, "5005")
 
         assertEquals(
             1,
@@ -136,8 +136,8 @@ class BindUserDecreasePolicyTest {
 
     @Test
     fun `a failing kick still unbinds and is reported as a warning`() {
-        val groupId = 9105L
-        val userId = 5006L
+        val groupId = "9105"
+        val userId = "5006"
         database.seed(userId.toString(), "Steve", groupId.toString())
         val context = FakeContext()
         context.players.failKick = true
@@ -164,7 +164,6 @@ class BindUserDecreasePolicyTest {
         override fun getLong(vararg path: String?): Long = (values[key(path)] as? Number)?.toLong() ?: 0L
         override fun getInteger(vararg path: String?): Int = (values[key(path)] as? Number)?.toInt() ?: 0
         override fun getBoolean(vararg path: String?): Boolean = values[key(path)] as? Boolean ?: false
-        override fun getLongList(vararg path: String?): List<Long> = emptyList()
         override fun getStringList(vararg path: String?): List<String?> = emptyList()
         override fun getSubConfig(vararg path: String?): PlatformConfig = this
     }
@@ -212,18 +211,18 @@ class BindUserDecreasePolicyTest {
 
         override fun start(): IBot = this
         override fun shutdown() = Unit
-        override fun getGroupName(groupId: Long): String = "group-$groupId"
-        override fun checkUserInGroup(userId: Long, groupId: Long): Boolean = true
-        override fun sendMsg(isGroup: Boolean, targetId: Long, message: String?, isPic: Boolean) = Unit
-        override fun sendGroupMsg(targetId: Long, message: String) = Unit
-        override fun sendUserMsg(targetId: Long, message: String) = Unit
-        override fun sendGroupPicWithText(targetId: Long, message: String) = Unit
-        override fun sendUserPicWithText(targetId: Long, message: String) = Unit
-        override fun getGroupUserName(groupId: Long, targetId: Long): String = "user$targetId"
-        override fun getGroupUserCard(groupId: Long, targetId: Long): String = "card$targetId"
-        override fun sendGroupImage(targetId: Long, imageFile: File) = true
-        override fun sendGroupMsgAt(targetId: Long, userId: Long, message: String) = Unit
-        override fun sendGroupMsgAtAll(targetId: Long, message: String) = Unit
+        override fun getGroupName(groupId: String): String = "group-$groupId"
+        override fun checkUserInGroup(userId: String, groupId: String): Boolean = true
+        override fun sendMsg(isGroup: Boolean, targetId: String, message: String?, isPic: Boolean) = Unit
+        override fun sendGroupMsg(targetId: String, message: String) = Unit
+        override fun sendUserMsg(targetId: String, message: String) = Unit
+        override fun sendGroupPicWithText(targetId: String, message: String) = Unit
+        override fun sendUserPicWithText(targetId: String, message: String) = Unit
+        override fun getGroupUserName(groupId: String, targetId: String): String = "user$targetId"
+        override fun getGroupUserCard(groupId: String, targetId: String): String = "card$targetId"
+        override fun sendGroupImage(targetId: String, imageFile: File) = true
+        override fun sendGroupMsgAt(targetId: String, userId: String, message: String) = Unit
+        override fun sendGroupMsgAtAll(targetId: String, message: String) = Unit
     }
 
     private class InMemoryDatabase : IDatabase {

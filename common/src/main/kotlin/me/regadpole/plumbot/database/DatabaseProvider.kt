@@ -74,7 +74,6 @@ object DatabaseProvider {
         return map
     }
 
-    fun getBindByUser(user: Long): MutableMap<String, Int> = getBindByUser(user.toString())
 
     /**
      * 返回完整绑定记录（含 `bindingTime` 与 `playerUUID`）。
@@ -87,11 +86,8 @@ object DatabaseProvider {
     /** 返回单条完整绑定记录（含 `bindingTime`），未绑定返回 `null`。 */
     fun getBindingByName(name: String): Binding? = loadedDatabase.getByName(name)
 
-    fun addBind(user: Long, name: String) = loadedDatabase.addBind(user, name)
     fun addBind(user: String, name: String) = loadedDatabase.addBind(user, name)
-    fun removeBindByUser(user: Long) = loadedDatabase.removeBindByUser(user.toString())
     fun removeBindByUser(user: String) = loadedDatabase.removeBindByUser(user)
-    fun removeBind(user: Long) = loadedDatabase.removeBindByUser(user.toString())
     fun removeBind(name: String) = loadedDatabase.removeBind(name)
     fun getBindByName(name: String): String? {
         return loadedDatabase.getByName(name)?.userId

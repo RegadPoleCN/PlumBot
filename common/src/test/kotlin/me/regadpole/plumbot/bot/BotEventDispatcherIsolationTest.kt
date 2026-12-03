@@ -38,7 +38,7 @@ class BotEventDispatcherIsolationTest {
         var received = 0
         val handle = BotEventDispatcher.registerGroupMessageHandler { received++ }
 
-        BotEventDispatcher.dispatchGroupMessage("hello", groupId = 1L, senderId = 2L)
+        BotEventDispatcher.dispatchGroupMessage("hello", groupId = "1", senderId = "2")
 
         assertEquals(1, received, "内置 handler 抛异常时，第三方监听器仍必须收到事件")
         handle.close()
@@ -57,7 +57,7 @@ class BotEventDispatcherIsolationTest {
         var received = 0
         val handle = BotEventDispatcher.registerGroupMessageHandler { received++ }
 
-        BotEventDispatcher.dispatchGroupMessage("hi", groupId = 3L, senderId = 4L)
+        BotEventDispatcher.dispatchGroupMessage("hi", groupId = "3", senderId = "4")
 
         assertEquals(1, recording.calls.size, "内置 handler 应被调用一次")
         assertEquals("hi", recording.calls.first())
@@ -71,27 +71,27 @@ class BotEventDispatcherIsolationTest {
     }
 
     private class ExplodingHandler : BotHandler {
-        override fun onGroupMessage(message: String, groupId: Long, userId: Long): Unit =
+        override fun onGroupMessage(message: String, groupId: String, userId: String): Unit =
             throw IllegalStateException("built-in handler boom")
 
-        override fun onWhitelistApply(message: String, groupId: Long, userId: Long) = Unit
-        override fun onWhitelistQuery(message: String, groupId: Long, userId: Long) = Unit
-        override fun onWhitelistRemove(message: String, groupId: Long, userId: Long) = Unit
-        override fun onPlayerList(message: String, groupId: Long, userId: Long) = Unit
-        override fun onUserDecrease(groupId: Long, userId: Long) = Unit
+        override fun onWhitelistApply(message: String, groupId: String, userId: String) = Unit
+        override fun onWhitelistQuery(message: String, groupId: String, userId: String) = Unit
+        override fun onWhitelistRemove(message: String, groupId: String, userId: String) = Unit
+        override fun onPlayerList(message: String, groupId: String, userId: String) = Unit
+        override fun onUserDecrease(groupId: String, userId: String) = Unit
     }
 
     private class RecordingHandler : BotHandler {
         val calls = mutableListOf<String>()
 
-        override fun onGroupMessage(message: String, groupId: Long, userId: Long) {
+        override fun onGroupMessage(message: String, groupId: String, userId: String) {
             calls += message
         }
 
-        override fun onWhitelistApply(message: String, groupId: Long, userId: Long) = Unit
-        override fun onWhitelistQuery(message: String, groupId: Long, userId: Long) = Unit
-        override fun onWhitelistRemove(message: String, groupId: Long, userId: Long) = Unit
-        override fun onPlayerList(message: String, groupId: Long, userId: Long) = Unit
-        override fun onUserDecrease(groupId: Long, userId: Long) = Unit
+        override fun onWhitelistApply(message: String, groupId: String, userId: String) = Unit
+        override fun onWhitelistQuery(message: String, groupId: String, userId: String) = Unit
+        override fun onWhitelistRemove(message: String, groupId: String, userId: String) = Unit
+        override fun onPlayerList(message: String, groupId: String, userId: String) = Unit
+        override fun onUserDecrease(groupId: String, userId: String) = Unit
     }
 }

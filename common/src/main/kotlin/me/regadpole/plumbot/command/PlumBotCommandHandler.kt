@@ -3,6 +3,7 @@
 
 package me.regadpole.plumbot.command
 
+import me.regadpole.plumbot.api.BotIds
 import me.regadpole.plumbot.bot.BotProvider
 import me.regadpole.plumbot.database.DatabaseProvider
 import me.regadpole.plumbot.internal.HealthCounters
@@ -142,21 +143,21 @@ class PlumBotCommandHandler(
 
     private fun bindQuery(output: CommandOutput, subArgs: List<String>) {
         if (subArgs.size < 2) {
-            output.send(usage("/plumbot bind query <游戏名|qq:QQ号>"))
+            output.send(usage("/plumbot bind query <玩家名|user:账号>"))
             return
         }
         val target = subArgs[1]
-        if (target.startsWith("qq:")) {
-            val qq = target.removePrefix("qq:")
+        if (target.startsWith("user:")) {
+            val qq = target.removePrefix("user:")
             val binds = DatabaseProvider.getBindByUser(qq)
-            output.send(success("[PlumBot] QQ $qq 绑定的玩家: ${binds.keys.ifEmpty { listOf("无") }}"))
+            output.send(success("[PlumBot] 账号 $qq 绑定的玩家: ${binds.keys.ifEmpty { listOf("无") }}"))
             return
         }
         val qq = DatabaseProvider.getBindByName(target)
         if (qq != null) {
-            output.send(success("[PlumBot] 玩家 $target 绑定的 QQ: $qq"))
+            output.send(success("[PlumBot] 玩家 $target 绑定的账号: $qq"))
         } else {
-            output.send(error("[PlumBot] 玩家 $target 尚未绑定 QQ。"))
+            output.send(error("[PlumBot] 玩家 $target 尚未绑定账号。"))
         }
     }
 
@@ -180,13 +181,18 @@ class PlumBotCommandHandler(
 
     private fun bindAdd(output: CommandOutput, subArgs: List<String>) {
         if (subArgs.size < 3) {
-            output.send(usage("/plumbot bind add <QQ号> <游戏名>"))
+            output.send(usage("/plumbot bind add <账号> <玩家名>"))
             return
         }
-        val qq = subArgs[1].toLongOrNull()
+        val rawId = subArgs[1]
+        if (rawId.isBlank() || rawId.trim().length > BotIds.MAX_ID_LENGTH) {
+            output.send(error("[PlumBot] 账号 ${rawId.trim()} 无效：不能为空或超过 ${BotIds.MAX_ID_LENGTH} 个字符。"))
+            return
+        }
+        val qq = BotIds.normalize(rawId)
         val playerName = subArgs[2]
         if (qq == null) {
-            output.send(error("[PlumBot] 无效的 QQ 号: ${subArgs[1]}"))
+            output.send(error("[PlumBot] 无效的账号: $rawId"))
             return
         }
         if (!PlayerNameRules.isValid(playerName)) {
@@ -202,14 +208,14 @@ class PlumBotCommandHandler(
         // 预检与写入之间的并发绑定由唯一索引裁决（库里存 lowercase）。
         val existing = DatabaseProvider.getBindByName(playerName)
         if (existing != null) {
-            output.send(error("[PlumBot] 玩家 $playerName 已被 QQ $existing 绑定！"))
+            output.send(error("[PlumBot] 玩家 $playerName 已被账号 $existing 绑定！"))
             return
         }
-        if (!database.addBindIfAbsent(qq.toString(), playerName)) {
+        if (!database.addBindIfAbsent(qq, playerName)) {
             output.send(error("[PlumBot] 玩家 $playerName 已被绑定！"))
             return
         }
-        output.send(success("[PlumBot] 成功将玩家 $playerName 绑定至 QQ $qq！"))
+        output.send(success("[PlumBot] 成功将玩家 $playerName 绑定至账号 $qq！"))
     }
 
     private fun render(output: CommandOutput, subArgs: List<String>) {
@@ -355,8 +361,8 @@ class PlumBotCommandHandler(
         output.send(Component.text("===== [PlumBot 指令帮助] =====", NamedTextColor.AQUA))
         output.send(helpLine("/plumbot reload", "热重载插件配置、字体资源与敏感词库"))
         output.send(helpLine("/plumbot status", "查看当前 Bot 与数据库状态"))
-        output.send(helpLine("/plumbot bind query <游戏名|qq:QQ号>", "查询白名单绑定"))
-        output.send(helpLine("/plumbot bind add <QQ号> <游戏名>", "管理员强制绑定"))
+        output.send(helpLine("/plumbot bind query <玩家名|user:账号>", "查询白名单绑定"))
+        output.send(helpLine("/plumbot bind add <账号> <玩家名>", "管理员强制绑定"))
         output.send(helpLine("/plumbot bind remove <游戏名>", "管理员解绑并移出白名单"))
         output.send(helpLine("/plumbot render doctor", "诊断 Playwright 渲染环境"))
         output.send(helpLine("/plumbot render install [--force]", "下载并安装 Chromium"))

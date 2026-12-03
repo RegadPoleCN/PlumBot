@@ -26,7 +26,7 @@ class HealthCountersTest {
     @Test
     fun `increment accumulates and snapshot exposes every key`() {
         // 断言**增量**而非绝对值：HealthCounters 是全局单例，同 JVM 内其它测试（如词库抓取）也会累加它，
-        // 写死 5L 会让本用例随执行顺序随机失败。
+        // 写死 "5" 会让本用例随执行顺序随机失败。
         val before = HealthCounters.get(HealthCounters.Key.FILTER_HITS)
 
         HealthCounters.increment(HealthCounters.Key.FILTER_HITS)

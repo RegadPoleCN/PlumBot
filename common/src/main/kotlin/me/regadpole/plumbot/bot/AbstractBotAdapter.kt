@@ -21,6 +21,7 @@ import me.regadpole.plumbot.api.bot.MemberInfo
 import me.regadpole.plumbot.cache.DefaultBotCache
 import me.regadpole.plumbot.cache.DefaultGroupMemberCache
 import me.regadpole.plumbot.config.Messages
+import me.regadpole.plumbot.config.getGroups
 import me.regadpole.plumbot.internal.HealthCounters
 import me.regadpole.plumbot.listener.DefaultBotHandler
 import me.regadpole.plumbot.api.platform.LogLevel
@@ -80,7 +81,7 @@ abstract class AbstractBotAdapter : IBot {
         }
     }
 
-    override fun sendMsg(isGroup: Boolean, targetId: Long, message: String?, isPic: Boolean) {
+    override fun sendMsg(isGroup: Boolean, targetId: String, message: String?, isPic: Boolean) {
         if (message.isNullOrEmpty()) return
         if (isGroup) {
             if (isPic) sendGroupPicWithText(targetId, message)
@@ -92,16 +93,16 @@ abstract class AbstractBotAdapter : IBot {
     }
 
     /** 出图（群）：渲染已上移到本基类，适配层只负责把字节发出去。 */
-    override fun sendGroupPicWithText(targetId: Long, message: String) {
+    override fun sendGroupPicWithText(targetId: String, message: String) {
         dispatchRendered(isGroup = true, targetId = targetId, message = message)
     }
 
     /** 出图（私聊）。 */
-    override fun sendUserPicWithText(targetId: Long, message: String) {
+    override fun sendUserPicWithText(targetId: String, message: String) {
         dispatchRendered(isGroup = false, targetId = targetId, message = message)
     }
 
-    private fun dispatchRendered(isGroup: Boolean, targetId: Long, message: String) {
+    private fun dispatchRendered(isGroup: Boolean, targetId: String, message: String) {
         dispatchRoute(
             isGroup = isGroup,
             targetId = targetId,
@@ -114,7 +115,7 @@ abstract class AbstractBotAdapter : IBot {
     /** 按指定 route 出图；门户不可用或渲染失败时降级为 [fallbackText]。 */
     private fun dispatchRoute(
         isGroup: Boolean,
-        targetId: Long,
+        targetId: String,
         route: RenderRoute,
         card: RenderCard,
         pic: Boolean
@@ -235,7 +236,7 @@ abstract class AbstractBotAdapter : IBot {
     protected fun announceLoaded() {
         if (!context.config.getBoolean("feature", "load", "enable")) return
         val pic = true
-        context.config.getLongList("groups").forEach { groupId ->
+        context.config.getGroups().forEach { groupId ->
             dispatchRoute(
                 isGroup = true,
                 targetId = groupId,
@@ -250,7 +251,7 @@ abstract class AbstractBotAdapter : IBot {
     protected fun announceUnloaded() {
         if (!context.config.getBoolean("feature", "load", "enable")) return
         val pic = true
-        context.config.getLongList("groups").forEach { groupId ->
+        context.config.getGroups().forEach { groupId ->
             dispatchRoute(
                 isGroup = true,
                 targetId = groupId,
@@ -261,7 +262,7 @@ abstract class AbstractBotAdapter : IBot {
         }
     }
 
-    private fun sendPlain(isGroup: Boolean, targetId: Long, text: String) {
+    private fun sendPlain(isGroup: Boolean, targetId: String, text: String) {
         if (isGroup) sendGroupMsg(targetId, text) else sendUserMsg(targetId, text)
     }
 
@@ -271,7 +272,7 @@ abstract class AbstractBotAdapter : IBot {
      * OneBot 后端未启动时 `client.action()` 会抛 `WebsocketNotConnectedException`，
      * 异常从协程冒到宿主日志会看起来像插件崩溃；生命周期广播的语义是"发不出去就放弃"。
      */
-    private fun sendSafely(isGroup: Boolean, targetId: Long, text: String) {
+    private fun sendSafely(isGroup: Boolean, targetId: String, text: String) {
         try {
             sendPlain(isGroup, targetId, text)
         } catch (t: Exception) {
@@ -389,12 +390,12 @@ abstract class AbstractBotAdapter : IBot {
     /** 子类在不可恢复的失败时调用（例如凭据无效、依赖缺失）。 */
     protected fun markFailed(reason: String? = null) = transitionTo(BotState.FAILED, reason)
 
-    override fun getGroupName(groupId: Long): String {
+    override fun getGroupName(groupId: String): String {
         val future = groupNameCache.get(groupId)
-        return awaitWithTimeout(future, groupId.toString())
+        return awaitWithTimeout(future, groupId)
     }
 
-    override fun checkUserInGroup(userId: Long, groupId: Long): Boolean {
+    override fun checkUserInGroup(userId: String, groupId: String): Boolean {
         return awaitWithTimeout(
             groupMemberCache.get(groupId, userId).thenApply { it != null },
             false
@@ -407,20 +408,20 @@ abstract class AbstractBotAdapter : IBot {
      *
      * 放在中心分发点而不是各适配器监听器里，避免"某个适配器忘了失效"这类不对称。
      */
-    override fun invalidateGroupMember(groupId: Long, userId: Long) {
+    override fun invalidateGroupMember(groupId: String, userId: String) {
         groupMemberCache.invalidate(groupId, userId)
     }
 
-    override fun getGroupUserName(groupId: Long, targetId: Long): String {
+    override fun getGroupUserName(groupId: String, targetId: String): String {
         val fallback = fallbackMemberInfo(targetId)
         val info = awaitWithTimeout(
             groupMemberCache.get(groupId, targetId).thenApply { it ?: fallback },
             fallback
         )
-        return info.name.takeIf { it.isNotBlank() } ?: targetId.toString()
+        return info.name.takeIf { it.isNotBlank() } ?: targetId
     }
 
-    override fun getGroupUserCard(groupId: Long, targetId: Long): String {
+    override fun getGroupUserCard(groupId: String, targetId: String): String {
         val fallback = fallbackMemberInfo(targetId)
         val info = awaitWithTimeout(
             groupMemberCache.get(groupId, targetId).thenApply { it ?: fallback },
@@ -428,13 +429,13 @@ abstract class AbstractBotAdapter : IBot {
         )
         return info.card.takeIf { it.isNotBlank() }
             ?: info.name.takeIf { it.isNotBlank() }
-            ?: targetId.toString()
+            ?: targetId
     }
 
     /**
      * 刷新指定群的缓存；基于 CompletableFuture 实现。
      */
-    open fun refreshCache(groupId: Long): CompletableFuture<Unit> {
+    open fun refreshCache(groupId: String): CompletableFuture<Unit> {
         groupNameCache.invalidate(groupId)
         return groupMemberCache.refresh(groupId)
     }
@@ -457,7 +458,7 @@ abstract class AbstractBotAdapter : IBot {
     /**
      * 预热单条群成员缓存，供子类 [preloadGroupCaches] 复用，统一缓存写入路径。
      */
-    protected fun primeGroupMember(groupId: Long, info: MemberInfo) {
+    protected fun primeGroupMember(groupId: String, info: MemberInfo) {
         groupMemberCache.put(groupId, info.userId, info)
     }
 
@@ -469,15 +470,15 @@ abstract class AbstractBotAdapter : IBot {
      * `Exception thrown during asynchronous load`。注意 null 结果会被缓存至 TTL，
      * 成员进群时由 [BotEventDispatcher.dispatchUserIncrease] 统一失效。
      */
-    protected abstract fun fetchMember(groupId: Long, userId: Long): CompletableFuture<MemberInfo?>
+    protected abstract fun fetchMember(groupId: String, userId: String): CompletableFuture<MemberInfo?>
 
     /**
      * 异步加载群名称，供 [groupNameCache] 回源。
      */
-    protected abstract fun loadGroupName(groupId: Long): CompletableFuture<String>
+    protected abstract fun loadGroupName(groupId: String): CompletableFuture<String>
 
-    abstract override fun sendGroupMsg(targetId: Long, message: String)
-    abstract override fun sendUserMsg(targetId: Long, message: String)
+    abstract override fun sendGroupMsg(targetId: String, message: String)
+    abstract override fun sendUserMsg(targetId: String, message: String)
 
     /**
      * 直发原图（群）。
@@ -487,7 +488,7 @@ abstract class AbstractBotAdapter : IBot {
      *
      * 返回 `false` 与抛异常都会让基类回落纯文本并计入 [HealthCounters.Key.RENDER_SEND_FAILED]。
      */
-    override fun sendGroupImage(targetId: Long, imageFile: java.io.File): Boolean {
+    override fun sendGroupImage(targetId: String, imageFile: java.io.File): Boolean {
         throw UnsupportedOperationException(
             "适配器 ${javaClass.simpleName} 未实现 sendGroupImage(targetId, imageFile)；" +
                 "请在子类中实现图片直发，或移除 metadata.capabilities 中的 IMAGE_SEND。"
@@ -497,17 +498,17 @@ abstract class AbstractBotAdapter : IBot {
     /**
      * 直发原图（私聊）。与 [sendGroupImage] 同理：有默认实现，但默认实现立即报错。
      */
-    override fun sendUserImage(targetId: Long, imageFile: java.io.File): Boolean {
+    override fun sendUserImage(targetId: String, imageFile: java.io.File): Boolean {
         throw UnsupportedOperationException(
             "适配器 ${javaClass.simpleName} 未实现 sendUserImage(targetId, imageFile)；" +
                 "请在子类中实现私聊图片直发，或移除 metadata.capabilities 中的 IMAGE_SEND。"
         )
     }
 
-    override fun sendGroupMsgAt(targetId: Long, userId: Long, message: String) {
+    override fun sendGroupMsgAt(targetId: String, userId: String, message: String) {
         sendGroupMsg(targetId, "@$userId $message")
     }
-    override fun sendGroupMsgAtAll(targetId: Long, message: String) {
+    override fun sendGroupMsgAtAll(targetId: String, message: String) {
         sendGroupMsg(targetId, "@全体成员 $message")
     }
 
@@ -521,8 +522,8 @@ abstract class AbstractBotAdapter : IBot {
     /**
      * 构造成员信息 fallback，避免在多处重复创建相同的占位对象。
      */
-    private fun fallbackMemberInfo(userId: Long) =
-        MemberInfo(userId, userId.toString(), userId.toString())
+    private fun fallbackMemberInfo(userId: String) =
+        MemberInfo(userId, userId, userId)
 
     companion object {
         // IGNORE_CASE：大写色码（&A~&F、§B 等）同样要剥离，否则原样透传到 QQ

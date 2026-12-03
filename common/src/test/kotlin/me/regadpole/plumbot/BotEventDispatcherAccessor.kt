@@ -10,11 +10,11 @@ import me.regadpole.plumbot.bot.BotEventDispatcher
  * 必须在不依赖 Bukkit 的前提下被单测覆盖；本文件与它同模块，因此能调用其包内可见的成员。
  */
 object BotEventDispatcherAccessor {
-    fun dispatchGroupMessage(message: String, groupId: Long, userId: Long) {
+    fun dispatchGroupMessage(message: String, groupId: String, userId: String) {
         BotEventDispatcher.dispatchGroupMessage(message, groupId, userId)
     }
 
-    fun dispatchUserDecrease(groupId: Long, userId: Long) {
+    fun dispatchUserDecrease(groupId: String, userId: String) {
         BotEventDispatcher.dispatchUserDecrease(groupId, userId)
     }
 

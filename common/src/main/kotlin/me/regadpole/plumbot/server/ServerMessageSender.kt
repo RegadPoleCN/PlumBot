@@ -14,6 +14,7 @@ import me.regadpole.plumbot.internal.HealthCounters
 import me.regadpole.plumbot.internal.ShutdownRegistry
 import me.regadpole.plumbot.api.platform.PlatformContext
 import me.regadpole.plumbot.bot.command.RenderCards
+import me.regadpole.plumbot.config.getGroups
 import me.regadpole.plumbot.render.RenderCard
 import me.regadpole.plumbot.render.RenderProvider
 import me.regadpole.plumbot.render.RenderRequest
@@ -55,7 +56,7 @@ class ServerMessageSender(private val context: PlatformContext) {
     /** 纯文本广播（沿用旧语义）。 */
     fun broadcast(message: String, isPic: Boolean = false) {
         val bot = BotProvider.getBot() ?: return
-        context.config.getLongList("groups").forEach { groupId ->
+        context.config.getGroups().forEach { groupId ->
             bot.sendMsg(true, groupId, message, isPic)
         }
     }
@@ -66,7 +67,7 @@ class ServerMessageSender(private val context: PlatformContext) {
         card: RenderCard,
         pic: Boolean = true
     ) {
-        val groups = context.config.getLongList("groups")
+        val groups = context.config.getGroups()
         if (groups.isEmpty()) return
 
         // 降级文本只由卡片正文投影，不再由调用方另拼一份。
@@ -167,7 +168,7 @@ class ServerMessageSender(private val context: PlatformContext) {
         )
     }
 
-    private fun broadcastPlain(groups: List<Long>, fallbackText: String) {
+    private fun broadcastPlain(groups: List<String>, fallbackText: String) {
         val bot = BotProvider.getBot() ?: return
         groups.forEach { groupId -> bot.sendMsg(true, groupId, fallbackText, false) }
     }

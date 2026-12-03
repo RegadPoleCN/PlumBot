@@ -24,7 +24,7 @@ class RenderDowngradeAccountingTest {
         val bot = FakeBot(FakePlatformContext())
         bot.start()
         try {
-            bot.sendGroupPicWithText(42L, "渲染内容")
+            bot.sendGroupPicWithText("42", "渲染内容")
             assertEquals(
                 1L,
                 HealthCounters.get(HealthCounters.Key.RENDER_DISABLED),
@@ -45,7 +45,7 @@ class RenderDowngradeAccountingTest {
         val bot = FakeBot(ctx)
         bot.start()
         try {
-            bot.sendGroupPicWithText(7L, "无图")
+            bot.sendGroupPicWithText("7", "无图")
             assertEquals(1L, HealthCounters.get(HealthCounters.Key.RENDER_DISABLED), "engine=none 是主动关闭")
             assertEquals(0L, HealthCounters.get(HealthCounters.Key.RENDER_FALLBACK))
             assertEquals(listOf("无图"), bot.sentMessages)

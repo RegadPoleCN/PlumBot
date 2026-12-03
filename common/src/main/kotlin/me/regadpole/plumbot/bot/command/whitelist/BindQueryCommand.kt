@@ -3,6 +3,7 @@
 
 package me.regadpole.plumbot.bot.command.whitelist
 
+import me.regadpole.plumbot.api.BotIds
 import me.regadpole.plumbot.config.Messages
 import me.regadpole.plumbot.bot.command.BotCommandService
 import me.regadpole.plumbot.database.DatabaseProvider
@@ -11,7 +12,7 @@ import me.regadpole.plumbot.utils.escapeMiniMessageTags
 
 class BindQueryCommand(service: BotCommandService) : AbstractWhitelistCommand(service) {
 
-    override fun handle(message: String, groupId: Long, userId: Long) {
+    override fun handle(message: String, groupId: String, userId: String) {
         val trimmedMessage = message.trim()
         if (service.isAdmin(userId) && trimmedMessage.isNotEmpty()) {
             when {
@@ -24,12 +25,12 @@ class BindQueryCommand(service: BotCommandService) : AbstractWhitelistCommand(se
                         service.sendBindTemplate(groupId, Messages.idEmptyBind, "%player%" to arg)
                         return
                     }
-                    val targetUserId = wl.toLongOrNull()
-                    if (targetUserId == null) {
-                        // 脏数据（绑定的 QQ 号非数字）不是用法错误：给专用提示并留 WARN 现场便于修库。
+                    val targetUserId = wl.trim()
+                    if (targetUserId.isEmpty()) {
+                        // 脏数据（绑定记录缺少账号字段）不是用法错误：给专用提示并留 WARN 现场便于修库。
                         service.context.log(
                             LogLevel.WARN,
-                            "id: 查询命中非数字绑定记录（player=$arg, user_id=$wl），已回复数据异常提示"
+                            "id: 查询命中缺少账号字段的绑定记录（player=$arg），已回复数据异常提示"
                         )
                         service.sendBindTemplate(groupId, Messages.bindDataInvalid, "%player%" to arg)
                         return
@@ -38,7 +39,7 @@ class BindQueryCommand(service: BotCommandService) : AbstractWhitelistCommand(se
                         groupId,
                         Messages.adminQueryIdBind,
                         *service.originReplacements(groupId, userId),
-                        "%user_id%" to wl,
+                        "%user_id%" to targetUserId,
                         "%user_name%" to escapeMiniMessageTags(service.bot.getGroupUserName(groupId, targetUserId)),
                         "%user_nick%" to escapeMiniMessageTags(service.bot.getGroupUserCard(groupId, targetUserId)),
                         "%player%" to arg
@@ -46,16 +47,16 @@ class BindQueryCommand(service: BotCommandService) : AbstractWhitelistCommand(se
                     return
                 }
 
-                trimmedMessage.startsWith("qq:") -> {
-                    val argStr = trimmedMessage.removePrefix("qq:").trim()
-                    val arg = argStr.toLongOrNull()
+                trimmedMessage.startsWith("user:") -> {
+                    val argStr = trimmedMessage.removePrefix("user:").trim()
+                    val arg = BotIds.normalize(argStr)
                     if (arg == null) {
                         service.sendWrongUsage(groupId)
                         return
                     }
                     val wl = DatabaseProvider.getBindByUser(argStr)
                     if (wl.isEmpty()) {
-                        // "该用户没有绑定"是空列表，同样走 bindList 卡片：文字兜底仍是 qqEmptyBind，
+                        // "该用户没有绑定"是空列表，同样走 bindList 卡片：文字兜底仍是 userEmptyBind，
                         // 图片开关与 elsewhere 的列表结果共用 render.outputs.bind。
                         service.sendBindList(
                             groupId = groupId,
@@ -64,7 +65,7 @@ class BindQueryCommand(service: BotCommandService) : AbstractWhitelistCommand(se
                             userId = argStr,
                             limit = service.bindingLimit(),
                             fallbackText = service.render(
-                                Messages.qqEmptyBind,
+                                Messages.userEmptyBind,
                                 "%user_id%" to argStr,
                                 "%user_name%" to escapeMiniMessageTags(service.bot.getGroupUserName(groupId, arg)),
                                 "%user_nick%" to escapeMiniMessageTags(service.bot.getGroupUserCard(groupId, arg))
@@ -81,7 +82,7 @@ class BindQueryCommand(service: BotCommandService) : AbstractWhitelistCommand(se
                         userId = argStr,
                         limit = service.bindingLimit(),
                         fallbackText = service.render(
-                            Messages.adminQueryQQBind,
+                            Messages.adminQueryUserBind,
                             *service.originReplacements(groupId, userId),
                             "%user_id%" to argStr,
                             "%user_name%" to escapeMiniMessageTags(service.bot.getGroupUserName(groupId, arg)),
@@ -99,16 +100,16 @@ class BindQueryCommand(service: BotCommandService) : AbstractWhitelistCommand(se
                 }
             }
         }
-        val wl = DatabaseProvider.getBindByUser(userId.toString())
+        val wl = DatabaseProvider.getBindByUser(userId)
         if (wl.isEmpty()) {
-            // 空列表也按列表卡片发：文字兜底保持 qqEmptyBind 原样。
+            // 空列表也按列表卡片发：文字兜底保持 userEmptyBind 原样。
             service.sendBindList(
                 groupId = groupId,
                 title = "我的白名单",
                 players = emptyList(),
-                userId = userId.toString(),
+                userId = userId,
                 limit = service.bindingLimit(),
-                fallbackText = service.render(Messages.qqEmptyBind, *service.userReplacements(groupId, userId))
+                fallbackText = service.render(Messages.userEmptyBind, *service.userReplacements(groupId, userId))
             )
             return
         }
@@ -117,7 +118,7 @@ class BindQueryCommand(service: BotCommandService) : AbstractWhitelistCommand(se
             groupId,
             title = "我的白名单",
             players = wl.keys.toList(),
-            userId = userId.toString(),
+            userId = userId,
             limit = service.bindingLimit(),
             fallbackText = service.render(
                 Messages.playerQueryBind,

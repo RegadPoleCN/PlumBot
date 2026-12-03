@@ -42,12 +42,12 @@ class PlumBotAPITest {
         }
         me.regadpole.plumbot.bot.BotEventDispatcher.bindPluginLifecycle(plugin, handle)
 
-        BotEventDispatcherAccessor.dispatchGroupMessage("hello", 1L, 2L)
+        BotEventDispatcherAccessor.dispatchGroupMessage("hello", "1", "2")
         assertEquals(1, invocations)
 
         me.regadpole.plumbot.bot.BotEventDispatcher.unregisterAllFor(plugin)
 
-        BotEventDispatcherAccessor.dispatchGroupMessage("hello", 1L, 2L)
+        BotEventDispatcherAccessor.dispatchGroupMessage("hello", "1", "2")
         assertEquals(1, invocations, "Listener must be unregistered when plugin is unloaded")
     }
 
@@ -58,13 +58,13 @@ class PlumBotAPITest {
             invocations++
         }
 
-        BotEventDispatcherAccessor.dispatchGroupMessage("hello", 1L, 2L)
+        BotEventDispatcherAccessor.dispatchGroupMessage("hello", "1", "2")
         assertEquals(1, invocations)
 
         handle.close()
         handle.close()
 
-        BotEventDispatcherAccessor.dispatchGroupMessage("hello", 1L, 2L)
+        BotEventDispatcherAccessor.dispatchGroupMessage("hello", "1", "2")
         assertEquals(1, invocations)
     }
 
@@ -73,6 +73,6 @@ class PlumBotAPITest {
         me.regadpole.plumbot.bot.BotEventDispatcher.registerGroupMessageHandler {
             throw RuntimeException("boom")
         }
-        BotEventDispatcherAccessor.dispatchGroupMessage("hello", 7L, 8L)
+        BotEventDispatcherAccessor.dispatchGroupMessage("hello", "7", "8")
     }
 }

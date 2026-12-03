@@ -12,6 +12,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import me.regadpole.plumbot.api.bot.IBot
 import me.regadpole.plumbot.config.Messages
+import me.regadpole.plumbot.config.isAdminId
 import me.regadpole.plumbot.api.bot.BotCapability
 import me.regadpole.plumbot.api.platform.LogLevel
 import me.regadpole.plumbot.bot.requireCapability
@@ -62,7 +63,7 @@ class BotCommandService(
     /** 绑定写入的唯一决策点（三条写入路径共用，避免各自复制判断）。 */
     val bindPolicy = BindPolicy(this)
 
-    fun isAdmin(userId: Long): Boolean = config.getLongList("admins").contains(userId)
+    fun isAdmin(userId: String): Boolean = config.isAdminId(userId)
 
     /**
      * 头像指令是否出图（`render.outputs.avatar`）。
@@ -171,7 +172,7 @@ class BotCommandService(
      * @param targetUserId 被代绑的 QQ
      * @return true 表示允许继续创建绑定
      */
-    fun ensureTargetInGroup(groupId: Long, targetUserId: Long): Boolean {
+    fun ensureTargetInGroup(groupId: String, targetUserId: String): Boolean {
         if (!config.getBoolean("feature", "bind", "require_in_group")) return true
 
         if (!bot.metadata.capabilities.contains(BotCapability.GROUP_MEMBER_CHECK)) {
@@ -188,7 +189,7 @@ class BotCommandService(
 
         if (bot.checkUserInGroup(targetUserId, groupId)) return true
 
-        sendRawMessage(groupId, render(Messages.notInGroup, "%user_id%" to targetUserId.toString()))
+        sendRawMessage(groupId, render(Messages.notInGroup, "%user_id%" to targetUserId))
         return false
     }
 
@@ -208,7 +209,7 @@ class BotCommandService(
      * 业务层只决定"哪个 route + 什么 payload + 纯文本兜底长什么样"。
      */
     fun sendRendered(
-        groupId: Long,
+        groupId: String,
         route: RenderRoute,
         payload: Any,
         fallbackText: String,
@@ -218,7 +219,7 @@ class BotCommandService(
     /**
      * 以 [RenderCard] 发送；纯文本降级**只由卡片正文投影**，调用方不再单独拼 fallbackText。
      */
-    fun sendCard(groupId: Long, route: RenderRoute, card: RenderCard, pic: Boolean = true) {
+    fun sendCard(groupId: String, route: RenderRoute, card: RenderCard, pic: Boolean = true) {
         sendRendered(groupId, route, card, RenderCards.plain(card), pic)
     }
 
@@ -229,7 +230,7 @@ class BotCommandService(
      * 只投影 [text] 会让「在线玩家」这类标题只出现在图片里，与 [sendCard] 及事件派发路径口径不一致。
      */
     fun sendCard(
-        groupId: Long,
+        groupId: String,
         route: RenderRoute,
         text: String,
         title: String? = null,
@@ -256,7 +257,7 @@ class BotCommandService(
      * 准备开销既不占用调用线程，也不落在渲染超时窗口内。
      */
     fun sendRendered(
-        groupId: Long,
+        groupId: String,
         route: RenderRoute,
         fallbackText: String,
         pic: Boolean,
@@ -275,7 +276,7 @@ class BotCommandService(
      * 路由被关掉时连 payload（可能含皮肤抓取/图层合成）都不该求值。
      */
     private fun openRenderPortal(
-        groupId: Long,
+        groupId: String,
         route: RenderRoute,
         fallbackText: String,
         pic: Boolean
@@ -313,7 +314,7 @@ class BotCommandService(
     private suspend fun renderOnce(
         portal: RenderPortal,
         route: RenderRoute,
-        groupId: Long,
+        groupId: String,
         payload: suspend (RenderPortal) -> Any
     ): RenderResult = try {
         portal.render(
@@ -329,7 +330,7 @@ class BotCommandService(
 
     /** 投递渲染结果：无图 → DEBUG + 纯文本；有图但发送失败 → WARN + 纯文本。 */
     private fun deliverRendered(
-        groupId: Long,
+        groupId: String,
         route: RenderRoute,
         result: RenderResult,
         fallbackText: String
@@ -357,7 +358,7 @@ class BotCommandService(
 
     /** 列表型绑定结果统一走 `bindList` 路由（`whitelist` 路由只承接单人成功绑定）。 */
     fun sendBindList(
-        groupId: Long,
+        groupId: String,
         title: String,
         players: List<String>,
         userId: String,
@@ -376,7 +377,7 @@ class BotCommandService(
 
     /** 单人绑定成功卡片（`whitelist` 路由）：含头像与绑定时间；其余列表型回复走 [sendBindList]。 */
     fun sendWhitelistCard(
-        groupId: Long,
+        groupId: String,
         playerName: String,
         qq: String,
         bindTime: String?,
@@ -429,7 +430,7 @@ class BotCommandService(
      * 只对"路由未实现"重试：manifest 缺失、协议号不符同样报 PW_TEMPLATE_INVALID，
      * 换旧路由也一样画不出来，白白多跑一次渲染。
      */
-    fun sendAvatarCard(groupId: Long, playerName: String, fallbackText: String) {
+    fun sendAvatarCard(groupId: String, playerName: String, fallbackText: String) {
         val plain = RenderCards.plain(fallbackText)
         val portal = openRenderPortal(groupId, RenderRoute.AVATAR, plain, avatarPicEnabled()) ?: return
         renderScope.launch {
@@ -533,25 +534,25 @@ class BotCommandService(
         )
     }
 
-    fun sendBindMessage(groupId: Long, message: String) {
+    fun sendBindMessage(groupId: String, message: String) {
         bot.requireCapability(BotCapability.GROUP_MESSAGE_SEND)
         bot.sendMsg(true, groupId, message, preferImage())
     }
 
-    fun sendBindTemplate(groupId: Long, template: String, vararg replacements: Pair<String, String>) {
+    fun sendBindTemplate(groupId: String, template: String, vararg replacements: Pair<String, String>) {
         sendBindMessage(groupId, render(template, *replacements))
     }
 
-    fun sendListTemplate(groupId: Long, template: String, vararg replacements: Pair<String, String>) {
+    fun sendListTemplate(groupId: String, template: String, vararg replacements: Pair<String, String>) {
         bot.requireCapability(BotCapability.GROUP_MESSAGE_SEND)
         bot.sendMsg(true, groupId, render(template, *replacements), preferImage())
     }
 
-    fun sendWrongUsage(groupId: Long) {
+    fun sendWrongUsage(groupId: String) {
         sendBindMessage(groupId, Messages.wrongUsage)
     }
 
-    fun sendRawMessage(groupId: Long, message: String, pic: Boolean = false) {
+    fun sendRawMessage(groupId: String, message: String, pic: Boolean = false) {
         bot.requireCapability(BotCapability.GROUP_MESSAGE_SEND)
         bot.sendMsg(true, groupId, message, pic && preferImage())
     }
@@ -574,7 +575,7 @@ class BotCommandService(
         return supported
     }
 
-    fun groupMemberNameCard(groupId: Long, userId: Long): Pair<String, String> {
+    fun groupMemberNameCard(groupId: String, userId: String): Pair<String, String> {
         bot.requireCapability(BotCapability.GROUP_MEMBER_QUERY)
         return bot.getGroupUserName(groupId, userId) to bot.getGroupUserCard(groupId, userId)
     }
@@ -583,19 +584,19 @@ class BotCommandService(
      * 玩家昵称/名片来自群成员资料（用户可控），进模板前先转义 MiniMessage 标签：
      * 名片里的 `<red>` 之类文本若不转义，会被当成标签解析，轻则吞字重则改变整条消息的样式。
      */
-    fun userReplacements(groupId: Long, userId: Long): Array<Pair<String, String>> {
+    fun userReplacements(groupId: String, userId: String): Array<Pair<String, String>> {
         val (name, card) = groupMemberNameCard(groupId, userId)
         return arrayOf(
-            "%user_id%" to userId.toString(),
+            "%user_id%" to userId,
             "%user_name%" to escapeMiniMessageTags(name),
             "%user_nick%" to escapeMiniMessageTags(card)
         )
     }
 
-    fun originReplacements(groupId: Long, userId: Long): Array<Pair<String, String>> {
+    fun originReplacements(groupId: String, userId: String): Array<Pair<String, String>> {
         val (_, card) = groupMemberNameCard(groupId, userId)
         return arrayOf(
-            "%origin_id%" to userId.toString(),
+            "%origin_id%" to userId,
             "%origin_name%" to escapeMiniMessageTags(card)
         )
     }

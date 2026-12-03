@@ -36,11 +36,11 @@ object ExtensionGuideSnippets {
     )
 
     /** ③ 绑定查询是 **suspend** 函数。 */
-    suspend fun bindingOf(api: PlumBotAPI, playerName: String): Long? = api.getBindingUser(playerName)
+    suspend fun bindingOf(api: PlumBotAPI, playerName: String): String? = api.getBindingUser(playerName)
 
-    suspend fun bindingOf(api: PlumBotAPI, uuid: UUID): Long? = api.getBindingUser(uuid)
+    suspend fun bindingOf(api: PlumBotAPI, uuid: UUID): String? = api.getBindingUser(uuid)
 
-    suspend fun accountsOf(api: PlumBotAPI, qq: Long): Map<String, UUID?> = api.getBindingAccounts(qq)
+    suspend fun accountsOf(api: PlumBotAPI, qq: String): Map<String, UUID?> = api.getBindingAccounts(qq)
 
     /** ④ 事件订阅：返回句柄，用 `close()` 注销。 */
     fun subscribeGroupMessages(): ListenerHandle =

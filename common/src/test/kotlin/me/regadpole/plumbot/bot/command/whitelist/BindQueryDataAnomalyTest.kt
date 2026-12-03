@@ -5,6 +5,7 @@ package me.regadpole.plumbot.bot.command.whitelist
 
 import me.regadpole.plumbot.bot.command.BotCommandService
 import me.regadpole.plumbot.config.Messages
+import me.regadpole.plumbot.api.BotIds
 import me.regadpole.plumbot.database.DatabaseProvider
 import me.regadpole.plumbot.testing.FakeBot
 import me.regadpole.plumbot.testing.FakePlatformContext
@@ -16,15 +17,15 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * `id:` 查询命中脏数据（绑定的 QQ 号不是数字）时的行为。
+ * `id:` 查询命中脏数据（绑定记录缺少账号字段）时的行为。
  *
  * 历史缺陷：脏数据走的是“用法错误”提示，管理员会以为是自己命令打错了；
  * 实际上这是数据库里存在手工改坏的记录，需要的是“去修库”的信号 + 服务端 WARN 现场。
  */
 class BindQueryDataAnomalyTest {
 
-    private val groupId = 100L
-    private val adminId = 2001L
+    private val groupId = "100"
+    private val adminId = "2001"
 
     private lateinit var database: RecordingDatabase
     private lateinit var context: FakePlatformContext
@@ -46,9 +47,9 @@ class BindQueryDataAnomalyTest {
 
     @Test
     fun `非数字绑定记录回复数据异常提示并留WARN现场`() {
-        database.addBind("not-a-number", "Steve")
-
+        database.addBind("", "Steve")
         BindQueryCommand(BotCommandService(context, bot)).execute("id: Steve", groupId, adminId)
+
 
         // 测试未加载 messages.yml，断言“模板 + 替换结果”而不是写死的文案。
         assertEquals(
@@ -61,7 +62,7 @@ class BindQueryDataAnomalyTest {
             "不得再回用法提示（那会误导管理员去检查命令拼写）"
         )
         assertTrue(
-            context.logs.any { it.startsWith("WARN") && it.contains("Steve") && it.contains("not-a-number") },
+            context.logs.any { it.startsWith("WARN") && it.contains("Steve") && it.contains("缺少账号字段") },
             "应留下含玩家名与原始值的 WARN 现场：${context.logs}"
         )
     }
@@ -81,7 +82,7 @@ class BindQueryDataAnomalyTest {
         )
         // 环境本身会发渲染降级 WARN（无渲染引擎），只断言不出现"数据异常"那条。
         assertTrue(
-            context.logs.none { it.contains("非数字绑定记录") },
+            context.logs.none { it.contains("缺少账号字段") },
             "正常路径不应产生数据异常告警"
         )
     }

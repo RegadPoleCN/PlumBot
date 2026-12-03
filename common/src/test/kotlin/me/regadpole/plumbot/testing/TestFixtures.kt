@@ -53,9 +53,6 @@ class FakePlatformConfig(initial: Map<String, Any> = emptyMap()) : PlatformConfi
     override fun rawTypeOf(vararg path: String?): String? =
         values[key(path)]?.javaClass?.simpleName ?: "missing"
 
-    override fun getLongList(vararg path: String?): List<Long> =
-        @Suppress("UNCHECKED_CAST")
-        (values[key(path)] as? List<Long>) ?: emptyList()
 
     override fun getStringList(vararg path: String?): List<String?> =
         @Suppress("UNCHECKED_CAST")
@@ -209,20 +206,20 @@ open class FakeBot(
 
     override fun preloadGroupCaches() = Unit
 
-    override fun fetchMember(groupId: Long, userId: Long): CompletableFuture<MemberInfo?> =
+    override fun fetchMember(groupId: String, userId: String): CompletableFuture<MemberInfo?> =
         CompletableFuture.completedFuture(
             if (memberInGroup) MemberInfo(userId, "user-$userId", "card-$userId") else null
         )
 
-    override fun loadGroupName(groupId: Long): CompletableFuture<String> =
+    override fun loadGroupName(groupId: String): CompletableFuture<String> =
         CompletableFuture.completedFuture("group-$groupId")
 
-    override fun sendGroupMsg(targetId: Long, message: String) {
+    override fun sendGroupMsg(targetId: String, message: String) {
         if (failOnSend) throw IllegalStateException("测试：Bot 未连接")
         sentMessages += message
     }
 
-    override fun sendUserMsg(targetId: Long, message: String) {
+    override fun sendUserMsg(targetId: String, message: String) {
         if (failOnSend) throw IllegalStateException("测试：Bot 未连接")
         sentMessages += message
     }
@@ -261,7 +258,7 @@ class RecordingDatabase : IDatabase {
         rows.firstOrNull { it.playerUUID?.equals(uuid.trim(), ignoreCase = true) == true }
 
     override fun addBind(user: String, name: String) {
-        rows += Binding(nextId++, user.trim(), name.trim().lowercase(), null, Clock.System.now())
+        rows += Binding(nextId++, user.trim(), name.trim(), null, Clock.System.now())
     }
 
     override fun addBindIfAbsent(user: String, name: String): Boolean {

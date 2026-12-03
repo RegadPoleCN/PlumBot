@@ -33,7 +33,7 @@ class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHan
         val feature: String,
         val regex: (String, String?) -> String,
         val payload: (String, String?, String) -> String,
-        val handler: (String, Long, Long, String) -> Unit
+        val handler: (String, String, String, String) -> Unit
     )
 
     /**
@@ -117,7 +117,7 @@ class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHan
         )
     }
 
-    private fun onAvatar(message: String, groupId: Long, userId: Long, cmdPrefix: String) {
+    private fun onAvatar(message: String, groupId: String, userId: String, cmdPrefix: String) {
         val playerName = message.trim().substringBefore(' ').trim()
         if (playerName.isEmpty()) {
             // 无参路径是纯用法提示：把真实命令前缀传进模板，别让玩家看到裸的 %cmdprefix%
@@ -134,7 +134,7 @@ class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHan
         )
     }
 
-    override fun onGroupMessage(message: String, groupId: Long, userId: Long) {
+    override fun onGroupMessage(message: String, groupId: String, userId: String) {
         commandService.bot.requireCapability(BotCapability.GROUP_MESSAGE_RECEIVE)
 
         val prefix = commandService.config.getString("command", "prefix") ?: "/"
@@ -169,7 +169,7 @@ class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHan
         messageForwardService.forward(message, groupId, userId)
     }
 
-    private fun sendHelpMessage(groupId: Long, prefix: String) {
+    private fun sendHelpMessage(groupId: String, prefix: String) {
         val helpLines = Messages.help.ifEmpty {
             listOf(
                 "PlumBot 帮助",
@@ -211,23 +211,23 @@ class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHan
         )
     }
 
-    override fun onWhitelistApply(message: String, groupId: Long, userId: Long) {
+    override fun onWhitelistApply(message: String, groupId: String, userId: String) {
         whitelistCommandService.apply(message, groupId, userId)
     }
 
-    override fun onWhitelistQuery(message: String, groupId: Long, userId: Long) {
+    override fun onWhitelistQuery(message: String, groupId: String, userId: String) {
         whitelistCommandService.query(message, groupId, userId)
     }
 
-    override fun onWhitelistRemove(message: String, groupId: Long, userId: Long) {
+    override fun onWhitelistRemove(message: String, groupId: String, userId: String) {
         whitelistCommandService.remove(message, groupId, userId)
     }
 
-    override fun onPlayerList(message: String, groupId: Long, userId: Long) {
+    override fun onPlayerList(message: String, groupId: String, userId: String) {
         playerListCommandService.list(message, groupId, userId)
     }
 
-    override fun onUserDecrease(groupId: Long, userId: Long) {
+    override fun onUserDecrease(groupId: String, userId: String) {
         commandService.bot.requireCapability(BotCapability.GROUP_MEMBER_DECREASE_RECEIVE)
         whitelistCommandService.onUserDecrease(groupId, userId)
     }
@@ -245,9 +245,9 @@ class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHan
         feature: String,
         regex: (String, String?) -> String,
         payload: (String, String?, String) -> String,
-        handler: (String, Long, Long, String) -> Unit,
-        groupId: Long,
-        userId: Long
+        handler: (String, String, String, String) -> Unit,
+        groupId: String,
+        userId: String
     ): Boolean {
         keys.forEach {
             if (!compiled(regex(prefix, it)).matches(message)) return@forEach

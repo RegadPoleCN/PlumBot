@@ -3,6 +3,7 @@
 
 package me.regadpole.plumbot.bot.command.whitelist
 
+import me.regadpole.plumbot.api.BotIds
 import me.regadpole.plumbot.config.Messages
 import me.regadpole.plumbot.internal.PlayerNameRules
 import me.regadpole.plumbot.bot.command.BotCommandService
@@ -11,7 +12,7 @@ import me.regadpole.plumbot.utils.escapeMiniMessageTags
 
 class BindApplyCommand(service: BotCommandService) : AbstractWhitelistCommand(service) {
 
-    override fun handle(message: String, groupId: Long, userId: Long) {
+    override fun handle(message: String, groupId: String, userId: String) {
         val args = message.trim().split(Regex("""\s+""")).filter { it.isNotEmpty() }
         val isAdmin = service.isAdmin(userId)
         val adminBypass = service.config.getBoolean("feature", "bind", "adminBypass")
@@ -30,7 +31,7 @@ class BindApplyCommand(service: BotCommandService) : AbstractWhitelistCommand(se
                     when (
                         service.bindPolicy.bind(
                             requireDatabase(), userId, playerName,
-                            bypassLimit = adminBypass, sourceGroup = groupId.toString(),
+                            bypassLimit = adminBypass, sourceGroup = groupId,
                         )
                     ) {
                         BindPolicy.Result.LimitReached -> {
@@ -45,13 +46,13 @@ class BindApplyCommand(service: BotCommandService) : AbstractWhitelistCommand(se
 
                         BindPolicy.Result.Added -> Unit
                     }
-                    val wl = DatabaseProvider.getBindByUser(userId.toString())
+                    val wl = DatabaseProvider.getBindByUser(userId)
                     // 管理员给自己申请与成员自助申请产出同一种业务结果，走同一张 whitelist 卡片，
                     // 不再落到 sendBindTemplate（那条路径由 render.outputs.text 门控，默认关闭）。
                     service.sendWhitelistCard(
                         groupId = groupId,
                         playerName = playerName,
-                        qq = userId.toString(),
+                        qq = userId,
                         bindTime = DatabaseProvider.getBindingByName(playerName)?.let { it.bindingTime?.toString() ?: "未知" },
                         fallbackText = service.render(
                             Messages.playerAddBind,
@@ -73,7 +74,7 @@ class BindApplyCommand(service: BotCommandService) : AbstractWhitelistCommand(se
                         service.sendWrongUsage(groupId)
                         return
                     }
-                    val targetUserId = targetUserIdStr.toLongOrNull()
+                    val targetUserId = BotIds.normalize(targetUserIdStr)
                     if (targetUserId == null) {
                         service.sendWrongUsage(groupId)
                         return
@@ -85,7 +86,7 @@ class BindApplyCommand(service: BotCommandService) : AbstractWhitelistCommand(se
                     when (
                         service.bindPolicy.bind(
                             requireDatabase(), targetUserId, playerName,
-                            bypassLimit = adminBypass, sourceGroup = groupId.toString(),
+                            bypassLimit = adminBypass, sourceGroup = groupId,
                         )
                     ) {
                         BindPolicy.Result.LimitReached -> {
@@ -117,7 +118,7 @@ class BindApplyCommand(service: BotCommandService) : AbstractWhitelistCommand(se
                             "%num%" to wl.size.toString(),
                             "%current%" to wl.keys.joinToString(", ") { escapeMiniMessageTags(it) }
                         ),
-                        originId = userId.toString(),
+                        originId = userId,
                         originName = service.bot.getGroupUserCard(groupId, userId),
                         bindCount = wl.size,
                         current = wl.keys.toList()
@@ -142,7 +143,7 @@ class BindApplyCommand(service: BotCommandService) : AbstractWhitelistCommand(se
             when (
                 service.bindPolicy.bind(
                     requireDatabase(), userId, playerName,
-                    bypassLimit = false, sourceGroup = groupId.toString(),
+                    bypassLimit = false, sourceGroup = groupId,
                 )
             ) {
                 BindPolicy.Result.LimitReached -> {
@@ -157,12 +158,12 @@ class BindApplyCommand(service: BotCommandService) : AbstractWhitelistCommand(se
 
                 BindPolicy.Result.Added -> Unit
             }
-            val wl = DatabaseProvider.getBindByUser(userId.toString())
+            val wl = DatabaseProvider.getBindByUser(userId)
             // 单人成功绑定走定制卡片（whitelist 路由）
             service.sendWhitelistCard(
                 groupId = groupId,
                 playerName = playerName,
-                qq = userId.toString(),
+                qq = userId,
                 bindTime = DatabaseProvider.getBindingByName(playerName)?.let { it.bindingTime?.toString() ?: "未知" },
                 fallbackText = service.render(
                     Messages.playerAddBind,
@@ -180,21 +181,21 @@ class BindApplyCommand(service: BotCommandService) : AbstractWhitelistCommand(se
 
     private fun isValidPlayerName(name: String): Boolean = PlayerNameRules.isValid(name)
 
-    private fun sendFullBindNotice(groupId: Long, targetUser: Long) {
-        val wl = DatabaseProvider.getBindByUser(targetUser.toString())
+    private fun sendFullBindNotice(groupId: String, targetUser: String) {
+        val wl = DatabaseProvider.getBindByUser(targetUser)
         // 列表型提示走 bindList 路由：%players% 是名单、%num% 是数量，与 playerQueryBind 的语义对齐。
         // 自定义过 fullBind 模板的部署需要把 %player_name%/%current% 同步改为 %players%/%num%。
         service.sendBindList(
             groupId = groupId,
             title = "白名单已满 · ${service.bot.getGroupUserName(groupId, targetUser)}",
             players = wl.keys.toList(),
-            userId = targetUser.toString(),
+            userId = targetUser,
             limit = service.bindingLimit(),
             fallbackText = service.render(
                 Messages.fullBind,
                 "%players%" to wl.keys.joinToString(", ") { escapeMiniMessageTags(it) },
                 "%num%" to wl.size.toString(),
-                "%user_id%" to targetUser.toString(),
+                "%user_id%" to targetUser,
                 "%whitelist_limit%" to service.config.getInteger("feature", "bind", "maxNum").toString(),
                 "%user_name%" to escapeMiniMessageTags(service.bot.getGroupUserName(groupId, targetUser)),
                 "%user_nick%" to escapeMiniMessageTags(service.bot.getGroupUserCard(groupId, targetUser))

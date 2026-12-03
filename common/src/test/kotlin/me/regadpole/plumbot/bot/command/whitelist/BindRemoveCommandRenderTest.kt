@@ -46,9 +46,9 @@ import kotlin.test.assertTrue
  */
 class BindRemoveCommandRenderTest {
 
-    private val groupId = 100L
-    private val userId = 2001L
-    private val targetUserId = 3003L
+    private val groupId = "100"
+    private val userId = "2001"
+    private val targetUserId = "3003"
 
     private lateinit var database: InMemoryDatabase
     private lateinit var context: FakeContext
@@ -62,7 +62,7 @@ class BindRemoveCommandRenderTest {
         savedTemplates["playerAddBind"] = Messages.playerAddBind
         savedTemplates["playerDeleteBind"] = Messages.playerDeleteBind
         savedTemplates["adminDeleteBind"] = Messages.adminDeleteBind
-        savedTemplates["qqEmptyBind"] = Messages.qqEmptyBind
+        savedTemplates["userEmptyBind"] = Messages.userEmptyBind
         savedTemplates["bindTimeLine"] = Messages.bindTimeLine
         savedTemplates["bindLimitLine"] = Messages.bindLimitLine
         savedTemplates["bindPlayersLine"] = Messages.bindPlayersLine
@@ -71,7 +71,7 @@ class BindRemoveCommandRenderTest {
         Messages.playerAddBind = "已添加 %target_player%"
         Messages.playerDeleteBind = "已删除 %target_player%"
         Messages.adminDeleteBind = "已为 %user_name% 删除 %target_player%"
-        Messages.qqEmptyBind = "你还没有绑定"
+        Messages.userEmptyBind = "你还没有绑定"
         Messages.bindTimeLine = "绑定于 %bind_time%"
         Messages.bindLimitLine = "上限 %limit%"
         Messages.bindPlayersLine = "名单 %players%"
@@ -88,7 +88,7 @@ class BindRemoveCommandRenderTest {
         Messages.playerAddBind = savedTemplates.getValue("playerAddBind")
         Messages.playerDeleteBind = savedTemplates.getValue("playerDeleteBind")
         Messages.adminDeleteBind = savedTemplates.getValue("adminDeleteBind")
-        Messages.qqEmptyBind = savedTemplates.getValue("qqEmptyBind")
+        Messages.userEmptyBind = savedTemplates.getValue("userEmptyBind")
         Messages.bindTimeLine = savedTemplates.getValue("bindTimeLine")
         Messages.bindLimitLine = savedTemplates.getValue("bindLimitLine")
         Messages.bindPlayersLine = savedTemplates.getValue("bindPlayersLine")
@@ -191,7 +191,7 @@ class BindRemoveCommandRenderTest {
     fun `管理员查询该 QQ 未绑定时也走 bindList 卡片`() {
         context.set("admins", listOf(userId))
 
-        BindQueryCommand(BotCommandService(context, bot)).execute("qq:$targetUserId", groupId, userId)
+        BindQueryCommand(BotCommandService(context, bot)).execute("user:$targetUserId", groupId, userId)
 
         val expected = RenderCards.plain(
             RenderCards.bindList(
@@ -240,11 +240,9 @@ class BindRemoveCommandRenderTest {
         override fun getLong(vararg path: String?): Long = (values[key(path)] as? Number)?.toLong() ?: 0L
         override fun getInteger(vararg path: String?): Int = (values[key(path)] as? Number)?.toInt() ?: 0
         override fun getBoolean(vararg path: String?): Boolean = values[key(path)] as? Boolean ?: false
-        override fun getLongList(vararg path: String?): List<Long> =
-            @Suppress("UNCHECKED_CAST")
-            (values[key(path)] as? List<Long>) ?: emptyList()
 
-        override fun getStringList(vararg path: String?): List<String?> = emptyList()
+        override fun getStringList(vararg path: String?): List<String?> =
+            (values[key(path)] as? List<*>)?.map { it?.toString() } ?: emptyList()
         override fun getSubConfig(vararg path: String?): PlatformConfig = this
     }
 
@@ -314,44 +312,44 @@ class BindRemoveCommandRenderTest {
 
         override fun start(): IBot = this
         override fun shutdown() = Unit
-        override fun getGroupName(groupId: Long): String = "group-$groupId"
-        override fun checkUserInGroup(userId: Long, groupId: Long): Boolean = true
+        override fun getGroupName(groupId: String): String = "group-$groupId"
+        override fun checkUserInGroup(userId: String, groupId: String): Boolean = true
 
-        override fun sendMsg(isGroup: Boolean, targetId: Long, message: String?, isPic: Boolean) {
+        override fun sendMsg(isGroup: Boolean, targetId: String, message: String?, isPic: Boolean) {
             message?.let {
                 sentMessages += it
                 picFlags += isPic
             }
         }
 
-        override fun sendGroupMsg(targetId: Long, message: String) {
+        override fun sendGroupMsg(targetId: String, message: String) {
             sentMessages += message
             picFlags += false
         }
 
-        override fun sendUserMsg(targetId: Long, message: String) {
+        override fun sendUserMsg(targetId: String, message: String) {
             sentMessages += message
             picFlags += false
         }
 
-        override fun sendGroupPicWithText(targetId: Long, message: String) {
+        override fun sendGroupPicWithText(targetId: String, message: String) {
             sentMessages += message
         }
 
-        override fun sendUserPicWithText(targetId: Long, message: String) {
+        override fun sendUserPicWithText(targetId: String, message: String) {
             sentMessages += message
         }
 
-        override fun getGroupUserName(groupId: Long, targetId: Long): String = "user$targetId"
-        override fun getGroupUserCard(groupId: Long, targetId: Long): String = "card$targetId"
+        override fun getGroupUserName(groupId: String, targetId: String): String = "user$targetId"
+        override fun getGroupUserCard(groupId: String, targetId: String): String = "card$targetId"
 
-        override fun sendGroupImage(targetId: Long, imageFile: File): Boolean {
+        override fun sendGroupImage(targetId: String, imageFile: File): Boolean {
             imageSends++
             return true
         }
 
-        override fun sendGroupMsgAt(targetId: Long, userId: Long, message: String) = Unit
-        override fun sendGroupMsgAtAll(targetId: Long, message: String) = Unit
+        override fun sendGroupMsgAt(targetId: String, userId: String, message: String) = Unit
+        override fun sendGroupMsgAtAll(targetId: String, message: String) = Unit
     }
 
     private class InMemoryDatabase : IDatabase {

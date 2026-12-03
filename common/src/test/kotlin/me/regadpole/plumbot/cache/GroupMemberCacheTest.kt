@@ -21,8 +21,8 @@ import kotlin.test.assertNull
  */
 class GroupMemberCacheTest {
 
-    private val groupId = 100L
-    private val userId = 2001L
+    private val groupId = "100"
+    private val userId = "2001"
 
     @Test
     fun `成员不在群内时返回 null 且负缓存生效`() = runBlocking {

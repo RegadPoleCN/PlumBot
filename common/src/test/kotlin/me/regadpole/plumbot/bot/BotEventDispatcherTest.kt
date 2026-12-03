@@ -34,10 +34,10 @@ class BotEventDispatcherTest {
     fun `register unregister round-trip`() {
         var fired = 0
         val handle = BotEventDispatcher.registerGroupMessageHandler { fired++ }
-        BotEventDispatcher.dispatchGroupMessage("m", 1L, 2L)
+        BotEventDispatcher.dispatchGroupMessage("m", "1", "2")
         assertEquals(1, fired)
         handle.close()
-        BotEventDispatcher.dispatchGroupMessage("m", 1L, 2L)
+        BotEventDispatcher.dispatchGroupMessage("m", "1", "2")
         assertEquals(1, fired)
     }
 
@@ -46,7 +46,7 @@ class BotEventDispatcherTest {
         BotEventDispatcher.registerGroupMessageHandler { throw IllegalStateException("boom") }
         var secondFired = false
         BotEventDispatcher.registerGroupMessageHandler { secondFired = true }
-        BotEventDispatcher.dispatchGroupMessage("m", 1L, 2L)
+        BotEventDispatcher.dispatchGroupMessage("m", "1", "2")
         assertTrue(secondFired, "second listener should still execute even if first throws")
     }
 
@@ -55,8 +55,8 @@ class BotEventDispatcherTest {
         BotEventDispatcher.registerGroupMessageHandler { fail("should not fire") }
         BotEventDispatcher.registerMemberDecreaseHandler { fail("should not fire") }
         BotEventDispatcher.clearAllListeners()
-        BotEventDispatcher.dispatchGroupMessage("m", 1L, 2L)
-        BotEventDispatcher.dispatchUserDecrease(1L, 2L)
+        BotEventDispatcher.dispatchGroupMessage("m", "1", "2")
+        BotEventDispatcher.dispatchUserDecrease("1", "2")
     }
 
     @Test
@@ -66,12 +66,12 @@ class BotEventDispatcherTest {
         val handle = BotEventDispatcher.registerGroupMessageHandler { count++ }
         BotEventDispatcher.bindPluginLifecycle(plugin, handle)
 
-        BotEventDispatcher.dispatchGroupMessage("hello", 10L, 20L)
+        BotEventDispatcher.dispatchGroupMessage("hello", "10", "20")
         assertEquals(1, count)
 
         BotEventDispatcher.unregisterAllFor(plugin)
 
-        BotEventDispatcher.dispatchGroupMessage("hello", 10L, 20L)
+        BotEventDispatcher.dispatchGroupMessage("hello", "10", "20")
         assertEquals(1, count)
     }
 }

@@ -113,11 +113,11 @@ class AdapterLifecycleTest {
             shutdownCalled = true
         }
 
-        override fun onGroupMessage(message: String, groupId: Long, userId: Long) = Unit
-        override fun onWhitelistApply(message: String, groupId: Long, userId: Long) = Unit
-        override fun onWhitelistQuery(message: String, groupId: Long, userId: Long) = Unit
-        override fun onWhitelistRemove(message: String, groupId: Long, userId: Long) = Unit
-        override fun onPlayerList(message: String, groupId: Long, userId: Long) = Unit
-        override fun onUserDecrease(groupId: Long, userId: Long) = Unit
+        override fun onGroupMessage(message: String, groupId: String, userId: String) = Unit
+        override fun onWhitelistApply(message: String, groupId: String, userId: String) = Unit
+        override fun onWhitelistQuery(message: String, groupId: String, userId: String) = Unit
+        override fun onWhitelistRemove(message: String, groupId: String, userId: String) = Unit
+        override fun onPlayerList(message: String, groupId: String, userId: String) = Unit
+        override fun onUserDecrease(groupId: String, userId: String) = Unit
     }
 }

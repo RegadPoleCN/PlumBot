@@ -19,6 +19,8 @@ import me.regadpole.plumbot.bot.BotEventDispatcher
 import me.regadpole.plumbot.api.bot.BotExtensionRegistry
 import me.regadpole.plumbot.bot.BotProvider
 import me.regadpole.plumbot.bot.DefaultBotExtensionRegistry
+import me.regadpole.plumbot.config.getGroups
+import me.regadpole.plumbot.config.isAdminId
 import me.regadpole.plumbot.api.bot.MemberInfo
 import me.regadpole.plumbot.database.DatabaseProvider
 import me.regadpole.plumbot.task.TaskProviderImpl
@@ -34,8 +36,8 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
         DefaultBotExtensionRegistry(BotProvider)
     }
 
-    override val boundGroupIds: Set<Long>
-        get() = plugin.config.getLongList("groups").toSet()
+    override val boundGroupIds: Set<String>
+        get() = plugin.config.getGroups().toSet()
 
     override val currentBotId: String
         get() = BotProvider.getBot()?.metadata?.type ?: "unknown"
@@ -49,7 +51,7 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
 
     // ================= 消息发送 =================
 
-    override suspend fun sendGroupMessage(groupId: Long, message: String, asImage: Boolean) = withContext(Dispatchers.IO) {
+    override suspend fun sendGroupMessage(groupId: String, message: String, asImage: Boolean) = withContext(Dispatchers.IO) {
         val bot = BotProvider.getBot() ?: throw BotNotReadyException()
         try {
             bot.sendMsg(isGroup = true, targetId = groupId, message = message, isPic = asImage)
@@ -58,7 +60,7 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
         }
     }
 
-    override suspend fun sendGroupMessageAt(groupId: Long, userId: Long, message: String) = withContext(Dispatchers.IO) {
+    override suspend fun sendGroupMessageAt(groupId: String, userId: String, message: String) = withContext(Dispatchers.IO) {
         val bot = BotProvider.getBot() ?: throw BotNotReadyException()
         try {
             bot.sendGroupMsgAt(groupId, userId, message)
@@ -67,7 +69,7 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
         }
     }
 
-    override suspend fun sendGroupMessageAtAll(groupId: Long, message: String) = withContext(Dispatchers.IO) {
+    override suspend fun sendGroupMessageAtAll(groupId: String, message: String) = withContext(Dispatchers.IO) {
         val bot = BotProvider.getBot() ?: throw BotNotReadyException()
         try {
             bot.sendGroupMsgAtAll(groupId, message)
@@ -76,7 +78,7 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
         }
     }
 
-    override suspend fun sendGroupImage(groupId: Long, imageFile: File): Unit = withContext(Dispatchers.IO) {
+    override suspend fun sendGroupImage(groupId: String, imageFile: File): Unit = withContext(Dispatchers.IO) {
         val bot = BotProvider.getBot() ?: throw BotNotReadyException()
         if (!imageFile.exists() || !imageFile.isFile) {
             throw IllegalArgumentException("指定图片文件不存在: ${imageFile.absolutePath}")
@@ -93,7 +95,7 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
         }
     }
 
-    override suspend fun sendGroupImage(groupId: Long, imageBytes: ByteArray): Unit = withContext(Dispatchers.IO) {
+    override suspend fun sendGroupImage(groupId: String, imageBytes: ByteArray): Unit = withContext(Dispatchers.IO) {
         if (imageBytes.isEmpty()) {
             throw IllegalArgumentException("图片字节为空")
         }
@@ -115,7 +117,7 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
         }
     }
 
-    override suspend fun sendUserMessage(userId: Long, message: String, asImage: Boolean) = withContext(Dispatchers.IO) {
+    override suspend fun sendUserMessage(userId: String, message: String, asImage: Boolean) = withContext(Dispatchers.IO) {
         val bot = BotProvider.getBot() ?: throw BotNotReadyException()
         try {
             bot.sendMsg(isGroup = false, targetId = userId, message = message, isPic = asImage)
@@ -140,22 +142,21 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
 
     // ================= 账号绑定与白名单 =================
 
-    override suspend fun getBindingUser(playerName: String): Long? = withContext(Dispatchers.IO) {
-        DatabaseProvider.getBindByName(playerName)?.toLongOrNull()
+    override suspend fun getBindingUser(playerName: String): String? = withContext(Dispatchers.IO) {
+        DatabaseProvider.getBindByName(playerName)
     }
 
-    override suspend fun getBindingUser(uuid: UUID): Long? = withContext(Dispatchers.IO) {
+    override suspend fun getBindingUser(uuid: UUID): String? = withContext(Dispatchers.IO) {
         // 按 player_uuid 查询：此前把 UUID 当 user_id 再当 player_name 查，两个分支都不可能命中，
         // 结果对外恒为 null（UUID 反查形同未实现）。
         DatabaseProvider.getDatabase()
             ?.getByPlayerUuid(uuid.toString())
             ?.userId
-            ?.toLongOrNull()
     }
 
-    override suspend fun getBindingAccounts(userId: Long): Map<String, UUID?> = withContext(Dispatchers.IO) {
+    override suspend fun getBindingAccounts(userId: String): Map<String, UUID?> = withContext(Dispatchers.IO) {
         val database = DatabaseProvider.getDatabase() ?: return@withContext emptyMap()
-        database.getByUser(userId.toString()).associate { binding ->
+        database.getByUser(userId).associate { binding ->
             val uuid = binding.playerUUID?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             binding.playerName to uuid
         }
@@ -165,7 +166,7 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
         DatabaseProvider.getBindByName(playerName) != null
     }
 
-    override suspend fun addBinding(userId: Long, playerName: String, uuid: UUID?): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun addBinding(userId: String, playerName: String, uuid: UUID?): Boolean = withContext(Dispatchers.IO) {
         val database = DatabaseProvider.getDatabase() ?: return@withContext false
         val cleanName = playerName.trim()
         if (!PlayerNameRules.isValid(cleanName)) return@withContext false
@@ -173,7 +174,7 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
         // 原子写入：此前"先查再写"在并发调用下两个请求都可能通过预检，
         // 依赖唯一索引兜底会以 SQLException 的形式砸给调用方。addBindIfAbsent
         // 把存在性检查挪进写入路径，冲突时安静地返回 false（视为已绑定）。
-        if (!database.addBindIfAbsent(userId.toString(), cleanName)) return@withContext false
+        if (!database.addBindIfAbsent(userId, cleanName)) return@withContext false
         if (uuid != null) {
             database.setUUID(cleanName, uuid)
         }
@@ -196,31 +197,31 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
 
     // ================= 权限与群成员资料 =================
 
-    override fun isBotAdmin(userId: Long): Boolean =
-        plugin.config.getLongList("admins").contains(userId)
+    override fun isBotAdmin(userId: String): Boolean =
+        plugin.config.isAdminId(userId)
 
-    override suspend fun getGroupMemberInfo(groupId: Long, userId: Long): MemberInfo? {
+    override suspend fun getGroupMemberInfo(groupId: String, userId: String): MemberInfo? {
         val adapter = BotProvider.getBot() as? AbstractBotAdapter ?: return null
         return adapter.groupMemberCache.getAsync(groupId, userId)
     }
 
-    override suspend fun isGroupAdmin(groupId: Long, userId: Long): Boolean {
+    override suspend fun isGroupAdmin(groupId: String, userId: String): Boolean {
         val info = getGroupMemberInfo(groupId, userId) ?: return false
         return info.role.equals("owner", ignoreCase = true) || info.role.equals("admin", ignoreCase = true)
     }
 
     // ================= Java 异步互操作实现 =================
 
-    override fun sendGroupMessageAsync(groupId: Long, message: String): CompletableFuture<Unit> =
+    override fun sendGroupMessageAsync(groupId: String, message: String): CompletableFuture<Unit> =
         TaskProviderImpl.launchFuture { sendGroupMessage(groupId, message) }
 
     override fun broadcastToAllGroupsAsync(message: String): CompletableFuture<Unit> =
         TaskProviderImpl.launchFuture { broadcastToAllGroups(message) }
 
-    override fun getBindingUserAsync(playerName: String): CompletableFuture<Long?> =
+    override fun getBindingUserAsync(playerName: String): CompletableFuture<String?> =
         TaskProviderImpl.launchFuture { getBindingUser(playerName) }
 
-    override fun getBindingAccountsAsync(userId: Long): CompletableFuture<Map<String, UUID?>> =
+    override fun getBindingAccountsAsync(userId: String): CompletableFuture<Map<String, UUID?>> =
         TaskProviderImpl.launchFuture { getBindingAccounts(userId) }
 
     override fun isPlayerWhitelistedAsync(playerName: String): CompletableFuture<Boolean> =

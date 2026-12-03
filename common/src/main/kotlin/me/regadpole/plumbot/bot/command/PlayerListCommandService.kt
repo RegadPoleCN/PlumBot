@@ -17,7 +17,7 @@ import me.regadpole.plumbot.render.RenderRoute
  */
 class PlayerListCommandService(private val service: BotCommandService) {
 
-    fun list(message: String, groupId: Long, userId: Long) {
+    fun list(message: String, groupId: String, userId: String) {
         val players = service.context.playerService.listPlayers()
 
         val fallback = service.render(

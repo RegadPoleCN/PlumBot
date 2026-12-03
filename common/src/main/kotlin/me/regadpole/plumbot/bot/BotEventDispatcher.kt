@@ -51,7 +51,7 @@ object BotEventDispatcher {
         pluginBindings.clear()
     }
 
-    fun dispatchGroupMessage(messageRaw: String, groupId: Long, senderId: Long) {
+    fun dispatchGroupMessage(messageRaw: String, groupId: String, senderId: String) {
         // 内置 handler 与第三方监听器互相隔离：内置 handler 抛异常（如数据库挂了）不能让事件送不到注册方，否则一次业务错误就会让所有扩展静默收不到消息。
         runCatching { BotProvider.getBot()?.handler?.onGroupMessage(messageRaw, groupId, senderId) }
             .onFailure { logListenerFailure("内置 GroupMessage handler", it) }
@@ -66,7 +66,7 @@ object BotEventDispatcher {
         dispatchTo(groupMessageHandlers, event, "GroupMessage")
     }
 
-    fun dispatchUserDecrease(groupId: Long, userId: Long) {
+    fun dispatchUserDecrease(groupId: String, userId: String) {
         val bot = BotProvider.getBot()
         // 先失效适配器的本地成员缓存，再走业务处理。所有适配器的监听器都汇聚到本方法，一处失效
         // 即可对全部生效，也不会因新增适配器而遗漏；若交给各适配器自行失效，漏掉一处就会让退群者
@@ -91,7 +91,7 @@ object BotEventDispatcher {
      * 与 [dispatchUserDecrease] 对称，三端监听器统一汇聚到本方法。目前只做缓存失效，
      * 不派发公共事件（BotHandler / @PublicApi 事件面暂无进群需求，保持最小改动）。
      */
-    fun dispatchUserIncrease(groupId: Long, userId: Long) {
+    fun dispatchUserIncrease(groupId: String, userId: String) {
         val bot = BotProvider.getBot()
         runCatching { bot?.invalidateGroupMember(groupId, userId) }
             .onFailure { logListenerFailure("成员缓存失效", it) }

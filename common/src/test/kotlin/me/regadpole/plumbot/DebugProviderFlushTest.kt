@@ -32,7 +32,7 @@ class DebugProviderFlushTest {
         ) { _, method, _ ->
             when {
                 method.name == "getConfig" && config != null -> config
-                method.returnType == java.lang.Long.TYPE -> 0L
+                method.returnType == java.lang.Long.TYPE -> "0"
                 method.returnType == java.lang.Boolean.TYPE -> false
                 method.returnType == java.lang.Integer.TYPE -> 0
                 else -> null

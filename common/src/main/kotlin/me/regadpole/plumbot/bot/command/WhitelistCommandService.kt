@@ -14,8 +14,8 @@ class WhitelistCommandService(service: BotCommandService) {
     private val removeCommand = BindRemoveCommand(service)
     private val userDecreaseCommand = BindUserDecreaseCommand(service)
 
-    fun apply(message: String, groupId: Long, userId: Long) = applyCommand.execute(message, groupId, userId)
-    fun query(message: String, groupId: Long, userId: Long) = queryCommand.execute(message, groupId, userId)
-    fun remove(message: String, groupId: Long, userId: Long) = removeCommand.execute(message, groupId, userId)
-    fun onUserDecrease(groupId: Long, userId: Long) = userDecreaseCommand.execute("", groupId, userId)
+    fun apply(message: String, groupId: String, userId: String) = applyCommand.execute(message, groupId, userId)
+    fun query(message: String, groupId: String, userId: String) = queryCommand.execute(message, groupId, userId)
+    fun remove(message: String, groupId: String, userId: String) = removeCommand.execute(message, groupId, userId)
+    fun onUserDecrease(groupId: String, userId: String) = userDecreaseCommand.execute("", groupId, userId)
 }

@@ -39,9 +39,9 @@ import kotlin.test.assertTrue
  */
 class BindApplyCommandGroupGateTest {
 
-    private val groupId = 100L
-    private val userId = 2001L
-    private val targetUserId = 3003L
+    private val groupId = "100"
+    private val userId = "2001"
+    private val targetUserId = "3003"
 
     private lateinit var database: InMemoryDatabase
     private lateinit var context: FakeContext
@@ -187,11 +187,9 @@ class BindApplyCommandGroupGateTest {
         override fun getLong(vararg path: String?): Long = (values[key(path)] as? Number)?.toLong() ?: 0L
         override fun getInteger(vararg path: String?): Int = (values[key(path)] as? Number)?.toInt() ?: 0
         override fun getBoolean(vararg path: String?): Boolean = values[key(path)] as? Boolean ?: false
-        override fun getLongList(vararg path: String?): List<Long> =
-            @Suppress("UNCHECKED_CAST")
-            (values[key(path)] as? List<Long>) ?: emptyList()
 
-        override fun getStringList(vararg path: String?): List<String?> = emptyList()
+        override fun getStringList(vararg path: String?): List<String?> =
+            values[key(path)].let { if (it is List<*>) it.map { e -> e?.toString() } else emptyList() }
         override fun getSubConfig(vararg path: String?): PlatformConfig = this
     }
 
@@ -219,7 +217,7 @@ class BindApplyCommandGroupGateTest {
         var memberInGroup = true
         var declareMemberCheck = true
         val checkUserInGroupCalls = AtomicInteger()
-        val checkedPairs = mutableListOf<Pair<Long, Long>>()
+        val checkedPairs = mutableListOf<Pair<String, String>>()
         val sentMessages = mutableListOf<String>()
 
         override var handler: BotHandler? = null
@@ -237,39 +235,39 @@ class BindApplyCommandGroupGateTest {
 
         override fun start(): IBot = this
         override fun shutdown() = Unit
-        override fun getGroupName(groupId: Long): String = "group-$groupId"
+        override fun getGroupName(groupId: String): String = "group-$groupId"
 
-        override fun checkUserInGroup(userId: Long, groupId: Long): Boolean {
+        override fun checkUserInGroup(userId: String, groupId: String): Boolean {
             checkUserInGroupCalls.incrementAndGet()
             checkedPairs += userId to groupId
             return memberInGroup
         }
 
-        override fun sendMsg(isGroup: Boolean, targetId: Long, message: String?, isPic: Boolean) {
+        override fun sendMsg(isGroup: Boolean, targetId: String, message: String?, isPic: Boolean) {
             message?.let { sentMessages += it }
         }
 
-        override fun sendGroupMsg(targetId: Long, message: String) {
+        override fun sendGroupMsg(targetId: String, message: String) {
             sentMessages += message
         }
 
-        override fun sendUserMsg(targetId: Long, message: String) {
+        override fun sendUserMsg(targetId: String, message: String) {
             sentMessages += message
         }
 
-        override fun sendGroupPicWithText(targetId: Long, message: String) {
+        override fun sendGroupPicWithText(targetId: String, message: String) {
             sentMessages += message
         }
 
-        override fun sendUserPicWithText(targetId: Long, message: String) {
+        override fun sendUserPicWithText(targetId: String, message: String) {
             sentMessages += message
         }
 
-        override fun getGroupUserName(groupId: Long, targetId: Long): String = "user$targetId"
-        override fun getGroupUserCard(groupId: Long, targetId: Long): String = "card$targetId"
-        override fun sendGroupImage(targetId: Long, imageFile: File) = true
-        override fun sendGroupMsgAt(targetId: Long, userId: Long, message: String) = Unit
-        override fun sendGroupMsgAtAll(targetId: Long, message: String) = Unit
+        override fun getGroupUserName(groupId: String, targetId: String): String = "user$targetId"
+        override fun getGroupUserCard(groupId: String, targetId: String): String = "card$targetId"
+        override fun sendGroupImage(targetId: String, imageFile: File) = true
+        override fun sendGroupMsgAt(targetId: String, userId: String, message: String) = Unit
+        override fun sendGroupMsgAtAll(targetId: String, message: String) = Unit
     }
 
     private class InMemoryDatabase : IDatabase {

@@ -36,7 +36,7 @@ class BindPolicy(private val service: BotCommandService) {
      */
     fun bind(
         database: IDatabase,
-        userId: Long,
+        userId: String,
         playerName: String,
         bypassLimit: Boolean,
         sourceGroup: String? = null,
@@ -44,10 +44,10 @@ class BindPolicy(private val service: BotCommandService) {
         // **名额校验与写入在同一事务内完成**：此前"先 count 再 insert"是两次独立往返，
         // 并发时两个请求都可能读到"还差一个名额"，从而突破上限。
         val limit = if (bypassLimit) 0 else service.bindingLimit()
-        if (database.addBindIfAbsentWithinLimit(userId.toString(), playerName, limit, sourceGroup)) return Result.Added
+        if (database.addBindIfAbsentWithinLimit(userId, playerName, limit, sourceGroup)) return Result.Added
 
         // 未写入：区分"名额已满"与"该角色名已被绑定"，让调用方能给出不同提示
-        return if (limit > 0 && database.countByUser(userId.toString()) >= limit) {
+        return if (limit > 0 && database.countByUser(userId) >= limit) {
             Result.LimitReached
         } else {
             Result.PlayerAlreadyBound

@@ -109,7 +109,7 @@ class BotProviderLifecycleTest {
         val context = FakePlatformContext(
             mapOf(
                 "feature.load.enable" to true,
-                "groups" to listOf(100L),
+                "groups" to listOf("100"),
             )
         )
         val bot = FakeBot(context)

@@ -39,13 +39,13 @@ internal class RemoteConsoleGuard(
 
     private class Bucket(var tokens: Double, var lastRefillMs: Long)
 
-    private val buckets = ConcurrentHashMap<Long, Bucket>()
+    private val buckets = ConcurrentHashMap<String, Bucket>()
     private val inFlight = AtomicInteger(0)
 
     /** 最多跟踪的 QQ 数：超过后清理令牌已满（即长时间未活动）的记录，避免长期运行后无界增长。 */
     private val maxTrackedUsers = 1024
 
-    fun tryAcquire(userId: Long): Decision {
+    fun tryAcquire(userId: String): Decision {
         // 占位必须与检查原子化：先 get() 判断再 incrementAndGet 的写法在并发下会让多个线程
         // 同时通过检查、实际并发突破上限。compareAndSet 循环保证拒绝路径不污染计数。
         while (true) {

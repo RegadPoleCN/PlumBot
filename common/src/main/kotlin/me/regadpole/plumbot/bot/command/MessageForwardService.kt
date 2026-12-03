@@ -10,7 +10,7 @@ import me.regadpole.plumbot.utils.escapeMiniMessageTags
 import me.regadpole.plumbot.utils.getComponentFromMiniMsg
 
 class MessageForwardService(private val service: BotCommandService) {
-    fun forward(message: String, groupId: Long, userId: Long) {
+    fun forward(message: String, groupId: String, userId: String) {
         if (!service.isFeatureEnabled("message")) return
         val toServer = service.config.getBoolean("feature", "message", "to_server")
         if (!toServer) return
@@ -32,7 +32,7 @@ class MessageForwardService(private val service: BotCommandService) {
     /** 适配器缺 GROUP_MEMBER_QUERY 的降级只告警一次，避免每条转发刷屏。 */
     private var warnedNoMemberQuery = false
 
-    private fun sendOb2ServerMessage(message: String, groupId: Long, userId: Long) {
+    private fun sendOb2ServerMessage(message: String, groupId: String, userId: String) {
         // 适配器不支持查询群成员资料时降级渲染：保住"群→服转发"主功能（此前能力缺失时
         // 异常被事件分发兜底吞掉，to_server 开了也一条都转不过去，且无任何日志提示）。
         val (groupName, userName, userCard) = if (BotCapability.GROUP_MEMBER_QUERY in service.bot.metadata.capabilities) {
@@ -56,10 +56,10 @@ class MessageForwardService(private val service: BotCommandService) {
         val rendered = service.render(
             Messages.ob2server,
             "%group_name%" to escapeMiniMessageTags(groupName),
-            "%group_id%" to groupId.toString(),
+            "%group_id%" to groupId,
             "%user_nick%" to escapeMiniMessageTags(userCard),
             "%message%" to escapeMiniMessageTags(message),
-            "%user_id%" to userId.toString(),
+            "%user_id%" to userId,
             "%user_name%" to escapeMiniMessageTags(userName)
         )
 

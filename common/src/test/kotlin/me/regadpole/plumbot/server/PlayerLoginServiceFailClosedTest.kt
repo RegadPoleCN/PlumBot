@@ -67,7 +67,7 @@ class PlayerLoginServiceFailClosedTest {
         savedKickPlatform = Messages.kickPlatform
         savedKickUnavailable = Messages.kickUnavailable
         // 默认文案是 <missing:xxx> 占位符，MiniMessage 解析会炸；测试里换成真实文案。
-        Messages.kickServer = "请加入qq群:123456 申请白名单"
+        Messages.kickServer = "请加入服务器群:123456 申请白名单"
         Messages.kickPlatform = "%player_name% 未在白名单内而被踢出服务器"
         Messages.kickUnavailable = "服务器暂时无法校验白名单，请稍后重试"
     }
@@ -165,9 +165,9 @@ class PlayerLoginServiceFailClosedTest {
     fun `the kick guide renders the group list readably`() {
         startDatabase()
         val context = FakePlatformContext(
-            enabledConfig() + mapOf("groups" to listOf(123456L, 789012L))
+            enabledConfig() + mapOf("groups" to listOf("123456", "789012"))
         )
-        Messages.kickServer = "请加入qq群:%groups% 申请白名单"
+        Messages.kickServer = "请加入服务器群:%groups% 申请白名单"
 
         val result = service(context = context).check("Alex")
 
@@ -211,7 +211,7 @@ class PlayerLoginServiceFailClosedTest {
     fun `a slow lookup beyond the timeout is denied as unavailable`() {
         startDatabase(delayMillis = 400L)
         val context = FakePlatformContext(
-            enabledConfig() + mapOf("feature.bind.login_lookup_timeout_ms" to 50L)
+            enabledConfig() + mapOf("feature.bind.login_lookup_timeout_ms" to "50")
         )
 
         val result = service(context = context).check("Steve")

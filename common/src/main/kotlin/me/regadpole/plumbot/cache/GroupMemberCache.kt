@@ -17,24 +17,24 @@ import kotlin.time.toJavaDuration
 /** 群成员缓存：协程与 CompletableFuture 两套入口。 */
 interface GroupMemberCache {
 
-    suspend fun getAsync(groupId: Long, userId: Long): MemberInfo?
+    suspend fun getAsync(groupId: String, userId: String): MemberInfo?
 
-    fun get(groupId: Long, userId: Long): CompletableFuture<MemberInfo?>
+    fun get(groupId: String, userId: String): CompletableFuture<MemberInfo?>
 
-    suspend fun refreshAsync(groupId: Long)
+    suspend fun refreshAsync(groupId: String)
 
-    fun refresh(groupId: Long): CompletableFuture<Unit>
+    fun refresh(groupId: String): CompletableFuture<Unit>
 
-    fun invalidate(groupId: Long, userId: Long)
+    fun invalidate(groupId: String, userId: String)
 
-    fun invalidate(groupId: Long)
+    fun invalidate(groupId: String)
 
     fun invalidateAll()
 }
 
 /** 基于 [com.sksamuel.aedile.core.LoadingCache] 的实现；加载器由适配层注入。 */
 open class DefaultGroupMemberCache(
-    private val fetchMember: (groupId: Long, userId: Long) -> CompletableFuture<MemberInfo?>
+    private val fetchMember: (groupId: String, userId: String) -> CompletableFuture<MemberInfo?>
 ) : GroupMemberCache {
 
     /**
@@ -52,10 +52,10 @@ open class DefaultGroupMemberCache(
         data object Absent : Entry
     }
 
-    private val cache: LoadingCache<Pair<Long, Long>, Entry> = Caffeine.newBuilder()
+    private val cache: LoadingCache<Pair<String, String>, Entry> = Caffeine.newBuilder()
         .refreshAfterWrite(10.minutes.toJavaDuration())
         .expireAfterWrite(30.minutes.toJavaDuration())
-        .asLoadingCache<Pair<Long, Long>, Entry> { (groupId, userId) ->
+        .asLoadingCache<Pair<String, String>, Entry> { (groupId, userId) ->
             try {
                 val info = fetchMember(groupId, userId).await()
                 if (info == null) Entry.Absent else Entry.Present(info)
@@ -66,7 +66,7 @@ open class DefaultGroupMemberCache(
             }
         }
 
-    override suspend fun getAsync(groupId: Long, userId: Long): MemberInfo? =
+    override suspend fun getAsync(groupId: String, userId: String): MemberInfo? =
         try {
             when (val entry = cache.get(groupId to userId)) {
                 is Entry.Present -> entry.info
@@ -78,29 +78,29 @@ open class DefaultGroupMemberCache(
             null
         }
 
-    override fun get(groupId: Long, userId: Long): CompletableFuture<MemberInfo?> =
+    override fun get(groupId: String, userId: String): CompletableFuture<MemberInfo?> =
         TaskProviderImpl.launchFuture {
             getAsync(groupId, userId)
         }
 
-    fun put(groupId: Long, userId: Long, info: MemberInfo) {
+    fun put(groupId: String, userId: String, info: MemberInfo) {
         cache.put(groupId to userId, Entry.Present(info))
     }
 
-    override suspend fun refreshAsync(groupId: Long) {
+    override suspend fun refreshAsync(groupId: String) {
         invalidate(groupId)
     }
 
-    override fun refresh(groupId: Long): CompletableFuture<Unit> =
+    override fun refresh(groupId: String): CompletableFuture<Unit> =
         TaskProviderImpl.launchFuture {
             refreshAsync(groupId)
         }
 
-    override fun invalidate(groupId: Long, userId: Long) {
+    override fun invalidate(groupId: String, userId: String) {
         cache.invalidate(groupId to userId)
     }
 
-    override fun invalidate(groupId: Long) {
+    override fun invalidate(groupId: String) {
         cache.underlying().synchronous().asMap().keys.removeIf { it.first == groupId }
     }
 

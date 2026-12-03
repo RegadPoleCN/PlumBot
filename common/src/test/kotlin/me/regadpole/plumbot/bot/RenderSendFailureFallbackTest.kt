@@ -30,7 +30,7 @@ class RenderSendFailureFallbackTest {
 
     @Test
     fun `发图返回 false 时回落纯文本且只计一次发送失败`() = withRenderedBot(SendMode.RETURN_FALSE) { bot, ctx ->
-        bot.sendGroupPicWithText(42L, "渲染内容")
+        bot.sendGroupPicWithText("42", "渲染内容")
 
         assertTrue(
             awaitTimeout { bot.sentMessages.isNotEmpty() },
@@ -48,8 +48,8 @@ class RenderSendFailureFallbackTest {
         assertEquals(listOf("渲染内容"), bot.sentMessages, "发图失败必须把降级纯文本发出去，且只发一次")
         assertEquals(1L, HealthCounters.get(HealthCounters.Key.RENDER_SEND_FAILED), "发送失败必须单独计数")
         assertEquals(
-            0L,
-            HealthCounters.get(HealthCounters.Key.RENDER_FALLBACK),
+                0L,
+                HealthCounters.get(HealthCounters.Key.RENDER_FALLBACK),
             "图是好的：发送失败不能混进渲染降级计数",
         )
         assertEquals(0L, HealthCounters.get(HealthCounters.Key.RENDER_DISABLED), "配置是开的，不算主动关闭")
@@ -58,7 +58,7 @@ class RenderSendFailureFallbackTest {
 
     @Test
     fun `发图抛异常时同样回落纯文本并带出异常类型`() = withRenderedBot(SendMode.THROW) { bot, ctx ->
-        bot.sendGroupPicWithText(7L, "渲染内容")
+        bot.sendGroupPicWithText("7", "渲染内容")
 
         assertTrue(
             awaitTimeout { bot.sentMessages.isNotEmpty() },
@@ -77,7 +77,7 @@ class RenderSendFailureFallbackTest {
 
     @Test
     fun `发图成功时不回落纯文本也不计发送失败`() = withRenderedBot(SendMode.RETURN_TRUE) { bot, ctx ->
-        bot.sendGroupPicWithText(9L, "渲染内容")
+        bot.sendGroupPicWithText("9", "渲染内容")
 
         assertTrue(
             awaitTimeout { bot.imageAttempts() >= 1 },
@@ -109,7 +109,7 @@ class RenderSendFailureFallbackTest {
 
         fun imageAttempts(): Int = attempts.get()
 
-        override fun sendGroupImage(targetId: Long, imageBytes: ByteArray): Boolean {
+        override fun sendGroupImage(targetId: String, imageBytes: ByteArray): Boolean {
             attempts.incrementAndGet()
             sentImages += imageBytes
             return when (mode) {

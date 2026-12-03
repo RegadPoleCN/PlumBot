@@ -42,9 +42,11 @@ object Messages {
     var bindLimitLine: String = "<missing:bindLimitLine>"
     var bindPlayersLine: String = "<missing:bindPlayersLine>"
     var consoleMetaLine: String = "<missing:consoleMetaLine>"
-    var qqEmptyBind: String = "<missing:qqEmptyBind>"
+    var userEmptyBind: String = "<missing:userEmptyBind>"
     var idEmptyBind: String = "<missing:idEmptyBind>"
     var bindDataInvalid: String = "<missing:bindDataInvalid>"
+    /** 账号参数为空或超过上限时的提示（占位符 `id`、`max`）。 */
+    var idInvalid: String = "<missing:idInvalid>"
     var existsBind: String = "<missing:existsBind>"
     var notExistsBind: String = "<missing:notExistsBind>"
     var notBelongToYou: String = "<missing:notBelongToYou>"
@@ -54,7 +56,7 @@ object Messages {
     var adminAddBind: String = "<missing:adminAddBind>"
     var adminDeleteBind: String = "<missing:adminDeleteBind>"
     var adminQueryIdBind: String = "<missing:adminQueryIdBind>"
-    var adminQueryQQBind: String = "<missing:adminQueryQQBind>"
+    var adminQueryUserBind: String = "<missing:adminQueryUserBind>"
 
     var help: List<String> = emptyList()
 

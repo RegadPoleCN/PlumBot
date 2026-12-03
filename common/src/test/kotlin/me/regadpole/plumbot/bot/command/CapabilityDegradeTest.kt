@@ -20,8 +20,8 @@ import kotlin.test.assertTrue
  */
 class CapabilityDegradeTest {
 
-    private val groupId = 10000L
-    private val userId = 20000L
+    private val groupId = "10000"
+    private val userId = "20000"
 
     // 单测不加载 messages.yml（模板是 <missing:key>），临时注入真模板以断言占位文本
     private val ob2serverBackup = Messages.ob2server

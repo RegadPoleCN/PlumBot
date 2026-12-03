@@ -30,8 +30,8 @@ import kotlin.test.assertTrue
  */
 class AvatarUsageTemplateTest {
 
-    private val groupId = 10000L
-    private val userId = 20000L
+    private val groupId = "10000"
+    private val userId = "20000"
     private val avatarUsageBackup = Messages.avatarUsage
 
     @AfterTest
@@ -79,7 +79,7 @@ class AvatarUsageTemplateTest {
             "feature.message.prefix" to "#",
             "feature.bind.enable" to true,
             "command.prefix" to "/",
-            "groups" to listOf(10000L),
+            "groups" to listOf("10000"),
             // 命令键来自配置子节点（子配置在测试里折叠为同一层，故按叶子名取值）
             "addBind" to listOf("申请白名单"),
             "avatar" to listOf("avatar"),
@@ -98,9 +98,6 @@ class AvatarUsageTemplateTest {
             override fun getLong(vararg path: String?): Long = (values[key(path)] as? Number)?.toLong() ?: 0L
             override fun getInteger(vararg path: String?): Int = (values[key(path)] as? Number)?.toInt() ?: 0
             override fun getBoolean(vararg path: String?): Boolean = values[key(path)] as? Boolean ?: false
-            override fun getLongList(vararg path: String?): List<Long> =
-                @Suppress("UNCHECKED_CAST")
-                (values[key(path)] as? List<Long>) ?: emptyList()
 
             override fun getStringList(vararg path: String?): List<String?> =
                 @Suppress("UNCHECKED_CAST")
@@ -142,24 +139,24 @@ class AvatarUsageTemplateTest {
 
         override fun start(): IBot = this
         override fun shutdown() = Unit
-        override fun getGroupName(groupId: Long): String = "group-$groupId"
-        override fun sendMsg(isGroup: Boolean, targetId: Long, message: String?, isPic: Boolean) {
+        override fun getGroupName(groupId: String): String = "group-$groupId"
+        override fun sendMsg(isGroup: Boolean, targetId: String, message: String?, isPic: Boolean) {
             if (message != null) sentMessages += message
         }
-        override fun sendGroupMsg(targetId: Long, message: String) { sentMessages += message }
-        override fun sendUserMsg(targetId: Long, message: String) { sentMessages += message }
-        override fun sendGroupPicWithText(targetId: Long, message: String) { sentMessages += message }
-        override fun sendUserPicWithText(targetId: Long, message: String) { sentMessages += message }
-        override fun sendGroupImage(targetId: Long, imageFile: java.io.File) = true
-        override fun sendGroupImage(targetId: Long, imageBytes: ByteArray) = true
-        override fun sendUserImage(targetId: Long, imageFile: java.io.File) = true
-        override fun sendUserImage(targetId: Long, imageBytes: ByteArray) = true
-        override fun sendGroupMsgAt(targetId: Long, userId: Long, message: String) { sentMessages += message }
-        override fun sendGroupMsgAtAll(targetId: Long, message: String) { sentMessages += message }
+        override fun sendGroupMsg(targetId: String, message: String) { sentMessages += message }
+        override fun sendUserMsg(targetId: String, message: String) { sentMessages += message }
+        override fun sendGroupPicWithText(targetId: String, message: String) { sentMessages += message }
+        override fun sendUserPicWithText(targetId: String, message: String) { sentMessages += message }
+        override fun sendGroupImage(targetId: String, imageFile: java.io.File) = true
+        override fun sendGroupImage(targetId: String, imageBytes: ByteArray) = true
+        override fun sendUserImage(targetId: String, imageFile: java.io.File) = true
+        override fun sendUserImage(targetId: String, imageBytes: ByteArray) = true
+        override fun sendGroupMsgAt(targetId: String, userId: String, message: String) { sentMessages += message }
+        override fun sendGroupMsgAtAll(targetId: String, message: String) { sentMessages += message }
 
-        override fun getGroupUserName(groupId: Long, targetId: Long): String = userName
-        override fun getGroupUserCard(groupId: Long, targetId: Long): String = userCard
-        override fun checkUserInGroup(userId: Long, groupId: Long): Boolean = true
-        override fun invalidateGroupMember(groupId: Long, userId: Long) = Unit
+        override fun getGroupUserName(groupId: String, targetId: String): String = userName
+        override fun getGroupUserCard(groupId: String, targetId: String): String = userCard
+        override fun checkUserInGroup(userId: String, groupId: String): Boolean = true
+        override fun invalidateGroupMember(groupId: String, userId: String) = Unit
     }
 }

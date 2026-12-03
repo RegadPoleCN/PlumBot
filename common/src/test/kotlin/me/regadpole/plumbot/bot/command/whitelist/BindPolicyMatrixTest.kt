@@ -23,7 +23,7 @@ class BindPolicyMatrixTest {
     private val other = "Alex"
 
     /** 初始库状态：`qq -> 已绑定的角色名集合`。 */
-    private data class State(val name: String, val seed: Map<Long, List<String>>)
+    private data class State(val name: String, val seed: Map<String, List<String>>)
 
     private data class Request(val name: String, val playerName: String, val bypass: Boolean)
 
@@ -35,17 +35,17 @@ class BindPolicyMatrixTest {
     }
 
     private fun seed(database: RecordingDatabase, state: State) {
-        state.seed.forEach { (qq, names) -> names.forEach { database.addBind(qq.toString(), it) } }
+        state.seed.forEach { (qq, names) -> names.forEach { database.addBind(qq, it) } }
     }
 
     private fun newDatabase() = RecordingDatabase()
 
     private val states = listOf(
         State("空库", emptyMap()),
-        State("该 QQ 已有 1 条（不同名）", mapOf(1L to listOf(other))),
-        State("该 QQ 已达上限（$limit 条）", mapOf(1L to listOf(other, "Herobrine"))),
-        State("目标名已被其它 QQ 绑定", mapOf(2L to listOf(target))),
-        State("该 QQ 已满 + 目标名已被其它 QQ 绑定", mapOf(1L to listOf(other, "Herobrine"), 2L to listOf(target))),
+        State("该 QQ 已有 1 条（不同名）", mapOf("1" to listOf(other))),
+        State("该 QQ 已达上限（$limit 条）", mapOf("1" to listOf(other, "Herobrine"))),
+        State("目标名已被其它 QQ 绑定", mapOf("2" to listOf(target))),
+        State("该 QQ 已满 + 目标名已被其它 QQ 绑定", mapOf("1" to listOf(other, "Herobrine"), "2" to listOf(target))),
     )
 
     private val requests = listOf(
@@ -111,7 +111,7 @@ class BindPolicyMatrixTest {
                 seed(database, state)
                 val policy = policy()
 
-                val result = policy.bind(database, userId = 1L, playerName = request.playerName, bypassLimit = request.bypass)
+                val result = policy.bind(database, userId = "1", playerName = request.playerName, bypassLimit = request.bypass)
 
                 val (expectedResult, expectedCount) = expected.getValue(stateIndex).getValue(requestIndex)
                 val actualCount = database.getByUser("1").size

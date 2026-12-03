@@ -55,12 +55,7 @@ class RenderPlaceholderInjectionTest {
             override fun getLong(vararg path: String?): Long = (values[key(path)] as? Number)?.toLong() ?: 0L
             override fun getInteger(vararg path: String?): Int = (values[key(path)] as? Number)?.toInt() ?: 0
             override fun getBoolean(vararg path: String?): Boolean = values[key(path)] as? Boolean ?: false
-            override fun getLongList(vararg path: String?): List<Long> =
-                @Suppress("UNCHECKED_CAST")
-                (values[key(path)] as? List<Long>) ?: emptyList()
-            override fun getStringList(vararg path: String?): List<String?> =
-                @Suppress("UNCHECKED_CAST")
-                ((values[key(path)] as? List<Any?>) ?: emptyList()).map { it as? String }
+            override fun getStringList(vararg path: String?): List<String?> = emptyList()
             override fun getSubConfig(vararg path: String?): PlatformConfig = this
         }
 
@@ -88,21 +83,21 @@ class RenderPlaceholderInjectionTest {
         )
         override fun start(): IBot = this
         override fun shutdown() = Unit
-        override fun getGroupName(groupId: Long): String = "group-$groupId"
-        override fun sendMsg(isGroup: Boolean, targetId: Long, message: String?, isPic: Boolean) = Unit
-        override fun sendGroupMsg(targetId: Long, message: String) = Unit
-        override fun sendUserMsg(targetId: Long, message: String) = Unit
-        override fun sendGroupPicWithText(targetId: Long, message: String) = Unit
-        override fun sendUserPicWithText(targetId: Long, message: String) = Unit
-        override fun sendGroupImage(targetId: Long, imageFile: java.io.File) = true
-        override fun sendGroupImage(targetId: Long, imageBytes: ByteArray) = true
-        override fun sendUserImage(targetId: Long, imageFile: java.io.File) = true
-        override fun sendUserImage(targetId: Long, imageBytes: ByteArray) = true
-        override fun sendGroupMsgAt(targetId: Long, userId: Long, message: String) = Unit
-        override fun sendGroupMsgAtAll(targetId: Long, message: String) = Unit
-        override fun getGroupUserName(groupId: Long, targetId: Long): String = "user-$targetId"
-        override fun getGroupUserCard(groupId: Long, targetId: Long): String = "card-$targetId"
-        override fun checkUserInGroup(userId: Long, groupId: Long): Boolean = true
-        override fun invalidateGroupMember(groupId: Long, userId: Long) = Unit
+        override fun getGroupName(groupId: String): String = "group-$groupId"
+        override fun sendMsg(isGroup: Boolean, targetId: String, message: String?, isPic: Boolean) = Unit
+        override fun sendGroupMsg(targetId: String, message: String) = Unit
+        override fun sendUserMsg(targetId: String, message: String) = Unit
+        override fun sendGroupPicWithText(targetId: String, message: String) = Unit
+        override fun sendUserPicWithText(targetId: String, message: String) = Unit
+        override fun sendGroupImage(targetId: String, imageFile: java.io.File) = true
+        override fun sendGroupImage(targetId: String, imageBytes: ByteArray) = true
+        override fun sendUserImage(targetId: String, imageFile: java.io.File) = true
+        override fun sendUserImage(targetId: String, imageBytes: ByteArray) = true
+        override fun sendGroupMsgAt(targetId: String, userId: String, message: String) = Unit
+        override fun sendGroupMsgAtAll(targetId: String, message: String) = Unit
+        override fun getGroupUserName(groupId: String, targetId: String): String = "user-$targetId"
+        override fun getGroupUserCard(groupId: String, targetId: String): String = "card-$targetId"
+        override fun checkUserInGroup(userId: String, groupId: String): Boolean = true
+        override fun invalidateGroupMember(groupId: String, userId: String) = Unit
     }
 }

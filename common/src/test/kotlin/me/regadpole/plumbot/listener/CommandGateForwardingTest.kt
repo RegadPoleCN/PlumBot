@@ -29,8 +29,8 @@ import kotlin.test.assertTrue
  */
 class CommandGateForwardingTest {
 
-    private val groupId = 10000L
-    private val userId = 20000L
+    private val groupId = "10000"
+    private val userId = "20000"
 
     @Test
     fun `disabled command is consumed instead of being forwarded as chat`() {
@@ -115,7 +115,7 @@ class CommandGateForwardingTest {
             "feature.message.prefix" to "#",
             "feature.bind.enable" to true,
             "command.prefix" to "/",
-            "groups" to listOf(10000L),
+            "groups" to listOf("10000"),
             // 命令键来自配置子节点（子配置在测试里折叠为同一层，故按叶子名取值）
             "addBind" to listOf("申请白名单"),
             "avatar" to listOf("avatar"),
@@ -140,9 +140,6 @@ class CommandGateForwardingTest {
             override fun getLong(vararg path: String?): Long = (values[key(path)] as? Number)?.toLong() ?: 0L
             override fun getInteger(vararg path: String?): Int = (values[key(path)] as? Number)?.toInt() ?: 0
             override fun getBoolean(vararg path: String?): Boolean = values[key(path)] as? Boolean ?: false
-            override fun getLongList(vararg path: String?): List<Long> =
-                @Suppress("UNCHECKED_CAST")
-                (values[key(path)] as? List<Long>) ?: emptyList()
 
             override fun getStringList(vararg path: String?): List<String?> =
                 @Suppress("UNCHECKED_CAST")
@@ -181,24 +178,24 @@ class CommandGateForwardingTest {
 
         override fun start(): IBot = this
         override fun shutdown() = Unit
-        override fun getGroupName(groupId: Long): String = "group-$groupId"
-        override fun sendMsg(isGroup: Boolean, targetId: Long, message: String?, isPic: Boolean) = Unit
-        override fun sendGroupMsg(targetId: Long, message: String) = Unit
-        override fun sendUserMsg(targetId: Long, message: String) = Unit
-        override fun sendGroupPicWithText(targetId: Long, message: String) = Unit
-        override fun sendUserPicWithText(targetId: Long, message: String) = Unit
+        override fun getGroupName(groupId: String): String = "group-$groupId"
+        override fun sendMsg(isGroup: Boolean, targetId: String, message: String?, isPic: Boolean) = Unit
+        override fun sendGroupMsg(targetId: String, message: String) = Unit
+        override fun sendUserMsg(targetId: String, message: String) = Unit
+        override fun sendGroupPicWithText(targetId: String, message: String) = Unit
+        override fun sendUserPicWithText(targetId: String, message: String) = Unit
         // 发图契约返回 Boolean；本替身只用于门控转发断言，不走到图片分支，
         // 统一报 true（"发出去了"）避免误导后续新增断言。
-        override fun sendGroupImage(targetId: Long, imageFile: java.io.File) = true
-        override fun sendGroupImage(targetId: Long, imageBytes: ByteArray) = true
-        override fun sendUserImage(targetId: Long, imageFile: java.io.File) = true
-        override fun sendUserImage(targetId: Long, imageBytes: ByteArray) = true
-        override fun sendGroupMsgAt(targetId: Long, userId: Long, message: String) = Unit
-        override fun sendGroupMsgAtAll(targetId: Long, message: String) = Unit
+        override fun sendGroupImage(targetId: String, imageFile: java.io.File) = true
+        override fun sendGroupImage(targetId: String, imageBytes: ByteArray) = true
+        override fun sendUserImage(targetId: String, imageFile: java.io.File) = true
+        override fun sendUserImage(targetId: String, imageBytes: ByteArray) = true
+        override fun sendGroupMsgAt(targetId: String, userId: String, message: String) = Unit
+        override fun sendGroupMsgAtAll(targetId: String, message: String) = Unit
 
-        override fun getGroupUserName(groupId: Long, targetId: Long): String = "user-$targetId"
-        override fun getGroupUserCard(groupId: Long, targetId: Long): String = "card-$targetId"
-        override fun checkUserInGroup(userId: Long, groupId: Long): Boolean = true
-        override fun invalidateGroupMember(groupId: Long, userId: Long) = Unit
+        override fun getGroupUserName(groupId: String, targetId: String): String = "user-$targetId"
+        override fun getGroupUserCard(groupId: String, targetId: String): String = "card-$targetId"
+        override fun checkUserInGroup(userId: String, groupId: String): Boolean = true
+        override fun invalidateGroupMember(groupId: String, userId: String) = Unit
     }
 }
