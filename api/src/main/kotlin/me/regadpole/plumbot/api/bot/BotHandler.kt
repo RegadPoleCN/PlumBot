@@ -7,17 +7,17 @@ import me.regadpole.plumbot.api.PublicApi
 
 @PublicApi
 interface BotHandler {
-    fun onGroupMessage(message: String, groupId: Long, userId: Long)
+    fun onGroupMessage(message: String, groupId: String, userId: String)
 
-    fun onWhitelistApply(message: String, groupId: Long, userId: Long)
+    fun onWhitelistApply(message: String, groupId: String, userId: String)
 
-    fun onWhitelistQuery(message: String, groupId: Long, userId: Long)
+    fun onWhitelistQuery(message: String, groupId: String, userId: String)
 
-    fun onWhitelistRemove(message: String, groupId: Long, userId: Long)
+    fun onWhitelistRemove(message: String, groupId: String, userId: String)
 
-    fun onPlayerList(message: String, groupId: Long, userId: Long)
+    fun onPlayerList(message: String, groupId: String, userId: String)
 
-    fun onUserDecrease(groupId: Long, userId: Long)
+    fun onUserDecrease(groupId: String, userId: String)
 
     /**
      * 释放处理器持有的资源（协程作用域等）。默认无操作，第三方实现可忽略。

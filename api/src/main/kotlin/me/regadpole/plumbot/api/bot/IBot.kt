@@ -4,6 +4,7 @@
 package me.regadpole.plumbot.api.bot
 
 import me.regadpole.plumbot.api.StableApi
+import me.regadpole.plumbot.api.BotIds
 
 @StableApi
 interface IBot {
@@ -28,13 +29,18 @@ interface IBot {
 
     fun shutdown()
 
-    /** 查询群名称；查询失败或超时时返回群号。 */
-    fun getGroupName(groupId: Long): String
+    /**
+     * 查询群名称；查询失败或超时时返回群号。
+     *
+     * 所有 `targetId` / `groupId` / `userId` 都是**平台字符串 ID**，由适配器解析为平台 SDK
+     * 需要的原生类型；调用方传入前应经 [BotIds.normalize] 归一化。
+     */
+    fun getGroupName(groupId: String): String
 
     /**
      * 判断用户是否在群内；查询失败时按"不在群"处理。
      */
-    fun checkUserInGroup(userId: Long, groupId: Long): Boolean
+    fun checkUserInGroup(userId: String, groupId: String): Boolean
 
     /**
      * 使指定成员在**本地成员缓存**中失效（退群/被踢）。
@@ -43,7 +49,7 @@ interface IBot {
      * 影响显示名与绑定校验。默认实现**什么都不做**：给默认实现可避免第三方适配器升级时编译失败，
      * 没有本地缓存的适配器本来就无需实现。
      */
-    fun invalidateGroupMember(groupId: Long, userId: Long) {}
+    fun invalidateGroupMember(groupId: String, userId: String) {}
 
     /**
      * 发送消息；[isPic] 为 `true` 时按图片+文字发送，否则发纯文本。
@@ -51,21 +57,21 @@ interface IBot {
      * 图片分支委托给 [sendGroupPicWithText] / [sendUserPicWithText]，
      * 以保持旧 `sendPictureWithText` 的行为不变。
      */
-    fun sendMsg(isGroup: Boolean, targetId: Long, message: String?, isPic: Boolean)
+    fun sendMsg(isGroup: Boolean, targetId: String, message: String?, isPic: Boolean)
 
-    fun sendGroupMsg(targetId: Long, message: String)
+    fun sendGroupMsg(targetId: String, message: String)
 
-    fun sendUserMsg(targetId: Long, message: String)
+    fun sendUserMsg(targetId: String, message: String)
 
-    fun sendGroupPicWithText(targetId: Long, message: String)
+    fun sendGroupPicWithText(targetId: String, message: String)
 
-    fun sendUserPicWithText(targetId: Long, message: String)
+    fun sendUserPicWithText(targetId: String, message: String)
 
-    /** 群成员昵称；缓存未命中或查询失败时回退为 QQ 号。 */
-    fun getGroupUserName(groupId: Long, targetId: Long): String
+    /** 群成员昵称；缓存未命中或查询失败时回退为账号 ID。 */
+    fun getGroupUserName(groupId: String, targetId: String): String
 
-    /** 群名片；未设置时回退昵称，再回退为 QQ 号。 */
-    fun getGroupUserCard(groupId: Long, targetId: Long): String
+    /** 群名片；未设置时回退昵称，再回退为账号 ID。 */
+    fun getGroupUserCard(groupId: String, targetId: String): String
 
     /**
      * 直发本地图片文件到群，不做文本绘制。
@@ -75,10 +81,10 @@ interface IBot {
      * 应返回 `true`（与旧 void 语义等价）；通道异常仍可用异常表达。
      * 调用方（`AbstractBotAdapter.dispatchRoute`）据此决定是否回落纯文本。
      */
-    fun sendGroupImage(targetId: Long, imageFile: java.io.File): Boolean
+    fun sendGroupImage(targetId: String, imageFile: java.io.File): Boolean
 
     /** [sendGroupImage] 的字节数组重载。 */
-    fun sendGroupImage(targetId: Long, imageBytes: ByteArray): Boolean {
+    fun sendGroupImage(targetId: String, imageBytes: ByteArray): Boolean {
         val temp = java.io.File.createTempFile("plumbot_img_", ".png")
         try {
             temp.writeBytes(imageBytes)
@@ -98,7 +104,7 @@ interface IBot {
      * 注意：四个发图方法的返回类型由 `Unit` 改为 `Boolean`（失败可见化）。这对**重写**了
      * 这些方法的第三方适配器是源码不兼容变更（override 需补 `: Boolean`），未重写者不受影响。
      */
-    fun sendUserImage(targetId: Long, imageFile: java.io.File): Boolean {
+    fun sendUserImage(targetId: String, imageFile: java.io.File): Boolean {
         throw UnsupportedOperationException(
             "该 Bot 适配器未实现私聊图片直发（sendUserImage）；" +
                 "请在适配器中实现该方法，或检查 metadata.capabilities 是否应声明 IMAGE_SEND。"
@@ -106,7 +112,7 @@ interface IBot {
     }
 
     /** [sendUserImage] 的字节数组重载。 */
-    fun sendUserImage(targetId: Long, imageBytes: ByteArray): Boolean {
+    fun sendUserImage(targetId: String, imageBytes: ByteArray): Boolean {
         val temp = java.io.File.createTempFile("plumbot_img_", ".png")
         try {
             temp.writeBytes(imageBytes)
@@ -116,7 +122,7 @@ interface IBot {
         }
     }
 
-    fun sendGroupMsgAt(targetId: Long, userId: Long, message: String)
+    fun sendGroupMsgAt(targetId: String, userId: String, message: String)
 
-    fun sendGroupMsgAtAll(targetId: Long, message: String)
+    fun sendGroupMsgAtAll(targetId: String, message: String)
 }

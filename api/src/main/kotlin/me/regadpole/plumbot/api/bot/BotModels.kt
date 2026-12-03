@@ -36,7 +36,7 @@ data class BotAdapterMetadata(
 
 @PublicApi
 data class MemberInfo(
-    val userId: Long,
+    val userId: String,
     val name: String,
     val card: String,
     val role: String = "member"

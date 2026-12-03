@@ -12,8 +12,8 @@ import me.regadpole.plumbot.api.PublicApi
 @PublicApi
 data class GroupMessageEvent(
     val botId: String,
-    val groupId: Long,
-    val userId: Long,
+    val groupId: String,
+    val userId: String,
     val message: String,
     val timestamp: Long,
 )
@@ -25,7 +25,7 @@ data class GroupMessageEvent(
 @PublicApi
 data class GroupMemberDecreaseEvent(
     val botId: String,
-    val groupId: Long,
-    val userId: Long,
+    val groupId: String,
+    val userId: String,
     val timestamp: Long,
 )

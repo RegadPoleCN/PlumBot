@@ -40,7 +40,7 @@ interface IDatabase {
         names.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct().mapNotNull { getByName(it) }
 
     /**
-     * 统计某 QQ 的绑定条数。
+     * 统计某平台账号的绑定条数。
      *
      * 默认实现为"取回再计数"（兼容既有实现）；内置实现走数据库端 `COUNT(*)`，
      * 避免在指令热路径上把该 QQ 的全部绑定行搬进内存。
@@ -100,10 +100,4 @@ interface IDatabase {
     fun removeBind(name: String)
 
     fun setUUID(name: String, uuid: UUID)
-
-    fun getByUser(user: Long): List<Binding> = getByUser(user.toString())
-    fun addBind(user: Long, name: String) = addBind(user.toString(), name)
-    fun removeBindByNum(user: Long, id: Int): String? = removeBindByNum(user.toString(), id)
-    fun removeBindByUser(user: Long) = removeBindByUser(user.toString())
-    fun removeBind(user: Long) = removeBindByUser(user.toString())
 }
