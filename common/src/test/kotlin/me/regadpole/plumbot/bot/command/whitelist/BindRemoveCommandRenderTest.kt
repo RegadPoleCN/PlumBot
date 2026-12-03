@@ -271,12 +271,37 @@ class BindRemoveCommandRenderTest {
     }
 
     @Test
-    fun `管理员删除空账号时回复 idInvalid 模板`() {
+    fun `管理员查询空账号时回复 idInvalid 模板而不是用法错误`() {
         context.set("admins", listOf(userId))
+        seed("Alex")
+
+        BindQueryCommand(BotCommandService(context, bot)).execute("user:", groupId, userId)
+
+        assertEquals(listOf("账号[]无效，上限${BotIds.MAX_ID_LENGTH}"), bot.sentMessages)
+        assertEquals(1, database.bindings.size, "非法账号不得触发任何绑定查询写入")
+    }
+
+    @Test
+    fun `管理员删除空账号时回复 idInvalid 模板且不删除绑定`() {
+        context.set("admins", listOf(userId))
+        seed("Alex")
 
         BindRemoveCommand(BotCommandService(context, bot)).execute("user:", groupId, userId)
 
         assertEquals(listOf("账号[]无效，上限${BotIds.MAX_ID_LENGTH}"), bot.sentMessages)
+        assertEquals(1, database.bindings.size, "空账号不得触发删除")
+    }
+
+    @Test
+    fun `管理员删除超长账号时回复 idInvalid 模板且不删除绑定`() {
+        context.set("admins", listOf(userId))
+        seed("Alex")
+        val tooLong = "9".repeat(BotIds.MAX_ID_LENGTH + 1)
+
+        BindRemoveCommand(BotCommandService(context, bot)).execute("user:$tooLong Alex", groupId, userId)
+
+        assertEquals(listOf("账号[$tooLong]无效，上限${BotIds.MAX_ID_LENGTH}"), bot.sentMessages)
+        assertEquals(1, database.bindings.size, "非法账号不得触发删除")
     }
 
     @Test

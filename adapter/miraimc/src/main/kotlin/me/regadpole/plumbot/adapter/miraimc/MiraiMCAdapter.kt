@@ -153,7 +153,7 @@ class MiraiMCAdapter(
         }
         runCatching {
             val group = bot.getGroup(gid)
-            group.sendMessageMirai("[mirai:at:$uid] $message")
+            group.sendMessageMirai(formatMiraiGroupAtMessage(uid, message))
         }.onFailure { e ->
             context.log(LogLevel.WARN, "[MiraiMC] 发送群 @ 消息失败 ($targetId): ${e.message}")
         }
@@ -238,3 +238,7 @@ class MiraiMCAdapter(
         else -> "member"
     }
 }
+
+/** 单条 @ 消息的 Mirai 码构造；抽成纯函数以便测试直接校验数字账号的拼接结果。 */
+internal fun formatMiraiGroupAtMessage(userId: Long, message: String): String =
+    "[mirai:at:$userId] $message"

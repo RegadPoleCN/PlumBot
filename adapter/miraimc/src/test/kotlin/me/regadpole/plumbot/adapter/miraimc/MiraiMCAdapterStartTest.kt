@@ -95,4 +95,9 @@ class MiraiMCAdapterStartTest {
             "必须在触碰 bot 之前返回，不应产生发送失败日志：" + ctx.logs
         )
     }
+
+    @Test
+    fun `numeric user id formats group at message`() {
+        assertEquals("[mirai:at:123] hi", formatMiraiGroupAtMessage(123L, "hi"))
+    }
 }
