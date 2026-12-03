@@ -20,7 +20,7 @@ class HytalePlayerService(
         val player = Universe.get().getPlayerByUsername(name, NameMatching.EXACT) ?: return
         // 与登录拒绝共用同一份加群引导模板；Hytale 侧按纯文本下发。
         player.packetHandler.disconnect(
-            Message.raw(KickTexts.kickServer(configProvider().getLongList("groups")))
+            Message.raw(KickTexts.kickServer(configProvider()))
         )
     }
 

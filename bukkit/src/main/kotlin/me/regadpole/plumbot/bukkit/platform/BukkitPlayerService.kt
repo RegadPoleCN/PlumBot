@@ -4,7 +4,7 @@
 package me.regadpole.plumbot.bukkit.platform
 
 import me.regadpole.plumbot.server.KickTexts
-import me.regadpole.plumbot.config.YamlConfigurator
+import me.regadpole.plumbot.api.platform.PlatformConfig
 import me.regadpole.plumbot.api.platform.PlatformPlayerService
 import me.regadpole.plumbot.utils.getComponentFromMiniMsg
 import me.regadpole.plumbot.utils.getLegacyFromComponent
@@ -14,11 +14,11 @@ private const val PLAYERS_PER_LINE = 5
 
 class BukkitPlayerService(
     private val server: Server,
-    private val configProvider: () -> YamlConfigurator,
+    private val configProvider: () -> PlatformConfig,
 ): PlatformPlayerService {
     override fun kickPlayer(name: String) {
         val kickMessage = getLegacyFromComponent(
-            getComponentFromMiniMsg(KickTexts.kickServer(configProvider().getLongList("groups")))
+            getComponentFromMiniMsg(KickTexts.kickServer(configProvider()))
         )
         server.getPlayer(name)?.kickPlayer(kickMessage)
     }

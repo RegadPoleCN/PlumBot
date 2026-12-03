@@ -18,7 +18,7 @@ class VelocityPlayerService(
         val player = server.getPlayer(name).orElse(null) ?: return
         // 与登录拒绝共用同一份加群引导模板（messages.yml 的 kickServer），不再硬编码文案。
         player.disconnect(
-            KickTexts.kickServer(configProvider().getLongList("groups")).asMiniMessage()
+            KickTexts.kickServer(configProvider()).asMiniMessage()
         )
     }
 
