@@ -51,8 +51,8 @@ Bukkit 还可以走服务管理器（`PlumBotBukkit` 在 `onEnable` 里注册了
 ```kotlin
 scope.launch {
     val api = PlumBotAPI.get()
-    api.sendGroupMessage(groupId = 123456789L, message = "服务器 TPS 当前为 20.0")
-    api.sendGroupImage(groupId = 123456789L, imageFile = File(dataFolder, "ranking.png"))
+    api.sendGroupMessage(groupId = "123456789", message = "服务器 TPS 当前为 20.0")
+    api.sendGroupImage(groupId = "123456789", imageFile = File(dataFolder, "ranking.png"))
     api.broadcastToAllGroups("服务器将在 10 分钟后例行维护。") // 方法名是 broadcastToAllGroups
 }
 ```
@@ -60,8 +60,8 @@ scope.launch {
 完整清单照抄 [`api/src/main/kotlin/me/regadpole/plumbot/api/PlumBotAPI.kt`](../api/src/main/kotlin/me/regadpole/plumbot/api/PlumBotAPI.kt)，常用的几组：
 
 - **发送**：`sendGroupMessage(groupId, message, asImage = false)`、`sendGroupMessageAt(groupId, userId, message)`、`sendGroupMessageAtAll(groupId, message)`、`sendUserMessage(userId, message, asImage = false)`、`sendGroupImage(groupId, imageFile)` / `sendGroupImage(groupId, imageBytes)`、`broadcastToAllGroups(message, asImage = false)`
-- **绑定**：`getBindingUser(playerName): Long?`、`getBindingUser(uuid: UUID): Long?`、`getBindingAccounts(userId): Map<String, UUID?>`、`addBinding(userId, playerName, uuid = null): Boolean`、`removeBinding(playerName): Boolean`、`isPlayerWhitelisted(playerName): Boolean`
-- **鉴权与属性**：`isBotAdmin(userId)`、`getGroupMemberInfo(groupId, userId): MemberInfo?`、`isGroupAdmin(groupId, userId)`、`boundGroupIds: Set<Long>`、`currentBotId: String`
+- **绑定**：`getBindingUser(playerName): String?`、`getBindingUser(uuid: UUID): String?`、`getBindingAccounts(userId): Map<String, UUID?>`、`addBinding(userId, playerName, uuid = null): Boolean`、`removeBinding(playerName): Boolean`、`isPlayerWhitelisted(playerName): Boolean`
+- **鉴权与属性**：`isBotAdmin(userId)`、`getGroupMemberInfo(groupId, userId): MemberInfo?`、`isGroupAdmin(groupId, userId)`、`boundGroupIds: Set<String>`、`currentBotId: String`
 - **Java 调用方**：用 `*Async` 重载，返回 `CompletableFuture`，如 `sendGroupMessageAsync(groupId, message)`、`broadcastToAllGroupsAsync(message)`、`getBindingUserAsync(playerName)`
 
 ## 四、订阅事件

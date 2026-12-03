@@ -40,7 +40,7 @@ CommandRegistration(
 )
 ```
 
-- `handler` 签名是 `(payload: String, groupId: Long, userId: Long) -> Unit`；发消息是四参 `bot.sendMsg(isGroup = true, targetId = groupId, message = text, isPic = false)`。没有三参重载，也没有 `registerCommand` DSL。
+- `handler` 签名是 `(payload: String, groupId: String, userId: String) -> Unit`；发消息是四参 `bot.sendMsg(isGroup = true, targetId = groupId, message = text, isPic = false)`。没有三参重载，也没有 `registerCommand` DSL。
 - 能力用枚举 `BotCapability.GROUP_MESSAGE_SEND` / `USER_MESSAGE_SEND` / `IMAGE_SEND` / `GROUP_MESSAGE_RECEIVE`，先 `requireCapability` 再用（不满足抛 `IllegalStateException`）。没有 `SEND_GROUP_MSG`。
 - 指令表带别名指纹缓存，`/plumbot reload` 后自动重建；不要把 `context.config` 缓存成构造期常量。
 

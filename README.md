@@ -72,8 +72,8 @@ bot:
     address: "127.0.0.1:8080"   # OneBot v11 正向 WebSocket 地址
     token: ""                   # 访问令牌，留空表示不鉴权
 
-groups: [123456789]       # 机器人响应的群
-admins: [10001]           # 可执行管理指令的 QQ 号
+groups: ["123456789"]     # 机器人响应的群
+admins: ["10001"]         # 可执行管理指令的账号
 ```
 
 - `address` 填 OneBot 实现的 WebSocket 服务地址，支持 `host:port` 或 `ws://host:port`。
@@ -98,9 +98,9 @@ admins: [10001]           # 可执行管理指令的 QQ 号
 | 指令 | 作用 |
 |---|---|
 | `/在线人数` | 查询当前在线玩家 |
-| `/申请白名单 <游戏名>` | 申请绑定白名单；管理员可 `qq:<QQ号> <游戏名>` 代绑 |
-| `/查询白名单` | 查询自己的绑定；管理员可用 `id:<游戏名>`、`qq:<QQ号>` |
-| `/删除白名单 <游戏名>` | 删除自己的绑定；管理员可用 `id:<游戏名>`、`qq:<QQ号> <游戏名>` |
+| `/申请白名单 <游戏名>` | 申请绑定白名单；管理员可 `user:<账号> <游戏名>` 代绑 |
+| `/查询白名单` | 查询自己的绑定；管理员可用 `id:<游戏名>`、`user:<账号>` |
+| `/删除白名单 <游戏名>` | 删除自己的绑定；管理员可用 `id:<游戏名>`、`user:<账号> <游戏名>` |
 | `/status`、`/tps`、`/状态` | TPS、MSPT、内存与运行状态 |
 | `/cmd <指令>`、`/console`、`/执行` | 管理员远程执行服务器指令 |
 | `/avatar <玩家名>`、`/头像 <玩家名>` | 查询玩家头像 |
@@ -113,8 +113,8 @@ admins: [10001]           # 可执行管理指令的 QQ 号
 |---|---|
 | `/plumbot reload` | 热重载配置、字体资源与敏感词库 |
 | `/plumbot status` | 查看 Bot 与数据库状态 |
-| `/plumbot bind query <游戏名\|qq:QQ号>` | 查询绑定（游戏内支持直接填玩家名） |
-| `/plumbot bind add <QQ号> <游戏名>` | 强制绑定 |
+| `/plumbot bind query <游戏名\|user:账号>` | 查询绑定（游戏内支持直接填玩家名） |
+| `/plumbot bind add <账号> <游戏名>` | 强制绑定 |
 | `/plumbot bind remove <游戏名>` | 解绑并移出白名单 |
 | `/plumbot render doctor` | 诊断渲染环境与 `PW_` 错误码 |
 | `/plumbot render install [--force]` | 下载并安装 Chromium |
@@ -137,7 +137,7 @@ admins: [10001]           # 可执行管理指令的 QQ 号
 |---|---|
 | `server.name` | 状态卡片与跨服消息中显示的服务器名 |
 | `bot.type` | `onebot` 或 `miraimc`，对应 `bot.onebot.*` / `bot.miraimc.*` |
-| `groups` / `admins` / `command.*` | 响应的群、管理员 QQ、指令前缀与触发词 |
+| `groups` / `admins` / `command.*` | 响应的群、管理员账号、指令前缀与触发词 |
 | `feature.*` | 功能开关：消息转发、白名单、进退服通知、状态、远程控制台 |
 | `render.*` | 出图开关 `render.outputs.<功能>`、引擎、文本样式、头像缓存 |
 | `filter.*` | 敏感词动作、云端词库地址、本地补充与豁免词 |

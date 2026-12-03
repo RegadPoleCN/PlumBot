@@ -14,6 +14,10 @@
 - 截图保留固定预算（`RenderBudget.RESERVED_SHOT_MS = 600` ms），稳定化与字体等待只能花「剩余额度减去保底」的部分；出图日志新增分阶段耗时（`page= / font= / settle= / shot=`）。
 - `render.playwright.render_timeout_ms` 默认值由 3500 调整为 4000，新增 `font_prewarm`（默认 `true`）与 `font_wait_ms`（默认 `2000`）。
 - 渲染日志分级：每图只保留一行 INFO（`出图完成（WxH，字体 ready）`），分阶段耗时（`page= / font= / settle= / shot= / total=`）与字体预热注册明细（样式 KB / 注册耗时）改为 DEBUG，避免逐图刷屏。
+- **破坏性变更：标识类型 String 化**——公开 API（`PlumBotAPI` / `BotEvents` / `IBot` / `IDatabase`）的群号与账号 ID 由 `Long` 改为 `String`；`PlatformConfig.getLongList` 由 `getId` / `getIdList` 取代，新增 `BotIds.normalize` 与 128 字符上限。
+- **配置升级到 `config_version: 3`**——`groups` / `admins` / `feature.remote_console.groups` / `bot.miraimc.botId` 统一写成字符串，旧配置在启动时自动迁移一次。
+- **数据库**——MySQL 的 `binding.user_id` 由 `VARCHAR(64)` 改为 `TEXT`；启动时幂等探测并执行 `ALTER`，已有超长 ID 可正常保存。
+- **文案与指令**——绑定相关指令前缀 `qq:` 改为 `user:`，面向用户的「QQ」措辞统一为「账号」。
 
 ## [3.0.0] - 2026-12-02
 
