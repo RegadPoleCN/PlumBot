@@ -7,6 +7,10 @@ import org.spongepowered.configurate.yaml.NodeStyle
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader
 import java.io.File
 import java.io.StringReader
+import java.util.logging.Handler
+import java.util.logging.Level
+import java.util.logging.LogRecord
+import java.util.logging.Logger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -62,6 +66,44 @@ class StringIdConfigMigrationTest {
         assertEquals(listOf("10000"), root.node("groups").childrenList().map { it.string })
         assertEquals(listOf("10000"), root.node("admins").childrenList().map { it.string })
         assertEquals(listOf("10000"), root.node("feature", "remote_console", "groups").childrenList().map { it.string })
+    }
+
+    @Test
+    fun `空与超长项被移除并逐项告警`() {
+        val tooLong = "1".repeat(129)
+        val file = tempConfig(
+            """
+            config_version: 2
+            groups:
+                - ""
+                - "  "
+                - "$tooLong"
+                - 10000
+            """.trimIndent()
+        )
+        val logger = Logger.getLogger("PlumBot")
+        val records = mutableListOf<LogRecord>()
+        val handler = object : Handler() {
+            override fun publish(record: LogRecord) { records += record }
+            override fun flush() {}
+            override fun close() {}
+        }
+        val previousLevel = logger.level
+        logger.addHandler(handler)
+        logger.level = Level.ALL
+        try {
+            assertTrue(ConfigMigrator.completeMissingDefaults(file, "/config.yml"))
+        } finally {
+            logger.removeHandler(handler)
+            logger.level = previousLevel
+        }
+
+        val messages = records.map { it.message }
+        assertTrue(messages.any { it.contains("groups") && it.contains("第 1 项") && it.contains("为空") }, messages.toString())
+        assertTrue(messages.any { it.contains("第 2 项") && it.contains("为空") }, messages.toString())
+        assertTrue(messages.any { it.contains("第 3 项") && it.contains("超过 128") }, messages.toString())
+        assertTrue(messages.any { it.contains("迁移前 4 项") && it.contains("迁移后 1 项") }, messages.toString())
+        assertEquals(listOf("10000"), load(file).node("groups").childrenList().map { it.string })
     }
 
     @Test

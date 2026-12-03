@@ -3,6 +3,7 @@
 
 package me.regadpole.plumbot.internal.config
 
+import java.util.logging.Logger
 import me.regadpole.plumbot.api.BotIds
 import me.regadpole.plumbot.config.BotConfigIds
 import org.spongepowered.configurate.CommentedConfigurationNode
@@ -12,10 +13,12 @@ import org.spongepowered.configurate.CommentedConfigurationNode
  * 一致的归一化（trim、纯数字去前导零、全零保留 "0"）。
  *
  * 只处理四类键：groups / admins / feature.remote_console.groups / bot.miraimc.botId；
- * 空项与超长项从列表中移除（启动时 [me.regadpole.plumbot.config.BotIdGuard] 会对未迁移的
- * 同类问题给出告警）。无变化时返回 false，保证重复执行幂等。
+ * 空项与超长项从列表中移除并逐项 WARN（记录路径、序号、原因与迁移前后数量，不打印账号列表）。
+ * 无变化时返回 false，保证重复执行幂等。
  */
 internal object StringIdConfigMigration : ConfigMigration {
+
+    private val logger: Logger = Logger.getLogger("PlumBot")
 
     override val fromVersion: Int = 2
 
@@ -36,8 +39,26 @@ internal object StringIdConfigMigration : ConfigMigration {
         if (children.isEmpty()) return false
 
         val before = children.map { it.raw() }
-        val after = before.mapNotNull { raw ->
-            if (raw == null) null else BotIds.normalize(raw.toString())
+        val after = mutableListOf<String>()
+        val removed = mutableListOf<Pair<Int, String>>()
+        before.forEachIndexed { index, raw ->
+            val normalized = raw?.let { BotIds.normalize(it.toString()) }
+            if (normalized == null) {
+                val reason = when {
+                    raw == null || raw.toString().isBlank() -> "为空"
+                    raw.toString().trim().length > BotIds.MAX_ID_LENGTH -> "超过 ${BotIds.MAX_ID_LENGTH} 个字符"
+                    else -> "无法归一化"
+                }
+                removed += (index + 1) to reason
+            } else {
+                after += normalized
+            }
+        }
+        removed.forEach { (position, reason) ->
+            logger.warning(
+                "[PlumBot] 配置迁移 ${path.joinToString(".")} 第 $position 项$reason，已移除" +
+                    "（迁移前 ${before.size} 项，迁移后 ${after.size} 项）"
+            )
         }
 
         // 只有「全部原本就是字符串且归一化后完全一致」才算无需改写；数字节点必须落成字符串。
@@ -47,6 +68,7 @@ internal object StringIdConfigMigration : ConfigMigration {
         }
         if (unchanged) return false
 
+        logger.info("[PlumBot] 配置迁移 " + path.joinToString(".") + "：" + before.size + " -> " + after.size + " 项")
         node.set(after)
         return true
     }

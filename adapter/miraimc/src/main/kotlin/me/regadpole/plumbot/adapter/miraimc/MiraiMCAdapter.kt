@@ -146,9 +146,14 @@ class MiraiMCAdapter(
             context.log(LogLevel.WARN, "[MiraiMC] 群号不是数字，@ 消息未发送：$targetId")
             return
         }
+        val uid = userId.toLegacyLongOrNull()
+        if (uid == null) {
+            context.log(LogLevel.WARN, "[MiraiMC] 用户号不是数字，@ 消息未发送：$userId")
+            return
+        }
         runCatching {
             val group = bot.getGroup(gid)
-            group.sendMessageMirai("[mirai:at:$userId] $message")
+            group.sendMessageMirai("[mirai:at:$uid] $message")
         }.onFailure { e ->
             context.log(LogLevel.WARN, "[MiraiMC] 发送群 @ 消息失败 ($targetId): ${e.message}")
         }

@@ -58,7 +58,12 @@ class BindRemoveCommand(service: BotCommandService) : AbstractWhitelistCommand(s
             }
 
             if (trimmedMessage.startsWith("user:")) {
-                val parts = trimmedMessage.removePrefix("user:").trim().split(Regex("""\s+"""))
+                val raw = trimmedMessage.removePrefix("user:").trim()
+                if (raw.isEmpty()) {
+                    service.sendIdInvalid(groupId, raw)
+                    return
+                }
+                val parts = raw.split(Regex("""\s+"""))
                 if (parts.size != 2) {
                     service.sendWrongUsage(groupId)
                     return
@@ -67,7 +72,7 @@ class BindRemoveCommand(service: BotCommandService) : AbstractWhitelistCommand(s
                 val playerName = parts[1]
                 val targetQq = BotIds.normalize(targetQqStr)
                 if (targetQq == null) {
-                    service.sendWrongUsage(groupId)
+                    service.sendIdInvalid(groupId, targetQqStr)
                     return
                 }
                 val userBinds = DatabaseProvider.getBindByUser(targetQq)

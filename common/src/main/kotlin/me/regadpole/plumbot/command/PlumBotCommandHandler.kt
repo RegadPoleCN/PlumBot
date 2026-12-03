@@ -4,6 +4,7 @@
 package me.regadpole.plumbot.command
 
 import me.regadpole.plumbot.api.BotIds
+import me.regadpole.plumbot.config.Messages
 import me.regadpole.plumbot.bot.BotProvider
 import me.regadpole.plumbot.database.DatabaseProvider
 import me.regadpole.plumbot.internal.HealthCounters
@@ -151,7 +152,7 @@ class PlumBotCommandHandler(
             val rawId = target.removePrefix("user:")
             val qq = BotIds.normalize(rawId)
             if (qq == null) {
-                output.send(error("[PlumBot] 无效的账号: $rawId"))
+                output.send(error(Messages.idInvalid.replace("%id%", rawId.trim()).replace("%max%", BotIds.MAX_ID_LENGTH.toString())))
                 return
             }
             val binds = DatabaseProvider.getBindByUser(qq)
@@ -168,7 +169,7 @@ class PlumBotCommandHandler(
 
     private fun bindRemove(output: CommandOutput, subArgs: List<String>) {
         if (subArgs.size < 2) {
-            output.send(usage("/plumbot bind remove <游戏名>"))
+            output.send(usage("/plumbot bind remove <玩家名>"))
             return
         }
         val playerName = subArgs[1]
@@ -191,13 +192,13 @@ class PlumBotCommandHandler(
         }
         val rawId = subArgs[1]
         if (rawId.isBlank() || rawId.trim().length > BotIds.MAX_ID_LENGTH) {
-            output.send(error("[PlumBot] 账号 ${rawId.trim()} 无效：不能为空或超过 ${BotIds.MAX_ID_LENGTH} 个字符。"))
+            output.send(error(Messages.idInvalid.replace("%id%", rawId.trim()).replace("%max%", BotIds.MAX_ID_LENGTH.toString())))
             return
         }
         val qq = BotIds.normalize(rawId)
         val playerName = subArgs[2]
         if (qq == null) {
-            output.send(error("[PlumBot] 无效的账号: $rawId"))
+            output.send(error(Messages.idInvalid.replace("%id%", rawId.trim()).replace("%max%", BotIds.MAX_ID_LENGTH.toString())))
             return
         }
         if (!PlayerNameRules.isValid(playerName)) {
@@ -368,7 +369,7 @@ class PlumBotCommandHandler(
         output.send(helpLine("/plumbot status", "查看当前 Bot 与数据库状态"))
         output.send(helpLine("/plumbot bind query <玩家名|user:账号>", "查询白名单绑定"))
         output.send(helpLine("/plumbot bind add <账号> <玩家名>", "管理员强制绑定"))
-        output.send(helpLine("/plumbot bind remove <游戏名>", "管理员解绑并移出白名单"))
+        output.send(helpLine("/plumbot bind remove <玩家名>", "管理员解绑并移出白名单"))
         output.send(helpLine("/plumbot render doctor", "诊断 Playwright 渲染环境"))
         output.send(helpLine("/plumbot render install [--force]", "下载并安装 Chromium"))
         output.send(helpLine("/plumbot render stats", "查看渲染出图/降级/失败的分类计数"))

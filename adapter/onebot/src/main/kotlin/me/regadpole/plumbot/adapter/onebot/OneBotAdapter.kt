@@ -13,6 +13,7 @@ import me.regadpole.plumbot.api.platform.PlatformContext
 import me.regadpole.plumbot.bot.AbstractBotAdapter
 import me.regadpole.plumbot.internal.LogLevel
 import me.regadpole.plumbot.api.toLegacyLongOrNull
+import me.regadpole.plumbot.config.getGroups
 import me.regadpole.plumbot.listener.DefaultBotHandler
 import top.alazeprt.aonebot.action.GetGroupInfo
 import top.alazeprt.aonebot.action.GetGroupMemberInfo
@@ -195,13 +196,16 @@ class OneBotAdapter(
 
     override fun sendGroupMsgAt(targetId: String, userId: String, message: String) {
         val gid = targetId.toLegacyLongOrNull()
-        val uid = userId.toLegacyLongOrNull()
-        if (gid == null || uid == null) {
-            log(LogLevel.WARN, "[OneBot] 群号或用户号不是数字，@ 消息未发送：$targetId / $userId")
+        if (gid == null) {
+            log(LogLevel.WARN, "[OneBot] 群号不是数字，@ 消息未发送：$targetId")
+            return
+        }
+        val at = OneBotSegmentBuilder.at(userId) ?: run {
+            log(LogLevel.WARN, "[OneBot] 用户号不是数字，@ 消息未发送：$userId")
             return
         }
         val segments = OneBotSegmentBuilder.buildArray(
-            OneBotSegmentBuilder.at(uid),
+            at,
             OneBotSegmentBuilder.text(" $message")
         )
         try {
@@ -229,7 +233,7 @@ class OneBotAdapter(
     }
 
     override fun preloadGroupCaches() {
-        context.config.getIdList("groups").forEach { groupId ->
+        context.config.getGroups().forEach { groupId ->
             val gid = groupId.toLegacyLongOrNull()
             if (gid == null) {
                 log(LogLevel.WARN, "[OneBot] 群号不是数字，已跳过缓存预热：$groupId")

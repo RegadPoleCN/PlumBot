@@ -76,7 +76,7 @@ class BindApplyCommand(service: BotCommandService) : AbstractWhitelistCommand(se
                     }
                     val targetUserId = BotIds.normalize(targetUserIdStr)
                     if (targetUserId == null) {
-                        service.sendWrongUsage(groupId)
+                        service.sendIdInvalid(groupId, targetUserIdStr)
                         return
                     }
                     // 管理员代绑：**唯一**需要校验的路径。

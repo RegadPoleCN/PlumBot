@@ -174,11 +174,11 @@ class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHan
             listOf(
                 "PlumBot 帮助",
                 $$"%cmdprefix%$list   - 查看在线人数",
-                $$"%cmdprefix%$addBind <游戏名>   - 申请白名单",
-                $$"%cmdprefix%$deleteBind <游戏名>   - 移除白名单",
+                $$"%cmdprefix%$addBind <玩家名>   - 申请白名单",
+                $$"%cmdprefix%$deleteBind <玩家名>   - 移除白名单",
                 $$"%cmdprefix%$queryBind   - 查询自己申请的所有白名单",
                 $$"%cmdprefix%$status   - 查看服务器性能与状态",
-                $$"%cmdprefix%$avatar <游戏名>   - 查看玩家头像",
+                $$"%cmdprefix%$avatar <玩家名>   - 查看玩家头像",
                 $$"%cmdprefix%$remote_console <指令>   - [管理员] 远程执行控制台指令"
             )
         }

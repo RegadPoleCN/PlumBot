@@ -53,6 +53,10 @@ class BotProviderLifecycleTest {
         assertTrue(fresh.doShutdownCalled, "加载失败必须释放半初始化的新实例（连接/协程作用域）")
         assertFalse(old.doShutdownCalled, "失败清理不得误关仍在服务的旧实例")
         assertNull(BotProvider.getBot(), "失败后不得留下指向失败实例的引用")
+        assertTrue(
+            context.logs.any { it.startsWith("ERROR") && it.contains("Failed to load bot") },
+            "加载失败必须留下 ERROR 日志，实际：" + context.logs
+        )
     }
 
     @Test

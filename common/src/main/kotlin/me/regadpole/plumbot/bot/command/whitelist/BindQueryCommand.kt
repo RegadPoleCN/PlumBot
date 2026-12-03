@@ -51,7 +51,7 @@ class BindQueryCommand(service: BotCommandService) : AbstractWhitelistCommand(se
                     val argStr = trimmedMessage.removePrefix("user:").trim()
                     val arg = BotIds.normalize(argStr)
                     if (arg == null) {
-                        service.sendWrongUsage(groupId)
+                        service.sendIdInvalid(groupId, argStr)
                         return
                     }
                     val wl = DatabaseProvider.getBindByUser(arg)

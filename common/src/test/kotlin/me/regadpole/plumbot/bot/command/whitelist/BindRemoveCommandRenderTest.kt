@@ -3,6 +3,7 @@
 
 package me.regadpole.plumbot.bot.command.whitelist
 
+import me.regadpole.plumbot.api.BotIds
 import me.regadpole.plumbot.api.bot.BotAdapterMetadata
 import me.regadpole.plumbot.api.bot.BotCapability
 import me.regadpole.plumbot.api.bot.BotHandler
@@ -68,6 +69,7 @@ class BindRemoveCommandRenderTest {
         savedTemplates["bindTimeLine"] = Messages.bindTimeLine
         savedTemplates["bindLimitLine"] = Messages.bindLimitLine
         savedTemplates["bindPlayersLine"] = Messages.bindPlayersLine
+        savedTemplates["idInvalid"] = Messages.idInvalid
 
         // 用确定性模板替换 messages.yml 的默认占位符，让断言能直接核对"卡片正文"。
         Messages.playerAddBind = "已添加 %target_player%"
@@ -79,6 +81,7 @@ class BindRemoveCommandRenderTest {
         Messages.bindTimeLine = "绑定于 %bind_time%"
         Messages.bindLimitLine = "上限 %limit%"
         Messages.bindPlayersLine = "名单 %players%"
+        Messages.idInvalid = "账号[%id%]无效，上限%max%"
 
         database = InMemoryDatabase()
         DatabaseProvider.start(database)
@@ -98,6 +101,7 @@ class BindRemoveCommandRenderTest {
         Messages.bindTimeLine = savedTemplates.getValue("bindTimeLine")
         Messages.bindLimitLine = savedTemplates.getValue("bindLimitLine")
         Messages.bindPlayersLine = savedTemplates.getValue("bindPlayersLine")
+        Messages.idInvalid = savedTemplates.getValue("idInvalid")
     }
 
     @Test
@@ -253,6 +257,37 @@ class BindRemoveCommandRenderTest {
 
         assertEquals(listOf("3003"), database.bindings.map { it.userId }, "写入数据库的应是归一化账号")
         assertTrue(bot.sentMessages.single().contains("共 1 条"), "卡片统计应能查到刚写入的绑定")
+    }
+
+    @Test
+    fun `管理员查询超长账号时回复 idInvalid 模板而不是用法错误`() {
+        context.set("admins", listOf(userId))
+        val tooLong = "9".repeat(BotIds.MAX_ID_LENGTH + 1)
+
+        BindQueryCommand(BotCommandService(context, bot)).execute("user:$tooLong", groupId, userId)
+
+        assertEquals(listOf("账号[$tooLong]无效，上限${BotIds.MAX_ID_LENGTH}"), bot.sentMessages)
+        assertTrue(database.bindings.isEmpty(), "非法账号不得触发任何绑定查询写入")
+    }
+
+    @Test
+    fun `管理员删除空账号时回复 idInvalid 模板`() {
+        context.set("admins", listOf(userId))
+
+        BindRemoveCommand(BotCommandService(context, bot)).execute("user:", groupId, userId)
+
+        assertEquals(listOf("账号[]无效，上限${BotIds.MAX_ID_LENGTH}"), bot.sentMessages)
+    }
+
+    @Test
+    fun `管理员代绑超长账号时回复 idInvalid 模板且不写库`() {
+        context.set("admins", listOf(userId))
+        val tooLong = "9".repeat(BotIds.MAX_ID_LENGTH + 1)
+
+        BindApplyCommand(BotCommandService(context, bot)).execute("$tooLong Steve", groupId, userId)
+
+        assertEquals(listOf("账号[$tooLong]无效，上限${BotIds.MAX_ID_LENGTH}"), bot.sentMessages)
+        assertTrue(database.bindings.isEmpty(), "非法账号不得落库")
     }
 
     private fun seed(vararg names: String) {

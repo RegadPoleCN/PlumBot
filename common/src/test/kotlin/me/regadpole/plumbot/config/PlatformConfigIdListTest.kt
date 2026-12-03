@@ -4,6 +4,8 @@
 package me.regadpole.plumbot.config
 
 import me.regadpole.plumbot.api.platform.PlatformConfig
+import org.spongepowered.configurate.yaml.YamlConfigurationLoader
+import java.io.StringReader
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -30,6 +32,31 @@ class PlatformConfigIdListTest {
         assertEquals("10000", config.getId("groups"))
         assertNull(stub(emptyMap()).getId("groups"))
         assertNull(stub(mapOf("groups" to "   ")).getId("groups"))
+    }
+
+    private fun yamlConfig(yaml: String): PlatformConfig {
+        val node = YamlConfigurationLoader.builder()
+            .source { StringReader(yaml).buffered() }
+            .build()
+            .load()
+        return YamlConfigurator(node)
+    }
+
+    @Test
+    fun `真实 YAML 的 getIdList 过滤空项与超长项`() {
+        val tooLong = "1".repeat(129)
+        val config = yamlConfig(
+            """
+            groups:
+                - ""
+                - "  "
+                - "$tooLong"
+                - 10000
+                - "010001"
+            """.trimIndent()
+        )
+
+        assertEquals(listOf("10000", "10001"), config.getIdList("groups"))
     }
 
     @Test

@@ -8,7 +8,9 @@ import me.dreamvoid.miraimc.velocity.event.group.member.MiraiMemberJoinEvent
 import me.dreamvoid.miraimc.velocity.event.group.member.MiraiMemberLeaveEvent
 import me.dreamvoid.miraimc.velocity.event.message.passive.MiraiGroupMessageEvent
 import me.regadpole.plumbot.PlumBot
+import me.regadpole.plumbot.api.BotIds
 import me.regadpole.plumbot.adapter.miraimc.MiraiCodeParser
+import me.regadpole.plumbot.adapter.miraimc.MiraiGroupRouter
 import me.regadpole.plumbot.bot.BotEventDispatcher
 import me.regadpole.plumbot.bot.BotProvider
 import me.regadpole.plumbot.config.isInteropGroup
@@ -17,15 +19,14 @@ class VelocityMiraiMCListener(private val plugin: PlumBot) {
 
     @Subscribe
     fun onGroupMessage(event: MiraiGroupMessageEvent) {
-        if (!plugin.config.isInteropGroup(event.groupID.toString())) return
+        val groupId = MiraiGroupRouter.route(event.groupID) { plugin.config.isInteropGroup(it) } ?: return
 
         val rawMessage = event.message
-        val groupId = event.groupID.toString()
-        val senderId = event.senderID.toString()
+        val senderId = BotIds.normalize(event.senderID.toString()) ?: return
         plugin.platform.scheduler.runAsync {
             val bot = BotProvider.getBot()
             val parsedMessage = MiraiCodeParser.parse(rawMessage) { targetQq ->
-                bot?.getGroupUserCard(groupId, targetQq.toString()) ?: targetQq.toString()
+                bot?.getGroupUserCard(groupId, targetQq) ?: targetQq
             }
             BotEventDispatcher.dispatchGroupMessage(parsedMessage, groupId, senderId)
         }
@@ -33,10 +34,8 @@ class VelocityMiraiMCListener(private val plugin: PlumBot) {
 
     @Subscribe
     fun onGroupDecrease(event: MiraiMemberLeaveEvent) {
-        if (!plugin.config.isInteropGroup(event.groupID.toString())) return
-
-        val groupId = event.groupID.toString()
-        val memberId = event.targetID.toString()
+        val groupId = MiraiGroupRouter.route(event.groupID) { plugin.config.isInteropGroup(it) } ?: return
+        val memberId = BotIds.normalize(event.targetID.toString()) ?: return
         plugin.platform.scheduler.runAsync {
             BotEventDispatcher.dispatchUserDecrease(groupId, memberId)
         }
@@ -44,10 +43,8 @@ class VelocityMiraiMCListener(private val plugin: PlumBot) {
 
     @Subscribe
     fun onGroupIncrease(event: MiraiMemberJoinEvent) {
-        if (!plugin.config.isInteropGroup(event.groupID.toString())) return
-
-        val groupId = event.groupID.toString()
-        val memberId = event.newMemberID.toString()
+        val groupId = MiraiGroupRouter.route(event.groupID) { plugin.config.isInteropGroup(it) } ?: return
+        val memberId = BotIds.normalize(event.newMemberID.toString()) ?: return
         // 进群失效"不在群内"的负缓存，与退群对称，统一走中心分发点。
         plugin.platform.scheduler.runAsync {
             BotEventDispatcher.dispatchUserIncrease(groupId, memberId)

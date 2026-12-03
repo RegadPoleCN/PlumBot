@@ -15,8 +15,10 @@ import me.regadpole.plumbot.api.platform.PlatformType
 import net.kyori.adventure.text.Component
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -72,5 +74,25 @@ class MiraiMCAdapterStartTest {
         assertEquals(BotState.FAILED, adapter.state, "启动失败必须落到 FAILED，而不是停在 CONNECTING")
         assertTrue(ctx.logs.any { it.first == LogLevel.INFO && it.second.contains("FAILED") },
             "状态迁移应有 FAILED 记录，实际：" + ctx.logs)
+    }
+
+    @Test
+    fun `at message with non numeric user id is rejected before touching the bot`() {
+        val ctx = RecordingContext()
+        val adapter = MiraiMCAdapter(ctx, BotAdapterMetadata(type = "miraimc", displayName = "MiraiMC"))
+        val running = MiraiMCAdapter::class.java.getDeclaredField("isRunning").apply { isAccessible = true }
+            .get(adapter) as AtomicBoolean
+        running.set(true)
+
+        adapter.sendGroupMsgAt("10000", "not-a-number", "hi")
+
+        assertTrue(
+            ctx.logs.any { it.first == LogLevel.WARN && it.second.contains("用户号不是数字") },
+            "非数字 userId 必须 WARN，实际：" + ctx.logs
+        )
+        assertFalse(
+            ctx.logs.any { it.second.contains("发送群 @ 消息失败") },
+            "必须在触碰 bot 之前返回，不应产生发送失败日志：" + ctx.logs
+        )
     }
 }

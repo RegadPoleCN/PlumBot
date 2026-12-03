@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import me.regadpole.plumbot.api.BotIds
 import me.regadpole.plumbot.api.bot.IBot
 import me.regadpole.plumbot.config.Messages
 import me.regadpole.plumbot.config.isAdminId
@@ -550,6 +551,16 @@ class BotCommandService(
 
     fun sendWrongUsage(groupId: String) {
         sendBindMessage(groupId, Messages.wrongUsage)
+    }
+
+    /** 账号参数为空或超过 [BotIds.MAX_ID_LENGTH]：渲染统一模板，避免各命令各写一份文案。 */
+    fun sendIdInvalid(groupId: String, rawId: String) {
+        sendBindTemplate(
+            groupId,
+            Messages.idInvalid,
+            "%id%" to rawId.trim(),
+            "%max%" to BotIds.MAX_ID_LENGTH.toString()
+        )
     }
 
     fun sendRawMessage(groupId: String, message: String, pic: Boolean = false) {

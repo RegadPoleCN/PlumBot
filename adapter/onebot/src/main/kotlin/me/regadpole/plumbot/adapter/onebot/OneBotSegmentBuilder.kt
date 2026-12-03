@@ -6,6 +6,7 @@ package me.regadpole.plumbot.adapter.onebot
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import java.util.Base64
+import me.regadpole.plumbot.api.toLegacyLongOrNull
 
 /**
  * 构建 OneBot 协议标准的 JSON 消息段数组（Segment Array），
@@ -20,11 +21,14 @@ object OneBotSegmentBuilder {
         })
     }
 
-    fun at(userId: Long): JsonObject = JsonObject().apply {
-        addProperty("type", "at")
-        add("data", JsonObject().apply {
-            addProperty("qq", userId.toString())
-        })
+    fun at(userId: String): JsonObject? {
+        val qq = userId.toLegacyLongOrNull() ?: return null
+        return JsonObject().apply {
+            addProperty("type", "at")
+            add("data", JsonObject().apply {
+                addProperty("qq", qq.toString())
+            })
+        }
     }
 
     fun atAll(): JsonObject = JsonObject().apply {

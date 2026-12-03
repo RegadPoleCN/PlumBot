@@ -58,24 +58,29 @@ class MySQL(node: ConfigurationNode) :
     override fun ensureWideUserIdColumn() {
         runCatching {
             dataSource.connection.use { conn ->
-                val dataType = readUserIdDataType(conn) ?: return@use
+                val column = readUserIdColumn(conn) ?: return@use
+                val dataType = column.dataType
                 val hasIndex = hasUserIdIndex(conn)
                 if (!WideUserIdSql.shouldAlter(dataType, hasIndex)) {
                     if (!WideUserIdSql.isText(dataType)) {
                         System.err.println(
-                            "[PlumBot-DB] $BINDING_TABLE_NAME.user_id 上存在索引，跳过 TEXT 迁移以免撞 MySQL ERROR 1170；" +
+                            "[PlumBot-DB] $BINDING_TABLE_NAME.user_id 当前类型=$dataType，最大长度=${column.maxLength ?: "不适用"}，" +
+                                "且列上存在索引，跳过 TEXT 迁移以免撞 MySQL ERROR 1170；" +
                                 "请确认该索引是否可删除后手工迁移。"
                         )
                     }
                     return@use
                 }
+                System.err.println(
+                    "[PlumBot-DB] $BINDING_TABLE_NAME.user_id 当前类型=$dataType，最大长度=${column.maxLength ?: "不适用"}，开始迁移为 TEXT。"
+                )
                 conn.createStatement().use { st ->
                     st.executeUpdate(WideUserIdSql.alterStatement(BINDING_TABLE_NAME))
                 }
             }
         }.onFailure { error ->
             val stillNotText = runCatching {
-                dataSource.connection.use { conn -> readUserIdDataType(conn)?.let { !WideUserIdSql.isText(it) } ?: false }
+                dataSource.connection.use { conn -> readUserIdColumn(conn)?.let { !WideUserIdSql.isText(it.dataType) } ?: false }
             }.getOrDefault(false)
             if (stillNotText) {
                 System.err.println(
@@ -85,13 +90,19 @@ class MySQL(node: ConfigurationNode) :
         }
     }
 
-    private fun readUserIdDataType(connection: java.sql.Connection): String? =
+    private data class UserIdColumn(val dataType: String, val maxLength: Long?)
+
+    private fun readUserIdColumn(connection: java.sql.Connection): UserIdColumn? =
         connection.createStatement().use { st ->
             st.executeQuery(
-                "SELECT DATA_TYPE FROM information_schema.columns " +
+                "SELECT DATA_TYPE, CHARACTER_MAXIMUM_LENGTH FROM information_schema.columns " +
                     "WHERE table_schema = DATABASE() AND table_name = '$BINDING_TABLE_NAME' " +
                     "AND column_name = 'user_id'"
-            ).use { rs -> if (rs.next()) rs.getString(1) else null }
+            ).use { rs ->
+                if (!rs.next()) return@use null
+                val maxLength = rs.getLong(2).takeUnless { rs.wasNull() }
+                UserIdColumn(rs.getString(1), maxLength)
+            }
         }
 
     private fun hasUserIdIndex(connection: java.sql.Connection): Boolean =

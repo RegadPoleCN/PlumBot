@@ -24,7 +24,7 @@ object MiraiCodeParser {
         63 to "凋谢", 64 to "嘴唇", 65 to "爱心", 66 to "心碎", 67 to "蛋糕", 68 to "闪电", 69 to "炸弹"
     )
 
-    fun parse(rawMessage: String, cardResolver: (Long) -> String): String {
+    fun parse(rawMessage: String, cardResolver: (String) -> String): String {
         val result = MIRAI_TAG_REGEX.replace(rawMessage) { match ->
             val type = match.groupValues[1].lowercase()
             val param = match.groupValues.getOrNull(2) ?: ""
@@ -34,8 +34,7 @@ object MiraiCodeParser {
                     if (param.equals("all", ignoreCase = true)) {
                         "@全体成员"
                     } else {
-                        val targetQq = param.toLongOrNull()
-                        val card = targetQq?.let { cardResolver(it) }
+                        val card = cardResolver(param)
                         if (!card.isNullOrBlank()) "@$card" else "@$param"
                     }
                 }
