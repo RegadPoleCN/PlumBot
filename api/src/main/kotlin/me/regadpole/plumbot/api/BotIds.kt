@@ -7,7 +7,7 @@ package me.regadpole.plumbot.api
  * 平台账号 ID 的字符串语义与归一化工具。
  *
  * **为什么不是 Long**：QQ 号是 64 位整数，但 KOOK 等平台的用户/频道 ID 超出 signed long
- * 上限（Koook 的 ID 可达 1.84e19），用 `Long` 会在解析层静默截断或溢出。因此 PlumBot 的
+ * 上限（KOOK 的 ID 可达 1.84e19），用 `Long` 会在解析层静默截断或溢出。因此 PlumBot 的
  * 公开契约统一使用平台字符串 ID（[botId]、groupId、userId 等），由各适配器负责与平台 SDK
  * 的原生类型相互转换。
  *
@@ -22,7 +22,7 @@ package me.regadpole.plumbot.api
 @PublicApi
 object BotIds {
 
-    /** 单个平台 ID 的最大长度（也是数据库列宽）；超长会被 [normalize] 拒绝。 */
+    /** 单个平台 ID 的最大长度（应用层上限）；超长会被 [normalize] 拒绝。 */
     const val MAX_ID_LENGTH: Int = 128
 
     /** 按类 KDoc 的归一化规则处理一个平台 ID；非法输入返回 `null`。 */

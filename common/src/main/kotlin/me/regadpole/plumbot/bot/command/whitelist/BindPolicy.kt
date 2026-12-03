@@ -31,7 +31,7 @@ class BindPolicy(private val service: BotCommandService) {
      * 尝试为 [userId] 写入角色名 [playerName] 的绑定。
      *
      * @param bypassLimit 是否跳过名额上限（对应 `feature.bind.adminBypass`，仅管理员路径可置 true）
-     * @param sourceGroup 写入发生在哪个 QQ 群：群内路径传群号，游戏内指令与外部 API 传 `null`；
+     * @param sourceGroup 写入发生在哪个群 / 频道：群内路径传会话 ID，游戏内指令与外部 API 传 `null`；
      *   只有带来源群的绑定会在"该群退群"时被自动解绑
      */
     fun bind(

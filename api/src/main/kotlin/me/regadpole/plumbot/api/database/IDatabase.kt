@@ -62,7 +62,7 @@ interface IDatabase {
     /**
      * 幂等写入，并顺带记录**来源群**。
      *
-     * @param sourceGroup 写入发生在哪个 QQ 群；`null` 表示不是群消息路径（游戏内指令 / 外部 API），
+     * @param sourceGroup 写入发生在哪个群 / 频道；`null` 表示不是群消息路径（游戏内指令 / 外部 API），
      *   这些记录的 `source_group` 列为 NULL，退群时**不会被自动解绑**。
      */
     fun addBindIfAbsent(user: String, name: String, sourceGroup: String?): Boolean =

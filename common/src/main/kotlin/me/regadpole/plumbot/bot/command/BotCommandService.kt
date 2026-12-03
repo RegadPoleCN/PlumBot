@@ -158,7 +158,7 @@ class BotCommandService(
      * 它拦的是"管理员打错 QQ 号，把白名单绑到不存在/无关的账号上"。
      * **不能**被当作"白名单里的 QQ 一定在群内"这一全局保证 —— 游戏内
      * `/plumbot bind add`（`plumbot.admin` 权限）与 `PlumBotAPI.addBinding` 两条写入路径
-     * 在架构上无法查询 QQ 群成员，不经过本方法。
+     * 在架构上无法查询群 / 频道成员，不经过本方法。
      *
      * 行为：
      * - 开关关闭 → 直接放行，**完全不调用** [IBot.checkUserInGroup]（零开销、零阻塞）；

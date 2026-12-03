@@ -16,7 +16,7 @@ import me.regadpole.plumbot.render.RenderRoute
 import java.util.UUID
 
 /**
- * 负责统一桥接游戏内发生的所有事件（玩家聊天、进服、离服、遇难、成就）至 QQ 群。
+ * 负责统一桥接游戏内发生的所有事件（玩家聊天、进服、离服、遇难、成就）至群 / 频道。
  */
 class GameEventBridge(
     private val context: PlatformContext,
