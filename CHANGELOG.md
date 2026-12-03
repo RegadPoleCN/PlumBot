@@ -8,6 +8,8 @@
 - 修复 Playwright 渲染在注入大字体后出图超时（线上表现为 `Timeout 1ms / 68ms exceeded`）：`@font-face` 的 `format` 按真实文件类型输出（此前 `.woff` / `.woff2` 一律声明成 `truetype`，换字体格式必然加载失败），`font-display` 由 `block` 改为 `swap`（block 期间文字不可见，最长约 3 秒）。
 - 字体就绪判定补上 `document.fonts.check()`：`document.fonts.status === 'loaded'` 只说明没有 pending 加载，已声明却从未被触发的 `@font-face` 同样满足它，据此截图会静默回退到系统字体。现在必须字族真的可用才继续，否则按超时路径摘样式出图；判定通过后会记录样式来源（`prewarm` / `installed` / `missing`）与 check 结果，供排查。
 - 修复字体兜底路径：摘除注入的字体样式后最多等待 200ms 让 `document.fonts` 归位，避免 `page.screenshot()` 再次被 Playwright 内部的字体等待阻塞而吃掉截图预算。
+- 修复 String ID 迁移的收尾缺口：绑定指令的空白/超长账号统一回复 `idInvalid` 模板，MiraiMC 的 `@` 消息在用户号非数字时记录 WARN 并放弃发送，配置迁移对空项/超长项逐项告警。
+- 修复 MySQL 宽列迁移诊断：读取 `binding.user_id` 的 `DATA_TYPE` 与 `CHARACTER_MAXIMUM_LENGTH` 并记录日志，旧列宽度可复核（失败仍 fail-open）。
 
 ### Changed
 - Playwright 引擎改为**字体预热**：浏览器上下文创建时注册 init script 注入字体样式，字体加载与模板加载并行；字体变更后本次会话停止预热并回落逐页注入，避免追加第二份几十 MB 脚本。
@@ -19,6 +21,8 @@
 - **配置升级到 `config_version: 3`**——`groups` / `admins` / `feature.remote_console.groups` / `bot.miraimc.botId` 统一写成字符串，旧配置在启动时自动迁移一次。
 - **数据库**——MySQL 的 `binding.user_id` 由 `VARCHAR(64)` 改为 `TEXT`；启动时幂等探测并执行 `ALTER`，已有超长 ID 可正常保存。
 - **文案与指令**——绑定相关指令前缀 `qq:` 改为 `user:`，面向用户的「QQ」措辞统一为「账号」。
+- String ID 边界一致性：`OneBotSegmentBuilder.at` 改为 String 入参并返回 nullable，`MiraiCodeParser.cardResolver` 改为 `(String) -> String`，OneBot 群缓存预加载改走 `getGroups()`，各监听器入口显式 `BotIds.normalize`。
+- 用户可见文案统一使用「玩家名」（README、help、绑定提示）；配置迁移记录每个 ID 列表的长度变化。
 
 ## [3.0.0] - 2026-12-02
 
