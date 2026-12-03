@@ -55,13 +55,23 @@ internal object RenderFontInjector {
         val css = buildString {
             append("@font-face{font-family:'").append(FONT_FAMILY).append("';src:url(data:font/")
             append(format).append(";base64,").append(base64).append("') format('")
-            append(if (format == "otf") "opentype" else "truetype")
-            append("');font-display:block;}")
+            append(cssFormat(format))
+            // swap 而非 block：block 期内文字不可见（最长约 3s），截图抢在字体就绪前就是一张空白字卡；
+            // swap 最坏是系统字体兜底，至少字是可读的。
+            append("');font-display:swap;}")
             // 覆盖模板自身的字体栈；Tailwind 的 font-sans 会作用在具体元素上，故需要 !important
             append("html,body,#app,#render-target,*{font-family:'").append(FONT_FAMILY)
             append("',ui-sans-serif,system-ui,'Noto Sans CJK SC','Microsoft YaHei',sans-serif !important;}")
         }
         return Outcome.Css(css)
+    }
+
+    /** CSS format() 描述符的取值，与 [fontFormat] 的 MIME 子类型是两套名字（otf -> opentype）。 */
+    private fun cssFormat(format: String): String = when (format) {
+        "otf" -> "opentype"
+        "woff" -> "woff"
+        "woff2" -> "woff2"
+        else -> "truetype"
     }
 
     private fun fontFormat(fileName: String): String = when {

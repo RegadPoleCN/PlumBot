@@ -33,6 +33,7 @@ class RenderFontInjectorTest {
         assertTrue(outcome.text.contains("data:font/ttf;base64,"), "应以 data URL 内嵌")
         assertTrue(outcome.text.contains(RenderFontInjector.FONT_FAMILY), "应声明字体族名")
         assertTrue(outcome.text.contains("format('truetype')"), "TTF 应声明 truetype")
+        assertTrue(outcome.text.contains("font-display:swap"), "不应使用 block（block 期内文字不可见）")
         assertTrue(outcome.text.contains("!important"), "必须覆盖模板自身的字体栈")
     }
 
@@ -89,8 +90,13 @@ class RenderFontInjectorTest {
         assertTrue(cssFor("a.otf").contains("data:font/otf;base64,"))
         assertTrue(cssFor("a.otf").contains("format('opentype')"))
         assertTrue(cssFor("a.woff2").contains("data:font/woff2;base64,"))
+        // format() 与 MIME 子类型是两套名字：woff/woff2 必须声明成自己，
+        // 否则浏览器按声明不匹配直接放弃加载（曾统一写成 truetype，等于换 woff2 必然失败）
+        assertTrue(cssFor("a.woff2").contains("format('woff2')"), "woff2 不应被声明成 truetype")
         assertTrue(cssFor("a.woff").contains("data:font/woff;base64,"))
+        assertTrue(cssFor("a.woff").contains("format('woff')"), "woff 不应被声明成 truetype")
         assertTrue(cssFor("a.ttf").contains("data:font/ttf;base64,"))
+        assertTrue(cssFor("a.ttf").contains("format('truetype')"))
     }
 
     @Test
