@@ -4,6 +4,7 @@
 package me.regadpole.plumbot.adapter.onebot
 
 import me.regadpole.plumbot.bot.BotEventDispatcher
+import me.regadpole.plumbot.config.isInteropGroup
 import me.regadpole.plumbot.task.TaskProviderImpl
 import top.alazeprt.aonebot.event.Listener
 import top.alazeprt.aonebot.event.SubscribeBotEvent
@@ -15,12 +16,12 @@ import top.alazeprt.aonebot.event.notice.GroupMemberIncreaseEvent
 class OneBotListener(private val onebot: OneBotAdapter): Listener {
     @SubscribeBotEvent
     fun onGroupMessage(event: GroupMessageEvent) {
-        if (!onebot.context.config.getLongList("groups").contains(event.groupId)) return
+        if (!onebot.context.config.isInteropGroup(event.groupId.toString())) return
         TaskProviderImpl.submitAsync {
-            val message = OneBotMessageParser.parse(event.jsonMessage, event.groupId) { qq ->
-                onebot.getGroupUserCard(event.groupId, qq)
+            val message = OneBotMessageParser.parse(event.jsonMessage, event.groupId.toString()) { qq ->
+                onebot.getGroupUserCard(event.groupId.toString(), qq)
             }
-            BotEventDispatcher.dispatchGroupMessage(message, event.groupId, event.senderId)
+            BotEventDispatcher.dispatchGroupMessage(message, event.groupId.toString(), event.senderId.toString())
         }
     }
 
@@ -29,20 +30,20 @@ class OneBotListener(private val onebot: OneBotAdapter): Listener {
 
     @SubscribeBotEvent
     fun onGroupMemberDecrease(event: GroupMemberDecreaseEvent) {
-        if (!onebot.context.config.getLongList("groups").contains(event.groupId)) return
+        if (!onebot.context.config.isInteropGroup(event.groupId.toString())) return
         // 成员缓存的失效已收敛到 BotEventDispatcher.dispatchUserDecrease（三端统一），
         // 此处不再自行失效，避免同一件事出现两个实现而再次跑偏。
         TaskProviderImpl.submitAsync {
-            BotEventDispatcher.dispatchUserDecrease(event.groupId, event.userId)
+            BotEventDispatcher.dispatchUserDecrease(event.groupId.toString(), event.userId.toString())
         }
     }
 
     @SubscribeBotEvent
     fun onGroupMemberIncrease(event: GroupMemberIncreaseEvent) {
-        if (!onebot.context.config.getLongList("groups").contains(event.groupId)) return
+        if (!onebot.context.config.isInteropGroup(event.groupId.toString())) return
         // 进群失效"不在群内"的负缓存，与退群对称，统一走中心分发点。
         TaskProviderImpl.submitAsync {
-            BotEventDispatcher.dispatchUserIncrease(event.groupId, event.userId)
+            BotEventDispatcher.dispatchUserIncrease(event.groupId.toString(), event.userId.toString())
         }
     }
 }

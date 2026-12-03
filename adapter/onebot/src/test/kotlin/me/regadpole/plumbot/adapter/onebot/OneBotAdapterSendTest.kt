@@ -30,7 +30,6 @@ private class StubConfig : PlatformConfig {
     override fun getLong(vararg path: String?): Long = 0L
     override fun getInteger(vararg path: String?): Int = 0
     override fun getBoolean(vararg path: String?): Boolean = false
-    override fun getLongList(vararg path: String?): List<Long> = emptyList()
     override fun getStringList(vararg path: String?): List<String?> = emptyList()
     override fun getSubConfig(vararg path: String?): PlatformConfig = this
 }
@@ -77,10 +76,10 @@ class OneBotAdapterSendTest {
         val adapter = newAdapter(ctx)
 
         // 断连窗口：四个文本方法都不得向调用方抛异常（渲染/事件链路无从兜底）。
-        adapter.sendGroupMsg(123L, "hello")
-        adapter.sendUserMsg(456L, "hello")
-        adapter.sendGroupMsgAt(123L, 789L, "hi")
-        adapter.sendGroupMsgAtAll(123L, "hi")
+        adapter.sendGroupMsg("123", "hello")
+        adapter.sendUserMsg("456", "hello")
+        adapter.sendGroupMsgAt("123", "789", "hi")
+        adapter.sendGroupMsgAtAll("123", "hi")
 
         assertEquals(4, ctx.warnings.size, "每次失败的发送都应记一条 WARN，实际：" + ctx.warnings)
         assertTrue(ctx.warnings.any { it.contains("群消息发送失败") })
@@ -93,8 +92,39 @@ class OneBotAdapterSendTest {
         val adapter = newAdapter(ctx)
 
         // 图片路径早已有 catch Throwable → false + WARN 的契约，回归确认未被文本改动波及。
-        assertFalse(adapter.sendGroupImage(123L, ByteArray(0)))
-        assertFalse(adapter.sendUserImage(456L, ByteArray(0)))
+        assertFalse(adapter.sendGroupImage("123", ByteArray(0)))
+        assertFalse(adapter.sendUserImage("456", ByteArray(0)))
+    }
+
+    @Test
+    fun nonNumericTargetsAreRejectedWithWarningsInsteadOfThrowing() {
+        val ctx = RecordingContext()
+        val adapter = newAdapter(ctx)
+
+        // KOOK 等平台的 ID 可能不是纯数字：出站转换失败只能记 WARN，不能把异常抛给事件链路。
+        adapter.sendGroupMsg("kook:123", "hello")
+        adapter.sendUserMsg("abc", "hello")
+        adapter.sendGroupMsgAt("123", "abc", "hi")
+        adapter.sendGroupMsgAtAll("abc", "hi")
+
+        assertEquals(4, ctx.warnings.size, "四个非数字目标都应记一条 WARN，实际：" + ctx.warnings)
+        assertTrue(ctx.warnings.any { it.contains("群号不是数字") })
+        assertTrue(ctx.warnings.any { it.contains("用户号不是数字") })
+        assertTrue(ctx.warnings.any { it.contains("@ 消息未发送") })
+        assertTrue(ctx.warnings.any { it.contains("@全体 消息未发送") })
+    }
+
+    @Test
+    fun imageSendWithoutNumericTargetReturnsFalseAndWarns() {
+        val ctx = RecordingContext()
+        val adapter = newAdapter(ctx)
+
+        assertFalse(adapter.sendGroupImage("kook:123", ByteArray(0)))
+        assertFalse(adapter.sendUserImage("abc", ByteArray(0)))
+
+        assertEquals(2, ctx.warnings.size, "两张图片都应记 WARN，实际：" + ctx.warnings)
+        assertTrue(ctx.warnings.any { it.contains("群号不是数字，图片未发送") })
+        assertTrue(ctx.warnings.any { it.contains("用户号不是数字，图片未发送") })
     }
 
     @Test

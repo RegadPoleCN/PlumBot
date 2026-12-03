@@ -12,6 +12,7 @@ import me.regadpole.plumbot.api.bot.MemberInfo
 import me.regadpole.plumbot.api.platform.PlatformContext
 import me.regadpole.plumbot.bot.AbstractBotAdapter
 import me.regadpole.plumbot.internal.LogLevel
+import me.regadpole.plumbot.api.toLegacyLongOrNull
 import me.regadpole.plumbot.listener.DefaultBotHandler
 import top.alazeprt.aonebot.action.GetGroupInfo
 import top.alazeprt.aonebot.action.GetGroupMemberInfo
@@ -124,35 +125,49 @@ class OneBotAdapter(
         }
     }
 
-    override fun sendGroupMsg(targetId: Long, message: String) {
+    override fun sendGroupMsg(targetId: String, message: String) {
+        val gid = targetId.toLegacyLongOrNull()
+        if (gid == null) {
+            log(LogLevel.WARN, "[OneBot] 群号不是数字，消息未发送：$targetId")
+            return
+        }
         val segments = OneBotSegmentBuilder.buildArray(OneBotSegmentBuilder.text(message))
         // action() 在连接未建立时抛 WebsocketNotConnectedException / IllegalStateException（见 [start] 的实测说明）。
         // 文本方法无返回值，调用方无从兜底；与图片路径对齐：记 WARN 后吞掉，不中断当次事件处理。
         try {
-            client.action(SendGroupMessageSegments(targetId, segments))
+            client.action(SendGroupMessageSegments(gid, segments))
         } catch (t: Throwable) {
             log(LogLevel.WARN, "[OneBot] 群消息发送失败 ($targetId): ${t.message}")
         }
     }
 
-    override fun sendUserMsg(targetId: Long, message: String) {
+    override fun sendUserMsg(targetId: String, message: String) {
+        val uid = targetId.toLegacyLongOrNull()
+        if (uid == null) {
+            log(LogLevel.WARN, "[OneBot] 用户号不是数字，消息未发送：$targetId")
+            return
+        }
         val segments = OneBotSegmentBuilder.buildArray(OneBotSegmentBuilder.text(message))
         try {
-            client.action(SendPrivateMessageSegments(targetId, segments))
+            client.action(SendPrivateMessageSegments(uid, segments))
         } catch (t: Throwable) {
             log(LogLevel.WARN, "[OneBot] 私聊消息发送失败 ($targetId): ${t.message}")
         }
     }
 
-    override fun sendGroupImage(targetId: Long, imageFile: File): Boolean =
+    override fun sendGroupImage(targetId: String, imageFile: File): Boolean =
         sendGroupImage(targetId, imageFile.readBytes())
 
-    override fun sendGroupImage(targetId: Long, imageBytes: ByteArray): Boolean {
+    override fun sendGroupImage(targetId: String, imageBytes: ByteArray): Boolean {
+        val gid = targetId.toLegacyLongOrNull() ?: run {
+            log(LogLevel.WARN, "[OneBot] 群号不是数字，图片未发送：$targetId")
+            return false
+        }
         val segments = OneBotSegmentBuilder.buildArray(OneBotSegmentBuilder.image(imageBytes))
         // action() 在连接未建立时会抛 WebsocketNotConnectedException（见 [start] 的实测说明）。
         // 这里把异常收敛成 false 并补带群号的 WARN：基类据此回落纯文本，用户至少能收到文字版。
         return try {
-            client.action(SendGroupMessageSegments(targetId, segments))
+            client.action(SendGroupMessageSegments(gid, segments))
             true
         } catch (t: Throwable) {
             log(LogLevel.WARN, "[OneBot] 群图片发送失败 ($targetId): ${t.message}")
@@ -160,13 +175,17 @@ class OneBotAdapter(
         }
     }
 
-    override fun sendUserImage(targetId: Long, imageFile: File): Boolean =
+    override fun sendUserImage(targetId: String, imageFile: File): Boolean =
         sendUserImage(targetId, imageFile.readBytes())
 
-    override fun sendUserImage(targetId: Long, imageBytes: ByteArray): Boolean {
+    override fun sendUserImage(targetId: String, imageBytes: ByteArray): Boolean {
+        val uid = targetId.toLegacyLongOrNull() ?: run {
+            log(LogLevel.WARN, "[OneBot] 用户号不是数字，图片未发送：$targetId")
+            return false
+        }
         val segments = OneBotSegmentBuilder.buildArray(OneBotSegmentBuilder.image(imageBytes))
         return try {
-            client.action(SendPrivateMessageSegments(targetId, segments))
+            client.action(SendPrivateMessageSegments(uid, segments))
             true
         } catch (t: Throwable) {
             log(LogLevel.WARN, "[OneBot] 私聊图片发送失败 ($targetId): ${t.message}")
@@ -174,46 +193,67 @@ class OneBotAdapter(
         }
     }
 
-    override fun sendGroupMsgAt(targetId: Long, userId: Long, message: String) {
+    override fun sendGroupMsgAt(targetId: String, userId: String, message: String) {
+        val gid = targetId.toLegacyLongOrNull()
+        val uid = userId.toLegacyLongOrNull()
+        if (gid == null || uid == null) {
+            log(LogLevel.WARN, "[OneBot] 群号或用户号不是数字，@ 消息未发送：$targetId / $userId")
+            return
+        }
         val segments = OneBotSegmentBuilder.buildArray(
-            OneBotSegmentBuilder.at(userId),
+            OneBotSegmentBuilder.at(uid),
             OneBotSegmentBuilder.text(" $message")
         )
         try {
-            client.action(SendGroupMessageSegments(targetId, segments))
+            client.action(SendGroupMessageSegments(gid, segments))
         } catch (t: Throwable) {
             log(LogLevel.WARN, "[OneBot] 群消息发送失败 ($targetId): ${t.message}")
         }
     }
 
-    override fun sendGroupMsgAtAll(targetId: Long, message: String) {
+    override fun sendGroupMsgAtAll(targetId: String, message: String) {
+        val gid = targetId.toLegacyLongOrNull()
+        if (gid == null) {
+            log(LogLevel.WARN, "[OneBot] 群号不是数字，@全体 消息未发送：$targetId")
+            return
+        }
         val segments = OneBotSegmentBuilder.buildArray(
             OneBotSegmentBuilder.atAll(),
             OneBotSegmentBuilder.text(" $message")
         )
         try {
-            client.action(SendGroupMessageSegments(targetId, segments))
+            client.action(SendGroupMessageSegments(gid, segments))
         } catch (t: Throwable) {
             log(LogLevel.WARN, "[OneBot] 群消息发送失败 ($targetId): ${t.message}")
         }
     }
 
     override fun preloadGroupCaches() {
-        context.config.getLongList("groups").forEach { groupId ->
-            client.action(GetGroupMemberList(groupId)) { users ->
+        context.config.getIdList("groups").forEach { groupId ->
+            val gid = groupId.toLegacyLongOrNull()
+            if (gid == null) {
+                log(LogLevel.WARN, "[OneBot] 群号不是数字，已跳过缓存预热：$groupId")
+                return@forEach
+            }
+            client.action(GetGroupMemberList(gid)) { users ->
                 users.forEach {
                     primeGroupMember(
                         groupId,
-                        MemberInfo(it.member.userId, it.member.nickname, it.card, extractRole(it.role))
+                        MemberInfo(it.member.userId.toString(), it.member.nickname, it.card, extractRole(it.role))
                     )
                 }
             }
         }
     }
 
-    override fun loadGroupName(groupId: Long): CompletableFuture<String> {
+    override fun loadGroupName(groupId: String): CompletableFuture<String> {
         val future = CompletableFuture<String>()
-        client.action(GetGroupInfo(groupId)) { group ->
+        val gid = groupId.toLegacyLongOrNull()
+        if (gid == null) {
+            future.completeExceptionally(IllegalArgumentException("群号不是数字：$groupId"))
+            return future
+        }
+        client.action(GetGroupInfo(gid)) { group ->
             if (group == null) {
                 // 与 fetchMember 同理：避免把 NPE 抛给缓存层，改为可读的"未找到"异常。
                 future.completeExceptionally(NoSuchElementException("Group $groupId not found"))
@@ -228,9 +268,15 @@ class OneBotAdapter(
         return future
     }
 
-    override fun fetchMember(groupId: Long, userId: Long): CompletableFuture<MemberInfo?> {
+    override fun fetchMember(groupId: String, userId: String): CompletableFuture<MemberInfo?> {
         val future = CompletableFuture<MemberInfo?>()
-        client.action(GetGroupMemberInfo(groupId, userId)) { result ->
+        val gid = groupId.toLegacyLongOrNull()
+        val uid = userId.toLegacyLongOrNull()
+        if (gid == null || uid == null) {
+            future.completeExceptionally(IllegalArgumentException("群号或用户号不是数字：$groupId / $userId"))
+            return future
+        }
+        client.action(GetGroupMemberInfo(gid, uid)) { result ->
             if (result == null) {
                 // 目标不在该群或群号无效时 AOneBot 会回调 null（retcode != 0）。
                 // 这属于正常数据状态，用 null 结果表达即可，不应以异常完成 future，
@@ -241,7 +287,7 @@ class OneBotAdapter(
             try {
                 future.complete(
                     MemberInfo(
-                        result.member.userId,
+                        result.member.userId.toString(),
                         result.member.nickname,
                         result.card,
                         extractRole(result.role)

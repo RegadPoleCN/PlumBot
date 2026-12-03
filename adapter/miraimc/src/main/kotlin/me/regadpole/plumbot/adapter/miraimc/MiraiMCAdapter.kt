@@ -5,7 +5,9 @@ package me.regadpole.plumbot.adapter.miraimc
 
 import me.dreamvoid.miraimc.api.MiraiBot
 import me.regadpole.plumbot.api.bot.IBot
+import me.regadpole.plumbot.api.toLegacyLongOrNull
 import me.regadpole.plumbot.bot.AbstractBotAdapter
+import me.regadpole.plumbot.config.getGroups
 import me.regadpole.plumbot.api.bot.BotAdapterMetadata
 import me.regadpole.plumbot.api.bot.MemberInfo
 import me.regadpole.plumbot.internal.LogLevel
@@ -25,7 +27,6 @@ class MiraiMCAdapter(
     override val metadata: BotAdapterMetadata
 ) : AbstractBotAdapter() {
 
-    val botId = context.config.getLong("bot", "miraimc", "botId")
     private lateinit var bot: MiraiBot
     private val isRunning = AtomicBoolean(false)
 
@@ -36,6 +37,12 @@ class MiraiMCAdapter(
 
     override fun doStart() {
         if (!isRunning.compareAndSet(false, true)) return
+        val rawBotId = context.config.getId("bot", "miraimc", "botId")
+        val botId = rawBotId?.toLegacyLongOrNull()
+        if (botId == null) {
+            isRunning.set(false)
+            throw IllegalStateException("MiraiMC botId 配置缺失或不是数字：$rawBotId")
+        }
         bot = try {
             MiraiBot.getBot(botId)
         } catch (e: Exception) {
@@ -50,19 +57,29 @@ class MiraiMCAdapter(
         isRunning.set(false)
     }
 
-    override fun sendGroupMsg(targetId: Long, message: String) {
+    override fun sendGroupMsg(targetId: String, message: String) {
         if (!isRunning.get()) return
+        val gid = targetId.toLegacyLongOrNull()
+        if (gid == null) {
+            context.log(LogLevel.WARN, "[MiraiMC] 群号不是数字，消息未发送：$targetId")
+            return
+        }
         runCatching {
-            bot.getGroup(targetId).sendMessage(message)
+            bot.getGroup(gid).sendMessage(message)
         }.onFailure { e ->
             context.log(LogLevel.WARN, "[MiraiMC] 发送群消息失败 ($targetId): ${e.message}")
         }
     }
 
-    override fun sendUserMsg(targetId: Long, message: String) {
+    override fun sendUserMsg(targetId: String, message: String) {
         if (!isRunning.get()) return
+        val uid = targetId.toLegacyLongOrNull()
+        if (uid == null) {
+            context.log(LogLevel.WARN, "[MiraiMC] 用户号不是数字，消息未发送：$targetId")
+            return
+        }
         runCatching {
-            bot.getFriend(targetId).sendMessage(message)
+            bot.getFriend(uid).sendMessage(message)
         }.onFailure { e ->
             context.log(LogLevel.WARN, "[MiraiMC] 发送私聊消息失败 ($targetId): ${e.message}")
         }
@@ -70,10 +87,14 @@ class MiraiMCAdapter(
 
     // 发图返回布尔：连接未就绪与上传失败都必须以 false 上报 —— 只记日志会让调用方
     // 误以为已发出；WARN 保留群号与原因，便于定位。
-    override fun sendGroupImage(targetId: Long, imageFile: File): Boolean {
+    override fun sendGroupImage(targetId: String, imageFile: File): Boolean {
         if (!isRunning.get()) return false
+        val gid = targetId.toLegacyLongOrNull() ?: run {
+            context.log(LogLevel.WARN, "[MiraiMC] 群号不是数字，图片未发送：$targetId")
+            return false
+        }
         return runCatching {
-            val group = bot.getGroup(targetId)
+            val group = bot.getGroup(gid)
             val imageId = group.uploadImage(imageFile)
             group.sendMessageMirai("[mirai:image:$imageId]")
         }.onFailure { e ->
@@ -81,10 +102,14 @@ class MiraiMCAdapter(
         }.isSuccess
     }
 
-    override fun sendUserImage(targetId: Long, imageFile: File): Boolean {
+    override fun sendUserImage(targetId: String, imageFile: File): Boolean {
         if (!isRunning.get()) return false
+        val uid = targetId.toLegacyLongOrNull() ?: run {
+            context.log(LogLevel.WARN, "[MiraiMC] 用户号不是数字，图片未发送：$targetId")
+            return false
+        }
         return runCatching {
-            val friend = bot.getFriend(targetId)
+            val friend = bot.getFriend(uid)
             val imageId = friend.uploadImage(imageFile)
             friend.sendMessageMirai("[mirai:image:$imageId]")
         }.onFailure { e ->
@@ -92,7 +117,7 @@ class MiraiMCAdapter(
         }.isSuccess
     }
 
-    override fun sendUserImage(targetId: Long, imageBytes: ByteArray): Boolean {
+    override fun sendUserImage(targetId: String, imageBytes: ByteArray): Boolean {
         if (!isRunning.get()) return false
         val temp = File.createTempFile("plumbot_mirai_", ".png")
         try {
@@ -103,7 +128,7 @@ class MiraiMCAdapter(
         }
     }
 
-    override fun sendGroupImage(targetId: Long, imageBytes: ByteArray): Boolean {
+    override fun sendGroupImage(targetId: String, imageBytes: ByteArray): Boolean {
         if (!isRunning.get()) return false
         val temp = File.createTempFile("plumbot_mirai_", ".png")
         try {
@@ -114,20 +139,30 @@ class MiraiMCAdapter(
         }
     }
 
-    override fun sendGroupMsgAt(targetId: Long, userId: Long, message: String) {
+    override fun sendGroupMsgAt(targetId: String, userId: String, message: String) {
         if (!isRunning.get()) return
+        val gid = targetId.toLegacyLongOrNull()
+        if (gid == null) {
+            context.log(LogLevel.WARN, "[MiraiMC] 群号不是数字，@ 消息未发送：$targetId")
+            return
+        }
         runCatching {
-            val group = bot.getGroup(targetId)
+            val group = bot.getGroup(gid)
             group.sendMessageMirai("[mirai:at:$userId] $message")
         }.onFailure { e ->
             context.log(LogLevel.WARN, "[MiraiMC] 发送群 @ 消息失败 ($targetId): ${e.message}")
         }
     }
 
-    override fun sendGroupMsgAtAll(targetId: Long, message: String) {
+    override fun sendGroupMsgAtAll(targetId: String, message: String) {
         if (!isRunning.get()) return
+        val gid = targetId.toLegacyLongOrNull()
+        if (gid == null) {
+            context.log(LogLevel.WARN, "[MiraiMC] 群号不是数字，@全体 消息未发送：$targetId")
+            return
+        }
         runCatching {
-            val group = bot.getGroup(targetId)
+            val group = bot.getGroup(gid)
             group.sendMessageMirai("[mirai:at:all] $message")
         }.onFailure { e ->
             context.log(LogLevel.WARN, "[MiraiMC] 发送群 @全体 消息失败 ($targetId): ${e.message}")
@@ -137,11 +172,16 @@ class MiraiMCAdapter(
     override fun preloadGroupCaches() {
         if (!isRunning.get()) return
         runCatching {
-            context.config.getLongList("groups").forEach { groupId ->
-                bot.getGroup(groupId).members.forEach {
+            context.config.getGroups().forEach { groupId ->
+                val gid = groupId.toLegacyLongOrNull()
+                if (gid == null) {
+                    context.log(LogLevel.WARN, "[MiraiMC] 群号不是数字，已跳过缓存预热：$groupId")
+                    return@forEach
+                }
+                bot.getGroup(gid).members.forEach {
                     primeGroupMember(
                         groupId,
-                        MemberInfo(it.id, it.nick, it.nameCard, permissionToRole(it.permission))
+                        MemberInfo(it.id.toString(), it.nick, it.nameCard, permissionToRole(it.permission))
                     )
                 }
             }
@@ -150,25 +190,36 @@ class MiraiMCAdapter(
         }
     }
 
-    override fun loadGroupName(groupId: Long): CompletableFuture<String> {
+    override fun loadGroupName(groupId: String): CompletableFuture<String> {
         val future = CompletableFuture<String>()
         try {
-            future.complete(bot.getGroup(groupId).name)
+            val gid = groupId.toLegacyLongOrNull()
+            if (gid == null) {
+                future.completeExceptionally(IllegalArgumentException("群号不是数字：$groupId"))
+                return future
+            }
+            future.complete(bot.getGroup(gid).name)
         } catch (e: Exception) {
             future.completeExceptionally(e)
         }
         return future
     }
 
-    override fun fetchMember(groupId: Long, userId: Long): CompletableFuture<MemberInfo?> {
+    override fun fetchMember(groupId: String, userId: String): CompletableFuture<MemberInfo?> {
         val future = CompletableFuture<MemberInfo?>()
         try {
-            val member = bot.getGroup(groupId).getMember(userId)
+            val gid = groupId.toLegacyLongOrNull()
+            val uid = userId.toLegacyLongOrNull()
+            if (gid == null || uid == null) {
+                future.completeExceptionally(IllegalArgumentException("群号或用户号不是数字：$groupId / $userId"))
+                return future
+            }
+            val member = bot.getGroup(gid).getMember(uid)
             if (member == null) {
                 // 目标不在群内是正常数据状态：以 null 表达，避免缓存层当作加载失败刷 WARN。
                 future.complete(null)
             } else {
-                future.complete(MemberInfo(member.id, member.nick, member.nameCard, permissionToRole(member.permission)))
+                future.complete(MemberInfo(member.id.toString(), member.nick, member.nameCard, permissionToRole(member.permission)))
             }
         } catch (e: Throwable) {
             future.completeExceptionally(e)

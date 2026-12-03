@@ -11,4 +11,9 @@ dependencies {
     compileOnly(libs.miraimcIntegration)
     compileOnly(libs.gson)
     testImplementation(kotlin("test"))
+    // 单测要构造 MiraiMCAdapter 并实现 PlatformContext（adventure Component 签名）。
+    testImplementation(libs.adventureApi)
+    testImplementation(libs.miraimcIntegration)
+    // 构造 AbstractBotAdapter 子类会初始化 DefaultBotCache，其缓存层依赖 aedile/caffeine（生产为 compileOnly）。
+    testImplementation(libs.aedile)
 }

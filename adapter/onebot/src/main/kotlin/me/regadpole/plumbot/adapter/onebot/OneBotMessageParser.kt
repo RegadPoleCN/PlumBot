@@ -26,8 +26,8 @@ object OneBotMessageParser {
 
     fun parse(
         elements: Iterable<JsonElement>,
-        groupId: Long,
-        cardResolver: (Long) -> String
+        groupId: String,
+        cardResolver: (String) -> String
     ): String {
         val builder = StringBuilder()
         for (element in elements) {
@@ -44,12 +44,11 @@ object OneBotMessageParser {
                     if (qqStr.equals("all", ignoreCase = true)) {
                         builder.append("@全体成员")
                     } else {
-                        val qq = qqStr.toLongOrNull()
-                        if (qq != null) {
-                            val card = cardResolver(qq)
-                            builder.append(if (card.isNotBlank()) "@$card" else "@$qq")
+                        if (qqStr.isNotBlank()) {
+                            val card = cardResolver(qqStr)
+                            builder.append(if (card.isNotBlank()) "@$card" else "@$qqStr")
                         } else {
-                            builder.append("@$qqStr")
+                            builder.append("@")
                         }
                     }
                 }
