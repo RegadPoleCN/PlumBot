@@ -2,6 +2,17 @@
 
 本项目的显著变更记录在此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### Fixed
+- 修复 Playwright 渲染在注入大字体后出图超时（线上表现为 `Timeout 1ms / 68ms exceeded`）：`@font-face` 的 `format` 按真实文件类型输出（此前 `.woff` / `.woff2` 一律声明成 `truetype`，换字体格式必然加载失败），`font-display` 由 `block` 改为 `swap`（block 期间文字不可见，最长约 3 秒）。
+
+### Changed
+- Playwright 引擎改为**字体预热**：浏览器上下文创建时注册 init script 注入字体样式，字体加载与模板加载并行；字体变更后本次会话停止预热并回落逐页注入，避免追加第二份几十 MB 脚本。
+- 页面稳定化（settle）只看几何，不再把 `document.fonts.status === 'loaded'` 写进判据；字体就绪改由渲染侧单独等待（`font_wait_ms`），超时摘掉注入的样式节点，让截图不再被 Playwright 内部的字体等待阻塞。
+- 截图保留固定预算（`RenderBudget.RESERVED_SHOT_MS = 600` ms），稳定化与字体等待只能花「剩余额度减去保底」的部分；出图日志新增分阶段耗时（`page= / font= / settle= / shot=`）。
+- `render.playwright.render_timeout_ms` 默认值由 3500 调整为 4000，新增 `font_prewarm`（默认 `true`）与 `font_wait_ms`（默认 `2000`）。
+
 ## [3.0.0] - 2026-12-02
 
 v3 架构重写的首个正式版。完整的功能与配置清单见 [CHANGELOG.md 的 `3.0.0-beta2` / `3.0.0-beta1` 两段](https://github.com/RegadPoleCN/PlumBot/blob/v3/CHANGELOG.md)；本段概述 3.0 的主要变化、升级须知，以及 beta2 之后合入的稳定性与安全修复。

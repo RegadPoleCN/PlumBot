@@ -22,6 +22,7 @@ import me.regadpole.plumbot.render.install.PlaywrightInstallGate
 import me.regadpole.plumbot.render.pipeline.RenderBudget
 import me.regadpole.plumbot.render.support.JsonEncoder
 import me.regadpole.plumbot.render.support.RenderSecurity.toBrowserSafeUrl
+import me.regadpole.plumbot.render.theme.RenderFontInjector
 import me.regadpole.plumbot.render.theme.ThemeFailureKind
 import me.regadpole.plumbot.render.theme.ThemeManager
 import me.regadpole.plumbot.render.theme.ThemeResolution
@@ -66,6 +67,12 @@ internal class PlaywrightImageRenderer(
     @Volatile
     private var fontCss: String? = null
 
+    /** 是否启用字体预热（`render.playwright.font_prewarm`，缺省开启）。 */
+    private val fontPrewarmEnabled: Boolean = readPrewarmEnabled()
+
+    /** 等字体就绪的额度上限（`render.playwright.font_wait_ms`，缺省 2000ms，<=0 表示不等）。 */
+    private val fontWaitMs: Long = readFontWaitMs()
+
     private val failureMapper = FailureMapper { themeManager }
     private val startup = EngineStartup(context, failureMapper)
     private val manifestVerifier = ManifestVerifier(context)
@@ -84,6 +91,8 @@ internal class PlaywrightImageRenderer(
             failureMapper = failureMapper,
             startup = startup,
             themeManager = { themeManager },
+            currentFontCss = { fontCss },
+            fontPrewarmEnabled = fontPrewarmEnabled,
             onShutdown = { manifestVerifier.reset() }
         )
     }
@@ -97,6 +106,8 @@ internal class PlaywrightImageRenderer(
 
     fun updateFontCss(css: String?) {
         fontCss = css
+        // 引擎已在运行时对齐预热状态：init script 只能注册一次，字体变了就只能改走逐页注入。
+        lifecycle.applyFontPrewarmIfStarted()
     }
 
     override val type: String = "playwright"
@@ -143,6 +154,7 @@ internal class PlaywrightImageRenderer(
             var pageHealthy = true
             try {
                 preparePage(pooled.page, entryUrl, payload, budget, viewRoute, theme, stage)
+                budget.mark("page")
                 capture(pooled.page, budget, viewRoute, theme, stage)
             } catch (e: PlaywrightRenderException) {
                 pageHealthy = false
@@ -285,7 +297,7 @@ internal class PlaywrightImageRenderer(
         awaitReady(page, payloadJson, budget, stage)
     }
 
-    /** 注入数据并等模板把 READY 置真；字体注入必须在 READY 之后。 */
+    /** 注入数据并等模板把 READY 置真。字体不在这里注入，见 [ensureFont]（要与模板加载并行）。 */
     private fun awaitReady(page: Page, payloadJson: String, budget: RenderBudget, stage: RenderStage) {
         stage.value = "evaluate"
         page.evaluate(
@@ -305,16 +317,10 @@ internal class PlaywrightImageRenderer(
             null,
             Page.WaitForFunctionOptions().setTimeout(budget.remaining())
         )
-
-        // 字体注入必须在 READY 之后：模板自身样式已就位，注入的 !important 才能稳定覆盖。
-        fontCss?.let { css ->
-            runCatching { page.addStyleTag(Page.AddStyleTagOptions().setContent(css)) }
-                .onFailure { context.log(LogLevel.WARN, "[PlumBot-Render] 字体注入失败：" + it.message) }
-        }
     }
 
     /**
-     * 激活页面 → 等目标稳定 → 截取裁剪矩形。
+     * 激活页面 → 等字体就绪 → 等目标稳定 → 截取裁剪矩形。
      *
      * 不用 Locator.screenshot：元素截图会先 scrollIntoView，再"等两帧几何完全一致"，
      * READY 之后任何持续回流（异步字体、图片解码、滚动条出现）都会把这段等待拖到超时
@@ -335,8 +341,16 @@ internal class PlaywrightImageRenderer(
             context.log(LogLevel.WARN, "[PlumBot-Render] 激活页面失败（继续尝试截图）：" + it.message)
         }
 
+        // 字体在这里等，而不是放进 settle 判据：等不到就摘掉样式走系统字体，
+        // 绝不把这份等待算进 settle 的上限里（那样只会把返回后的截图预算吃光）。
+        val fontState = ensureFont(page, budget, viewRoute, stage)
+        budget.mark("font")
+
         stage.value = "settle"
-        val target = targetSettler.settle(page, viewRoute, budget)
+        // 给截图留出保底额度：settle 最多花到"剩余 - RESERVED_SHOT_MS"，
+        // 避免几何迟迟不收敛时把截图挤到 Timeout 1ms（甚至连字体都来不及就绪）。
+        val target = targetSettler.settle(page, viewRoute, budget.stageBudgetMs(RenderBudget.RESERVED_SHOT_MS))
+        budget.mark("settle")
         val targetDiagnostics = target.diagnose()
 
         val format = ScreenshotFormat.normalize(
@@ -366,11 +380,20 @@ internal class PlaywrightImageRenderer(
                 "screenshot",
                 viewRoute,
                 "截图失败：" + (e.message ?: e::class.java.simpleName) + "；现场 " + targetDiagnostics,
-                "若为 TimeoutError：先看现场里的 tab=，hidden 说明页面没被激活到前台（后台标签页不产帧，截图会等到超时）；tab=visible 才需怀疑 READY 之后仍在回流（异步字体/图片），可增大 render_timeout_ms。",
+                "若为 TimeoutError：先看现场里的 tab=，hidden 说明页面没被激活到前台（后台标签页不产帧，截图会等到超时）；" +
+                    "tab=visible 时再看 fonts=，loading 说明字体仍在解码（Playwright 截图会无条件等 document.fonts.ready），" +
+                    "可调大 render.playwright.font_wait_ms / render_timeout_ms，或换更小的字体文件；" +
+                    "fonts=loaded 则怀疑 READY 之后仍在回流（异步图片），需增大 render_timeout_ms。",
                 failureMapper.templateManualCommand(theme),
                 e
             )
         }
+        budget.mark("shot")
+        context.log(
+            LogLevel.INFO,
+            "[PlumBot-Render] " + viewRoute + " 出图完成（" + target.width.toInt() + "x" + target.height.toInt() +
+                "，字体 " + fontState.tag + "）分账：" + budget.marksLine() + " total=" + budget.elapsedMs() + "ms"
+        )
         if (bytes.isEmpty()) {
             throw failureMapper.failure(
                 PlaywrightErrorCodes.SCREENSHOT_FAILED,
@@ -384,6 +407,102 @@ internal class PlaywrightImageRenderer(
         return bytes
     }
 
+    /**
+     * 等页面字体就绪，等不到就**摘掉样式**改用系统字体。
+     *
+     * 为什么不能只是"不等了"：Playwright 的 `page.screenshot()` 在内部无条件执行
+     * `waiting for fonts to load...` → `document.fonts.ready`（驱动
+     * `lib/server/screenshotter.js`），没有 Java 侧开关。只要页面里还挂着 pending 的
+     * @font-face，截图阶段照样会阻塞，直到截图自己的 timeout —— 这正是线上
+     * `Timeout 1ms / 68ms exceeded` 的直接原因。移除样式节点会让浏览器取消这次加载，
+     * `document.fonts` 立刻回到 `loaded`。
+     *
+     * 预算：等待额度取 `font_wait_ms` 与"剩余 - 截图保底"的较小者，绝不侵占截图。
+     */
+    private fun ensureFont(page: Page, budget: RenderBudget, viewRoute: String, stage: RenderStage): FontState {
+        stage.value = "font"
+        val css = fontCss ?: return FontState.Disabled
+
+        if (!lifecycle.isFontPrewarmActive()) {
+            // 未预热（预热关闭 / 注册失败 / 运行期换字体）：沿用"READY 之后逐页注入"。
+            // 用带 id 的安装函数而不是 addStyleTag，才能在下面放弃字体时把这一节摘掉。
+            val installed = runCatching { page.evaluate(RenderFontInjector.installFunction(), css) }
+                .onFailure { context.log(LogLevel.WARN, "[PlumBot-Render] 字体注入失败：" + it.message) }
+                .getOrNull() as? Boolean
+            if (installed != true) return FontState.Fallback
+        }
+
+        val waitMs = minOf(fontWaitMs, budget.stageBudgetMs(RenderBudget.RESERVED_SHOT_MS))
+        if (waitMs <= 0L) return cancelFont(page, viewRoute, "font_wait_ms=" + fontWaitMs + " 未设置等待额度")
+
+        val ready = runCatching {
+            page.waitForFunction(
+                "() => !document.fonts || document.fonts.status === 'loaded'",
+                null,
+                Page.WaitForFunctionOptions().setTimeout(waitMs.toDouble())
+            )
+            true
+        }.getOrDefault(false)
+        return if (ready) FontState.Ready else cancelFont(page, viewRoute, "字体 " + waitMs + "ms 内未就绪")
+    }
+
+    /**
+     * 放弃页面字体：摘掉样式节点，取消 pending 的 @font-face 加载。
+     *
+     * 不摘就放弃 = 截图阶段仍会被 Playwright 的 `document.fonts.ready` 阻塞，
+     * 只是把超时从"字体等待"转移到"截图"而已。
+     */
+    private fun cancelFont(page: Page, viewRoute: String, reason: String): FontState {
+        runCatching { page.evaluate(RenderFontInjector.removeFunction()) }
+            .onFailure { context.log(LogLevel.WARN, "[PlumBot-Render] 摘除字体样式失败：" + it.message) }
+        context.log(
+            LogLevel.WARN,
+            "[PlumBot-Render] " + viewRoute + " " + reason + "，改用系统字体出图（可调大 render.playwright.font_wait_ms，" +
+                "或换更小的字体文件：十几 MB 的内联 ttf 解码会长时间占住 document.fonts）。"
+        )
+        return FontState.Fallback
+    }
+
+    /**
+     * `render.playwright.font_prewarm`：缺省开启。
+     *
+     * 用 `getString` 读原始标量而不是 `getBoolean` —— 后者会把缺失键实体化成 false 写回配置树
+     * （见 RenderEngineFingerprint 的注释：reload 时配置树被就地改类型是真实事故）。
+     */
+    private fun readPrewarmEnabled(): Boolean {
+        val raw = runCatching { context.config.getString("render", "playwright", "font_prewarm") }
+            .getOrNull()?.trim()?.lowercase()
+        return when (raw) {
+            null, "", "true", "yes", "on", "1" -> true
+            "false", "no", "off", "0" -> false
+            else -> true
+        }
+    }
+
+    /** `render.playwright.font_wait_ms`：缺省 2000ms；<=0 表示"不等、直接走无字体兜底"。 */
+    private fun readFontWaitMs(): Long {
+        val raw = runCatching { context.config.getString("render", "playwright", "font_wait_ms") }
+            .getOrNull()?.trim()
+        return raw?.toLongOrNull()?.coerceAtLeast(0L) ?: DEFAULT_FONT_WAIT_MS
+    }
+
+    /** 本次渲染的字体结局，只用于日志与诊断。 */
+    private enum class FontState(val tag: String) {
+        /** 未配置 render.font。 */
+        Disabled("disabled"),
+
+        /** document.fonts 在额度内就绪。 */
+        Ready("ready"),
+
+        /** 等不到就绪，已摘掉样式改用系统字体截图。 */
+        Fallback("fallback")
+    }
+
     /** 当前渲染阶段；失败映射靠它拿到准确的 stage（不依赖异常类型猜测）。 */
     private class RenderStage(var value: String = "payload")
+
+    private companion object {
+        /** 字体等待的默认上限：足够覆盖 20MB 内联字体的解码，又不至于把整次渲染拖穿。 */
+        const val DEFAULT_FONT_WAIT_MS = 2_000L
+    }
 }

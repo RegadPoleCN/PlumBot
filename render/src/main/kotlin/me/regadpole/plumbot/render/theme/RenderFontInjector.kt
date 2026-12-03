@@ -66,6 +66,106 @@ internal object RenderFontInjector {
         return Outcome.Css(css)
     }
 
+    /** 字体样式节点的 id：预热脚本按它安装，放弃字体时按它摘除（摘除同时取消 pending 的字体加载）。 */
+    const val STYLE_ID = "__plumbot_render_font__"
+
+    /**
+     * 页面内**安装**字体样式的函数表达式，配合 `page.evaluate(expression, css)` 使用。
+     *
+     * 与 [buildCss] 的 data URL 相比，这条路径把 CSS 作为**参数**传进页面（Playwright Java 1.49
+     * 的 `addInitScript` 没有 arg 参数，见 [prewarmScript]），并带上 [STYLE_ID]，
+     * 于是"放弃字体"时能精确摘掉这一节，而不是留下一个永远 pending 的 @font-face。
+     */
+    fun installFunction(): String = """
+        (css) => {
+          var FONT_STYLE_ID = __PLUMBOT_STYLE_ID__;
+          if (!document.documentElement) return false;
+          var old = document.getElementById(FONT_STYLE_ID);
+          if (old) old.remove();
+          var style = document.createElement('style');
+          style.id = FONT_STYLE_ID;
+          style.textContent = css;
+          (document.head || document.documentElement).appendChild(style);
+          return true;
+        }
+    """.trimIndent().replace("__PLUMBOT_STYLE_ID__", jsLiteral(STYLE_ID))
+
+    /**
+     * 页面内**摘除**字体样式的函数表达式。
+     *
+     * 为什么要摘：Playwright 的 `page.screenshot()` 无条件等 `document.fonts.ready`
+     * （驱动内 `worker/../screenshotter` 的 `waiting for fonts to load...`），
+     * 只要页面里还有 pending 的 @font-face，截图就照样阻塞 —— 光"不注入"并不能放弃字体。
+     * 移除样式节点会让浏览器取消这次字体加载，`document.fonts` 随之回到 `loaded`。
+     */
+    fun removeFunction(): String = """
+        () => {
+          var style = document.getElementById(__PLUMBOT_STYLE_ID__);
+          if (style) style.remove();
+        }
+    """.trimIndent().replace("__PLUMBOT_STYLE_ID__", jsLiteral(STYLE_ID))
+
+    /**
+     * **预热脚本**：在 `browserContext.addInitScript` 里注册，让字体加载与模板加载并行的 IIFE。
+     *
+     * ## 为什么要把 CSS 内联进源码
+     * Playwright Java 1.49 没有 `addInitScript(script, arg)` 重载（驱动会把 arg 折进 source），
+     * 只能拼一个完整的脚本文本。实测把 27.4MB 的 base64 CSS 这样拼进脚本，首次
+     * `vm.runInNewContext` 约 368ms（同源串第二次只要 4ms，走 V8 compilation cache），
+     * 相对"等模板加载完再注入再解码再等字体"省下的 1.5–2.5s 完全值得。
+     *
+     * ## 为什么用 IIFE + MutationObserver
+     * init script 在文档**创建时**就执行，此时 `document.documentElement` 可能还不存在；
+     * 先尝试一次，失败就等 DOM 出现（MutationObserver），并设置 1s 的兜底上限，
+     * 避免脚本长期挂在观察器里。
+     */
+    fun prewarmScript(css: String): String = """
+        (function () {
+          var FONT_STYLE_ID = __PLUMBOT_STYLE_ID__;
+          var FONT_CSS = __PLUMBOT_FONT_CSS__;
+          function install() {
+            if (!document.documentElement) return false;
+            var old = document.getElementById(FONT_STYLE_ID);
+            if (old) old.remove();
+            var style = document.createElement('style');
+            style.id = FONT_STYLE_ID;
+            style.textContent = FONT_CSS;
+            (document.head || document.documentElement).appendChild(style);
+            return true;
+          }
+          try {
+            if (install()) return;
+            var observer = new MutationObserver(function () {
+              if (install()) observer.disconnect();
+            });
+            observer.observe(document, { childList: true, subtree: true });
+            setTimeout(function () { observer.disconnect(); }, 1000);
+          } catch (e) {
+          }
+        })();
+    """.trimIndent()
+        .replace("__PLUMBOT_STYLE_ID__", jsLiteral(STYLE_ID))
+        .replace("__PLUMBOT_FONT_CSS__", jsLiteral(css))
+
+    /** 生成 JS 双引号字符串字面量（CSS/base64 是纯 ASCII，只需处理这几种字符）。 */
+    private fun jsLiteral(text: String): String {
+        val sb = StringBuilder(text.length + 2)
+        sb.append('"')
+        for (ch in text) {
+            when (ch) {
+                '\\' -> sb.append("\\\\")
+                '"' -> sb.append("\\\"")
+                '\n' -> sb.append("\\n")
+                '\r' -> sb.append("\\r")
+                '\u2028' -> sb.append("\\u2028")
+                '\u2029' -> sb.append("\\u2029")
+                else -> sb.append(ch)
+            }
+        }
+        sb.append('"')
+        return sb.toString()
+    }
+
     /** CSS format() 描述符的取值，与 [fontFormat] 的 MIME 子类型是两套名字（otf -> opentype）。 */
     private fun cssFormat(format: String): String = when (format) {
         "otf" -> "opentype"

@@ -165,6 +165,8 @@ admins: [10001]           # 可执行管理指令的 QQ 号
 
 浏览器查找顺序：`render.playwright.custom_chrome_path` → `browser_channel`（`chrome` / `msedge`）→ 系统 Chrome / Edge → `browsers_path` 下的托管 Chromium。全部未命中报 `PW_BROWSER_MISSING`，按 `fallback_to_awt`（默认 true）降级 AWT，再失败降级纯文本。
 
+页面字体在浏览器上下文创建时就通过 init script 预热（`font_prewarm`），与模板加载并行，不再等 READY 之后逐页注入几十 MB 的内联样式；`font_wait_ms`（默认 2000 ms）内仍未就绪就摘掉字体样式、改用系统字体出图。`render.playwright.render_timeout_ms` 是**整次渲染**的预算（默认 4000），各阶段共享，截图另有固定保底。
+
 头像由服务端预取并合成为单张 `data:` URL，来源限 https 且按 `render.avatar.domains` 校验，结果写入 `render.avatar.cache_dir`，缓存时长由 `cache_ttl_hours` 控制（默认 168 小时）。完整规范见 [render.md](coding-docs/render.md)，安装与 `PW_` 排障见 [playwright.md](coding-docs/playwright.md)。
 
 ## 从源码构建

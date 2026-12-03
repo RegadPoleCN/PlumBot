@@ -37,6 +37,8 @@ internal object RenderEngineFingerprint {
         "fallback_to_awt",
         "render_timeout_ms",
         "font_max_bytes",
+        "font_prewarm",
+        "font_wait_ms",
         "download_host"
     )
 

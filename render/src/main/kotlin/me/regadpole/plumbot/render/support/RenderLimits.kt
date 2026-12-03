@@ -47,7 +47,7 @@ internal object RenderLimits {
     /** 同一目标锁表的水位：超过后清理空闲条目，防止大量目标键长期驻留。 */
     const val MAX_TRACKED_TARGETS = 512
 
-    const val DEFAULT_TIMEOUT_MS = 3500L
+    const val DEFAULT_TIMEOUT_MS = 4000L
 
     /** 停服/重载时等待引擎拆除完成的默认上限（毫秒）。 */
     const val DEFAULT_TEARDOWN_TIMEOUT_MS = 3_000L

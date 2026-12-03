@@ -44,6 +44,40 @@ class RenderBudgetTest {
     }
 
     @Test
+    fun `stage budget keeps the screenshot allowance untouched`() {
+        var now = 0L
+        val budget = RenderBudget(timeoutMs = 3_500, clock = { now })
+
+        assertEquals(2_900L, budget.stageBudgetMs(RenderBudget.RESERVED_SHOT_MS), "前置阶段只能花到 \"剩余 - 截图保底\"")
+
+        now += 3_300 // 剩余仅 200ms，低于保底
+        assertEquals(1L, budget.stageBudgetMs(RenderBudget.RESERVED_SHOT_MS), "剩余低于保底时前置阶段只拿 1ms 下限")
+        assertEquals(200L, budget.stageBudgetMs(0), "不设保底时按剩余额度给出")
+
+        now += 400 // 预算彻底耗尽
+        assertEquals(1L, budget.stageBudgetMs(0), "耗尽后仍给 1ms 下限，绝不能给 0")
+    }
+
+    @Test
+    fun `marks report per stage deltas in insertion order`() {
+        var now = 0L
+        val budget = RenderBudget(timeoutMs = 3_500, clock = { now })
+
+        now += 400
+        budget.mark("page")
+        now += 600
+        budget.mark("font")
+        now += 100
+        budget.mark("settle")
+        now += 200
+        budget.mark("shot")
+
+        assertEquals("page=400ms font=600ms settle=100ms shot=200ms", budget.marksLine())
+        assertEquals(1_300L, budget.elapsedMs())
+        assertEquals("", RenderBudget(timeoutMs = 1_000, clock = { 0L }).marksLine(), "没有打点时输出空串")
+    }
+
+    @Test
     fun `zero or negative timeout is clamped to a usable budget`() {
         var now = 0L
         val zero = RenderBudget(timeoutMs = 0, clock = { now })

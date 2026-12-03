@@ -21,6 +21,7 @@ import me.regadpole.plumbot.render.engine.playwright.startup.EngineStartup
 import me.regadpole.plumbot.render.install.BrowserDecision
 import me.regadpole.plumbot.render.install.PlaywrightInstallGate
 import me.regadpole.plumbot.render.support.RenderSecurity
+import me.regadpole.plumbot.render.theme.RenderFontInjector
 import me.regadpole.plumbot.render.theme.ThemeManager
 
 /**
@@ -50,6 +51,10 @@ internal class EngineLifecycle(
     private val startup: EngineStartup,
     /** 主题管理器可被门户重载替换，因此不能是构造期固化的引用。 */
     private val themeManager: () -> ThemeManager,
+    /** 当前字体 CSS（预热脚本的输入）；随 `render.font` 变化，因此同样只能是取值函数。 */
+    private val currentFontCss: () -> String? = { null },
+    /** 是否启用字体预热（对应 `render.playwright.font_prewarm`，缺省开启）。 */
+    private val fontPrewarmEnabled: Boolean = false,
     /** 关停时的附加动作（例如清空 manifest 学到的 routes），先于资源回收执行。 */
     private val onShutdown: () -> Unit = {}
 ) {
@@ -84,9 +89,20 @@ internal class EngineLifecycle(
     private var browser: Browser? = null
     private var browserContext: BrowserContext? = null
 
+    /** 字体预热是否真的生效（上下文级 init script 注册成功）。 */
+    @Volatile
+    private var fontPrewarmActive = false
+
+    /** 已注册进 init script 的字体 CSS，用于识别"同一份字体重复注册"。 */
+    @Volatile
+    private var fontPrewarmCss: String? = null
+
     /** 当前浏览器上下文；页面池补页时读取（null = 引擎已关停，补页直接放弃）。 */
     val currentBrowserContext: BrowserContext?
         get() = browserContext
+
+    /** 字体预热是否已生效；渲染侧据此决定还要不要逐页注入字体（见 `PlaywrightImageRenderer.ensureFont`）。 */
+    fun isFontPrewarmActive(): Boolean = fontPrewarmActive
 
     @Synchronized
     fun ensureStarted() {
@@ -191,6 +207,9 @@ internal class EngineLifecycle(
 
             val browserCtx = createContext(browserInstance)
             createdContext = browserCtx
+            // 预热必须先于任何文档创建：init script 只对"注册之后新建"的页面生效，
+            // 页面池在 seed 时就会建页，顺序颠倒等于预热对首个页面无效。
+            applyFontPrewarm(browserCtx)
             installRequestGuard(browserCtx)
             pagePool.seed(browserCtx)
 
@@ -352,6 +371,71 @@ internal class EngineLifecycle(
         }
     }
 
+    /**
+     * 把字体 CSS 注册成**上下文级** init script：每个文档一创建就安装字体，
+     * 字体加载与模板加载由此并行，而不是等 READY 之后再串行注入再解码。
+     *
+     * 失败不阻断启动：预热只是优化，注册失败就回落到旧的"READY 之后逐页注入"路径
+     * （见 `PlaywrightImageRenderer.ensureFont`），绝不能因为字体问题让整个引擎不可用。
+     */
+    private fun applyFontPrewarm(browserCtx: BrowserContext) {
+        if (!fontPrewarmEnabled) {
+            fontPrewarmActive = false
+            fontPrewarmCss = null
+            return
+        }
+        val css = currentFontCss()
+        if (css.isNullOrEmpty()) {
+            fontPrewarmActive = false
+            fontPrewarmCss = null
+            context.log(LogLevel.DEBUG, "[PlumBot-Render] 未配置页面字体，跳过字体预热。")
+            return
+        }
+        if (fontPrewarmActive && css == fontPrewarmCss) return
+        val startedAt = System.currentTimeMillis()
+        try {
+            browserCtx.addInitScript(RenderFontInjector.prewarmScript(css))
+            fontPrewarmCss = css
+            fontPrewarmActive = true
+            context.log(
+                LogLevel.INFO,
+                "[PlumBot-Render] 已启用页面字体预热：" + (css.length / 1024) + "KB 样式，" +
+                    (System.currentTimeMillis() - startedAt) + "ms 注册（每个新文档随模板一起加载字体）。"
+            )
+        } catch (e: Throwable) {
+            fontPrewarmActive = false
+            fontPrewarmCss = null
+            context.log(
+                LogLevel.WARN,
+                "[PlumBot-Render] 字体预热注册失败，回落到 READY 之后逐页注入：" +
+                    (e.message ?: e.javaClass.simpleName)
+            )
+        }
+    }
+
+    /**
+     * 字体 CSS 在**运行期**变化时（门户重载 / `render.font` 变更）重新对齐预热状态。
+     *
+     * init script 一旦注册就无法摘除：若已用旧字体注册过，这里不再追加第二份 27MB 脚本
+     * （那会让每个文档同时跑两份脚本），而是关掉预热标记，改由渲染侧逐页注入新字体覆盖旧样式。
+     */
+    fun applyFontPrewarmIfStarted() {
+        val browserCtx = browserContext ?: return
+        if (!fontPrewarmEnabled) return
+        val css = currentFontCss() ?: return
+        if (fontPrewarmActive && css == fontPrewarmCss) return
+        if (fontPrewarmActive) {
+            fontPrewarmActive = false
+            fontPrewarmCss = null
+            context.log(
+                LogLevel.WARN,
+                "[PlumBot-Render] 渲染字体已变更，本次会话停止预热（改为逐页注入新字体）；重载插件后恢复预热。"
+            )
+            return
+        }
+        applyFontPrewarm(browserCtx)
+    }
+
     private fun onDisconnected(browserInstance: Browser) {
         // 旧实例的迟到回调（重建后 browser 已指向新实例）直接忽略。
         if (browser !== browserInstance) return
@@ -408,6 +492,10 @@ internal class EngineLifecycle(
         browserContext = null
         browser = null
         playwright = null
+        // 上下文销毁后 init script 随之失效，预热状态必须一起复位，
+        // 否则下一次启动会因为 fontPrewarmActive=true 而跳过注册（页面里根本没有字体）。
+        fontPrewarmActive = false
+        fontPrewarmCss = null
 
         closeWithin("pages", PAGE_CLOSE_TIMEOUT_MS) { pooledPages.forEach { runCatching { it.close() } } }
         closeWithin("browser-context", CONTEXT_CLOSE_TIMEOUT_MS) { closingContext?.close() }

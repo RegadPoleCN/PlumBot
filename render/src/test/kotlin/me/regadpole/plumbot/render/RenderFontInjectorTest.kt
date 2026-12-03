@@ -5,6 +5,7 @@ package me.regadpole.plumbot.render
 
 import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.Test
@@ -109,5 +110,39 @@ class RenderFontInjectorTest {
 
         val base64 = css.substringAfter("base64,").substringBefore("')")
         assertEquals(original.toList(), java.util.Base64.getDecoder().decode(base64).toList())
+    }
+
+    @Test
+    fun `预热脚本把 CSS 内联进 init script 并带固定样式 id`() {
+        val font = tempFont("a.ttf", ByteArray(64) { it.toByte() })
+        val css = assertIs<RenderFontInjector.Outcome.Css>(
+            RenderFontInjector.buildCss(font, maxBytes = 1024)
+        ).text
+
+        val script = RenderFontInjector.prewarmScript(css)
+
+        assertTrue(script.contains("@font-face"), "CSS 必须内联进脚本本身：addInitScript 没有 arg 参数")
+        assertTrue(script.contains(RenderFontInjector.STYLE_ID), "样式节点必须带固定 id，才能在被放弃时摘掉")
+        assertTrue(script.contains("MutationObserver"), "文档根节点未就绪时需要等 DOM 出现再安装")
+        assertFalse(script.contains("__PLUMBOT_FONT_CSS__"), "占位符必须全部替换")
+        assertFalse(script.contains("__PLUMBOT_STYLE_ID__"), "样式 id 占位符必须全部替换")
+    }
+
+    @Test
+    fun `安装与摘除函数都绑定同一个样式 id`() {
+        val install = RenderFontInjector.installFunction()
+        val remove = RenderFontInjector.removeFunction()
+
+        assertTrue(install.contains("(css) =>"), "CSS 应作为 evaluate 参数传入，而不是拼进源码")
+        assertTrue(install.contains(RenderFontInjector.STYLE_ID))
+        assertTrue(remove.contains(RenderFontInjector.STYLE_ID), "摘除必须针对同一节点")
+        assertTrue(remove.contains("remove()"))
+    }
+
+    @Test
+    fun `脚本字面量转义引号 换行与反斜杠`() {
+        val script = RenderFontInjector.prewarmScript("a\"b\nc\\d")
+
+        assertTrue(script.contains("a\\\"b\\nc\\\\d"), "双引号 / 换行 / 反斜杠都必须转义，否则脚本语法失效")
     }
 }

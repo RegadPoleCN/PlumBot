@@ -32,7 +32,7 @@ internal data class RenderTargetBox(
 }
 
 /**
- * 渲染目标稳定化：把 `#render-target` 从"还在回流"等到"连续两帧几何一致 + 字体就绪"，
+ * 渲染目标稳定化：把 `#render-target` 从"还在回流"等到"连续两帧几何一致"，
  * 再交出可交给 `page.screenshot(clip)` 的矩形。
  *
  * 不直接用 `Locator.screenshot`：元素截图会先 scrollIntoView，再等两帧几何完全一致，
@@ -47,19 +47,25 @@ internal class TargetSettler(
     /**
      * 等 `#render-target` 布局稳定，并返回可交给 `page.screenshot(clip)` 的矩形。
      *
-     * 稳定性判据：连续两次采样（间隔 [SETTLE_INTERVAL_MS]）几何完全一致，且文档字体
-     * 已是 `loaded` 状态。总等待上限取 [SETTLE_TIMEOUT_MS] 与剩余渲染预算的较小者，
-     * 超时也返回当前几何 —— 让随后的截图超时给出更准确的错误，而不是在这里盲等。
+     * 收敛判据**只看几何**：连续两次采样（间隔 [SETTLE_INTERVAL_MS]）矩形完全一致即可返回。
+     * 字体是否就绪**不再参与**这个判据——把 `fontsReady` 写进判据的那一版，注入十几 MB 的
+     * 内联字体后 `document.fonts` 长时间停在 `loading`，这里会一直等到上限，把返回后截图的
+     * 预算吃光（线上表现为 `Timeout 1ms exceeded` / `Timeout 68ms exceeded`，而现场日志里
+     * 几何其实早已恒定）。字体就绪由渲染侧（`ensureFont`）单独负责，超时就走无字体兜底。
+     *
+     * 总等待上限取 [SETTLE_TIMEOUT_MS] 与调用方给出的 `timeoutMs` 的较小者，超时也返回当前
+     * 几何 —— 让随后的截图超时给出更准确的错误，而不是在这里盲等。
      */
-    suspend fun settle(page: Page, viewRoute: String, budget: RenderBudget): RenderTargetBox {
-        val deadline = System.currentTimeMillis() + minOf(SETTLE_TIMEOUT_MS, budget.remainingMs())
+    suspend fun settle(page: Page, viewRoute: String, timeoutMs: Long): RenderTargetBox {
+        val startedAt = System.currentTimeMillis()
+        val deadline = startedAt + minOf(SETTLE_TIMEOUT_MS, timeoutMs.coerceAtLeast(1L))
         var previous: RenderTargetBox? = null
         while (true) {
             val current = sample(page, viewRoute)
-            if (current.width <= MIN_TARGET_SIZE || current.height <= MIN_TARGET_SIZE) {
+            if (!hasUsableSize(current)) {
                 // 尺寸为 0：模板还没把内容挂上 DOM，继续等（0 尺寸不算"稳定"）
                 previous = null
-            } else if (current.fontsReady && previous != null && previous.sameBox(current)) {
+            } else if (isSettled(previous, current)) {
                 return current
             } else {
                 previous = current
@@ -67,7 +73,8 @@ internal class TargetSettler(
             if (System.currentTimeMillis() >= deadline) {
                 context.log(
                     LogLevel.DEBUG,
-                    "[PlumBot-Render] #render-target 在 " + SETTLE_TIMEOUT_MS + "ms 内未判定为稳定，按当前几何截图：" + current.diagnose()
+                    "[PlumBot-Render] #render-target 等待 " + (System.currentTimeMillis() - startedAt) +
+                        "ms 未收敛，按当前几何截图：" + current.diagnose()
                 )
                 return current
             }
@@ -143,17 +150,25 @@ internal class TargetSettler(
     private fun fmtMetric(value: Double): String =
         String.format(Locale.US, "%.1f", value)
 
-    private companion object {
+    internal companion object {
         /**
          * `#render-target` 稳定性等待的上限与采样间隔。
          *
          * 取值理由：模板自身的 READY 信号通常已等过两帧（约 33ms），这里再补 1.5s 足够覆盖
-         * 异步字体/图片回流；50ms 的采样间隔足以识别"还在动"。稳定化等待受整体渲染预算
-         * 约束：上限取 SETTLE_TIMEOUT_MS 与剩余预算的较小者，超时后照常按当前几何截图，
+         * 异步图片解码与回流；50ms 的采样间隔足以识别"还在动"。稳定化等待受整体渲染预算
+         * 约束：上限取 SETTLE_TIMEOUT_MS 与调用方给出额度的较小者，超时后照常按当前几何截图，
          * 由截图超时给出真实错误。
          */
         const val SETTLE_TIMEOUT_MS = 1_500L
         const val SETTLE_INTERVAL_MS = 50L
         const val MIN_TARGET_SIZE = 1.0
+
+        /** 尺寸是否可用：0 尺寸说明模板还没把内容挂上 DOM，不能算"稳定"。 */
+        fun hasUsableSize(box: RenderTargetBox): Boolean =
+            box.width > MIN_TARGET_SIZE && box.height > MIN_TARGET_SIZE
+
+        /** 收敛判据：矩形连续两帧一致。**有意不看 [RenderTargetBox.fontsReady]**，理由见类注释。 */
+        fun isSettled(previous: RenderTargetBox?, current: RenderTargetBox): Boolean =
+            previous != null && previous.sameBox(current)
     }
 }

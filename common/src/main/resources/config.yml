@@ -249,7 +249,7 @@ render:
         template_sha256: ""
         template_max_bytes: 8388608
         download_timeout_ms: 10000
-        render_timeout_ms: 3500
+        render_timeout_ms: 4000
         # 页面缩放（1.0 ~ 4.0）
         scale_factor: 1.5
         # 关闭 Chromium 沙箱，仅在容器已提供隔离时使用
@@ -258,6 +258,12 @@ render:
         image_format: "png"
         jpeg_quality: 85
         font_max_bytes: 16777216
+        # 字体预热：浏览器上下文创建时注册 init script，让字体加载与模板加载并行（不再等 READY 之后
+        # 才注入再解码）。关闭后回到"READY 之后逐页注入"，仅供排障使用。
+        font_prewarm: true
+        # 等页面字体就绪的上限（毫秒）：超时就摘掉字体样式、改用系统字体出图，绝不把截图预算吃光；
+        # <=0 表示完全不等。Playwright 截图内部会无条件等 document.fonts.ready，摘样式才能真的放弃。
+        font_wait_ms: 2000
         # 前端开发目录（含 index.html，绝对或相对进程工作目录）；留空用缓存或 template_url(s)。
         dev_web_dir: ""
         # 自定义 Chromium 可执行文件；browser_channel 如 chrome / msedge
