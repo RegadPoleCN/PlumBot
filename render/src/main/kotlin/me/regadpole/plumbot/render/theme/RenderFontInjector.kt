@@ -106,6 +106,39 @@ internal object RenderFontInjector {
     """.trimIndent().replace("__PLUMBOT_STYLE_ID__", jsLiteral(STYLE_ID))
 
     /**
+     * 页面内**就绪判定**的函数表达式。
+     *
+     * document.fonts.status === 'loaded' 只说明"没有 pending 加载"：一个已声明却从未被触发的
+     * @font-face 同样是 loaded，只看它就会把"尚未加载"误判成"可用"，截图静默回退系统字体。
+     * fonts.check() 才是"这个字族现在能不能用"。
+     */
+    fun readinessFunction(): String = """
+        () => {
+          if (!document.fonts) return true;
+          if (document.fonts.status !== 'loaded') return false;
+          try { return document.fonts.check(__PLUMBOT_FONT_PROBE__); } catch (e) { return true; }
+        }
+    """.trimIndent().replace("__PLUMBOT_FONT_PROBE__", jsLiteral("16px " + FONT_FAMILY))
+
+    /**
+     * 页面内**校验探针**：返回样式来源 / FontFaceSet 状态 / check() 结果，供 DEBUG 日志取证。
+     *
+     * 区分 prewarm / installed / missing：出问题时能直接看出这份字体是预热装上的，还是逐页注入的。
+     */
+    fun probeFunction(): String = """
+        () => {
+          var style = document.getElementById(__PLUMBOT_STYLE_ID__);
+          var origin = style ? (style.getAttribute('data-prewarm') === '1' ? 'prewarm' : 'installed') : 'missing';
+          var status = document.fonts ? document.fonts.status : 'n/a';
+          var check = 'n/a';
+          try { check = document.fonts ? String(document.fonts.check(__PLUMBOT_FONT_PROBE__)) : 'n/a'; } catch (e) { check = 'error'; }
+          return 'style=' + origin + ' status=' + status + ' check=' + check;
+        }
+    """.trimIndent()
+        .replace("__PLUMBOT_STYLE_ID__", jsLiteral(STYLE_ID))
+        .replace("__PLUMBOT_FONT_PROBE__", jsLiteral("16px " + FONT_FAMILY))
+
+    /**
      * **预热脚本**：在 `browserContext.addInitScript` 里注册，让字体加载与模板加载并行的 IIFE。
      *
      * ## 为什么要把 CSS 内联进源码
@@ -129,6 +162,7 @@ internal object RenderFontInjector {
             if (old) old.remove();
             var style = document.createElement('style');
             style.id = FONT_STYLE_ID;
+            style.setAttribute('data-prewarm', '1');
             style.textContent = FONT_CSS;
             (document.head || document.documentElement).appendChild(style);
             return true;

@@ -145,4 +145,25 @@ class RenderFontInjectorTest {
 
         assertTrue(script.contains("a\\\"b\\nc\\\\d"), "双引号 / 换行 / 反斜杠都必须转义，否则脚本语法失效")
     }
+
+    @Test
+    fun `就绪判定同时要求 status 与 check`() {
+        val expr = RenderFontInjector.readinessFunction()
+
+        assertTrue(expr.contains("document.fonts.status"), "pending 加载没结束就不算就绪，status 仍要先看")
+        assertTrue(expr.contains("document.fonts.check"), "只看 status 会把未触发的 @font-face 当成可用")
+        assertTrue(expr.contains(RenderFontInjector.FONT_FAMILY), "check 必须针对注入的那个字族")
+        assertFalse(expr.contains("__PLUMBOT_FONT_PROBE__"), "占位符必须全部替换")
+    }
+
+    @Test
+    fun `校验探针区分预热与逐页注入`() {
+        val probe = RenderFontInjector.probeFunction()
+
+        assertTrue(probe.contains("style="), "探针要能说清样式来源")
+        assertTrue(probe.contains("check="), "探针要带 check 结果")
+        assertFalse(probe.contains("__PLUMBOT_STYLE_ID__"), "占位符必须全部替换")
+        assertFalse(probe.contains("__PLUMBOT_FONT_PROBE__"), "占位符必须全部替换")
+        assertTrue(RenderFontInjector.prewarmScript("x").contains("data-prewarm"), "预热脚本必须打标记，探针才能区分来源")
+    }
 }

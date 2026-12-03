@@ -417,6 +417,10 @@ internal class PlaywrightImageRenderer(
      * `Timeout 1ms / 68ms exceeded` 的直接原因。移除样式节点会让浏览器取消这次加载，
      * `document.fonts` 立刻回到 `loaded`。
      *
+     * 判定标准是**字族真的可用**，而不是 `document.fonts.status === loaded`：后者只说明没有
+     * pending 加载，一个已声明却从未被触发的 @font-face 同样满足它，据此截图会静默回退系统字体。
+     * 因此还要 `document.fonts.check()` 为真（见 RenderFontInjector.readinessFunction）。
+     *
      * 预算：等待额度取 `font_wait_ms` 与"剩余 - 截图保底"的较小者，绝不侵占截图。
      */
     private fun ensureFont(page: Page, budget: RenderBudget, viewRoute: String, stage: RenderStage): FontState {
@@ -437,13 +441,20 @@ internal class PlaywrightImageRenderer(
 
         val ready = runCatching {
             page.waitForFunction(
-                "() => !document.fonts || document.fonts.status === 'loaded'",
+                RenderFontInjector.readinessFunction(),
                 null,
                 Page.WaitForFunctionOptions().setTimeout(waitMs.toDouble())
             )
             true
         }.getOrDefault(false)
-        return if (ready) FontState.Ready else cancelFont(page, viewRoute, "字体 " + waitMs + "ms 内未就绪")
+        if (!ready) {
+            return cancelFont(page, viewRoute, "字体 " + waitMs + "ms 内未被确认可用（fonts.check 未通过）")
+        }
+        // 判定通过后的一次校验：把"样式来源 + FontFaceSet 状态 + check 结果"落到 DEBUG，
+        // 供灰度期核对"字体真的用上了"，而不是只凭 status 就截图。
+        val probe = runCatching { page.evaluate(RenderFontInjector.probeFunction()) }.getOrNull()
+        context.log(LogLevel.DEBUG, "[PlumBot-Render] " + viewRoute + " 字体校验：" + (probe ?: "探针执行失败"))
+        return FontState.Ready
     }
 
     /**
@@ -491,7 +502,7 @@ internal class PlaywrightImageRenderer(
         /** 未配置 render.font。 */
         Disabled("disabled"),
 
-        /** document.fonts 在额度内就绪。 */
+        /** fonts.check 在额度内通过：字族确实可用。 */
         Ready("ready"),
 
         /** 等不到就绪，已摘掉样式改用系统字体截图。 */
