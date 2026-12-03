@@ -363,6 +363,30 @@ class LegacyConfigMigrationTest {
     }
 
     @Test
+    fun `v3 配置缺少字体预热键时由模板补齐`() {
+        val file = tempConfig(
+            """
+            config_version: 3
+            render:
+                engine: "playwright"
+                playwright:
+                    render_timeout_ms: 3500
+            """.trimIndent()
+        )
+
+        assertTrue(ConfigMigrator.completeMissingDefaults(file, "/config.yml"))
+
+        val root = load(file)
+        assertEquals(true, root.node("render", "playwright", "font_prewarm").boolean)
+        assertEquals(2000, root.node("render", "playwright", "font_wait_ms").int)
+        assertEquals(
+            3500,
+            root.node("render", "playwright", "render_timeout_ms").int,
+            "用户已有值不能被模板默认值覆盖"
+        )
+    }
+
+    @Test
     fun `迁移可重复执行且第二次不再改动`() {
         val file = tempConfig(
             """
