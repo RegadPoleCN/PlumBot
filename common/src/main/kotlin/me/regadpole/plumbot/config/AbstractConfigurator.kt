@@ -78,10 +78,6 @@ abstract class AbstractConfigurator<C : AbstractConfigurator<C>> protected const
         return resolveNode(*path).childrenList().map { it.string }
     }
 
-    override fun getLongList(vararg path: String?): List<Long> {
-        return resolveNode(*path).childrenList().map { it.long }
-    }
-
     /**
      * 读取布尔节点；缺失返回 false。
      * **禁止**改用 `node.boolean`（及 `int` / `double`）：那是**带默认值拷贝**的读法，值类型

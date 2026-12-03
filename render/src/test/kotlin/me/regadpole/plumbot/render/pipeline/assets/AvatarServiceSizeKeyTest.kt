@@ -81,7 +81,6 @@ class AvatarServiceSizeKeyTest {
         override fun getLong(vararg path: String?): Long = 0L
         override fun getInteger(vararg path: String?): Int = 0
         override fun getBoolean(vararg path: String?): Boolean = false
-        override fun getLongList(vararg path: String?): List<Long> = emptyList()
         override fun getStringList(vararg path: String?): List<String?> = emptyList()
         override fun getSubConfig(vararg path: String?): PlatformConfig = this
     }

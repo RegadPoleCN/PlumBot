@@ -3,6 +3,7 @@
 
 package me.regadpole.plumbot.api.platform
 
+import me.regadpole.plumbot.api.BotIds
 import me.regadpole.plumbot.api.PublicApi
 
 @PublicApi
@@ -11,8 +12,25 @@ interface PlatformConfig {
     fun getLong(vararg path: String?): Long
     fun getInteger(vararg path: String?): Int
     fun getBoolean(vararg path: String?): Boolean
-    fun getLongList(vararg path: String?): List<Long>
     fun getStringList(vararg path: String?): List<String?>
+
+    /**
+     * 读取单个平台 ID（群号 / 账号 ID），已按 [BotIds.normalize] 归一化；缺失或非法返回 `null`。
+     *
+     * 默认实现基于 [getString] + [BotIds.normalize]，外部实现无需额外覆写。
+     * **不要**再用数值化读取做 ID：KOOK 等平台的 20 位 ID 会超出 signed long。
+     */
+    fun getId(vararg path: String?): String? {
+        val raw = getString(*path) ?: return null
+        return BotIds.normalize(raw)
+    }
+
+    /**
+     * 读取平台 ID 列表，逐项按 [BotIds.normalize] 归一化；非法项被丢弃（不会返回 `null` 元素）。
+     */
+    fun getIdList(vararg path: String?): List<String> =
+        getStringList(*path).mapNotNull { BotIds.normalize(it) }
+
     fun getSubConfig(vararg path: String?): PlatformConfig
 
     /**

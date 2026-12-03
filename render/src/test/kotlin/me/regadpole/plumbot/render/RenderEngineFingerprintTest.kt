@@ -64,7 +64,6 @@ class RenderEngineFingerprintTest {
             }
         }
 
-        override fun getLongList(vararg path: String?): List<Long> = emptyList()
         override fun getStringList(vararg path: String?): List<String?> = emptyList()
         override fun getSubConfig(vararg path: String?): PlatformConfig = this
         override fun contains(vararg path: String?): Boolean = !node(path).virtual()

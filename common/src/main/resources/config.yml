@@ -2,8 +2,8 @@
 # 修改后执行 /plumbot reload 热重载；路径中的 %plugin_folder% 指插件数据目录。
 # 是否输出图片统一由 render.outputs 控制，渲染参数集中在 render 段。
 
-# 配置结构版本，由程序自动维护；当前固定为 2
-config_version: 2
+# 配置结构版本，由程序自动维护；当前为 3
+config_version: 3
 
 # 服务器标识（状态卡片、跨服消息中显示的名称）
 server:
@@ -19,15 +19,15 @@ bot:
         # 访问令牌，留空表示不鉴权
         token: ""
     miraimc:
-        botId: 10000
+        botId: "10000"
 
-# groups（机器人响应的群）:
+# groups（机器人响应的群 / 频道 ID）:
 groups:
-    - 10000
+    - "10000"
 
-# 可执行管理指令的 QQ 号
+# 可执行管理指令的账号
 admins:
-    - 10000
+    - "10000"
 
 # 群指令
 command:
@@ -48,7 +48,7 @@ feature:
     load:
         enable: true
 
-    # 游戏与 QQ 之间的消息转发
+    # 游戏与 IM 之间的消息转发
     # mode: 0 转发全部，1 只转发 prefix 开头的消息，其他值不转发
     message:
         enable: true
@@ -74,11 +74,11 @@ feature:
         login_cache_ttl_seconds: 300
         # 单次登录查询的等待上限（毫秒，50-5000）。超时按「校验不可用」拒绝（fail-closed）
         login_lookup_timeout_ms: 500
-        # 每个 QQ 可绑定的游戏 ID 数
+        # 每个账号可绑定的游戏 ID 数
         maxNum: 1
-        # 管理员绑定时跳过每 QQ 的绑定额度上限
+        # 管理员绑定时跳过每个账号的绑定额度上限
         adminBypass: true
-        # 代绑时确认被绑 QQ 在群内（自助申请不重复校验）
+        # 代绑时确认被绑账号在群内（自助申请不重复校验）
         require_in_group: false
 
     # 进服 / 退服 / 切服通知
@@ -103,7 +103,7 @@ feature:
         enable: false
         # 是否记录执行的完整指令（含参数，注意日志文件的访问权限）
         log_commands: true
-        # 只允许这些群使用远程控制台（QQ 群号列表）；留空 = 所有互通群均可
+        # 只允许这些会话使用远程控制台（群号 / 频道 ID 列表）；留空 = 所有互通会话均可
         groups: []
         # 每个管理员每分钟最多执行次数
         rate_limit_per_minute: 10

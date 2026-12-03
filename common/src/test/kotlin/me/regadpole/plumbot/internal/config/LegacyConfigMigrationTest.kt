@@ -207,7 +207,7 @@ class LegacyConfigMigrationTest {
         assertTrue(ConfigMigrator.completeMissingDefaults(file, "/config.yml"))
 
         val root = load(file)
-        assertEquals(2, root.node(CONFIG_VERSION_KEY).int, "归一化不能改变版本号")
+        assertEquals(CONFIG_VERSION, root.node(CONFIG_VERSION_KEY).int, "v2 配置应升级到当前版本")
         assertEquals(false, root.node("render", "outputs", "avatar").boolean)
         assertTrue(root.node("feature", "avatar", "pic").virtual())
     }
@@ -237,7 +237,7 @@ class LegacyConfigMigrationTest {
     }
 
     @Test
-    fun `2 版开发期旧结构会被归一化且版本仍为 2`() {
+    fun `2 版开发期旧结构在升级到 3 时被归一化`() {
         val file = tempConfig(
             """
             config_version: 2
@@ -255,7 +255,7 @@ class LegacyConfigMigrationTest {
         assertTrue(ConfigMigrator.completeMissingDefaults(file, "/config.yml"))
 
         val root = load(file)
-        assertEquals(2, root.node(CONFIG_VERSION_KEY).int)
+        assertEquals(CONFIG_VERSION, root.node(CONFIG_VERSION_KEY).int)
         assertEquals(true, root.node("render", "outputs", "status").boolean)
         assertEquals("playwright", root.node("render", "engine").string)
         assertTrue(root.node("feature", "img").virtual())
@@ -263,7 +263,7 @@ class LegacyConfigMigrationTest {
     }
 
     @Test
-    fun `2 版新结构不会被归一化改写`() {
+    fun `2 版新结构在升级到 3 时保持用户取值`() {
         val file = tempConfig(
             """
             config_version: 2
@@ -280,7 +280,7 @@ class LegacyConfigMigrationTest {
         ConfigMigrator.completeMissingDefaults(file, "/config.yml")
 
         val root = load(file)
-        assertEquals(2, root.node(CONFIG_VERSION_KEY).int)
+        assertEquals(CONFIG_VERSION, root.node(CONFIG_VERSION_KEY).int)
         assertEquals(false, root.node("render", "outputs", "status").boolean)
         assertEquals(true, root.node("render", "outputs", "list").boolean, "用户显式设置的新开关不能被模板覆盖")
         assertTrue(root.node("feature", "status", "pic").virtual())

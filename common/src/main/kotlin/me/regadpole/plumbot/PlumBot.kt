@@ -5,6 +5,7 @@ package me.regadpole.plumbot
 
 import me.regadpole.config.DatabaseSource
 import me.regadpole.plumbot.api.StableApi
+import me.regadpole.plumbot.config.BotIdGuard
 import me.regadpole.plumbot.config.MessagesBinder
 import me.regadpole.plumbot.config.RenderTextStyleReader
 import me.regadpole.plumbot.config.YamlConfigurator
@@ -161,6 +162,7 @@ interface PlumBot {
         )
 
         config = requireConfigFile(YamlConfigurator.createConfig(dataDirectory, "config.yml"), "config.yml")
+        BotIdGuard.validate(config) { message -> log(LogLevel.WARN, message) }
         datasource = requireConfigFile(YamlConfigurator.createConfig(dataDirectory, "datasource.yml"), "datasource.yml")
         val messagesConf = YamlConfigurator.createConfig(dataDirectory, "messages.yml")
         if (messagesConf == null) {

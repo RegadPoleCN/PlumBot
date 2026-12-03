@@ -52,7 +52,6 @@ class RenderHealthAccountingTest {
         override fun getLong(vararg path: String?): Long = (values[k(path)] as? Number)?.toLong() ?: 0L
         override fun getInteger(vararg path: String?): Int = (values[k(path)] as? Number)?.toInt() ?: 0
         override fun getBoolean(vararg path: String?): Boolean = values[k(path)] as? Boolean ?: false
-        override fun getLongList(vararg path: String?): List<Long> = emptyList()
         override fun getStringList(vararg path: String?): List<String?> = emptyList()
         override fun getSubConfig(vararg path: String?): PlatformConfig = this
     }
