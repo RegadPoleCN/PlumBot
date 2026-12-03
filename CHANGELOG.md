@@ -13,6 +13,7 @@
 - 页面稳定化（settle）只看几何，不再把 `document.fonts.status === 'loaded'` 写进判据；字体就绪改由渲染侧单独等待（`font_wait_ms`），超时摘掉注入的样式节点，让截图不再被 Playwright 内部的字体等待阻塞。
 - 截图保留固定预算（`RenderBudget.RESERVED_SHOT_MS = 600` ms），稳定化与字体等待只能花「剩余额度减去保底」的部分；出图日志新增分阶段耗时（`page= / font= / settle= / shot=`）。
 - `render.playwright.render_timeout_ms` 默认值由 3500 调整为 4000，新增 `font_prewarm`（默认 `true`）与 `font_wait_ms`（默认 `2000`）。
+- 渲染日志分级：每图只保留一行 INFO（`出图完成（WxH，字体 ready）`），分阶段耗时（`page= / font= / settle= / shot= / total=`）与字体预热注册明细（样式 KB / 注册耗时）改为 DEBUG，避免逐图刷屏。
 
 ## [3.0.0] - 2026-12-02
 

@@ -399,8 +399,12 @@ internal class EngineLifecycle(
             fontPrewarmActive = true
             context.log(
                 LogLevel.INFO,
-                "[PlumBot-Render] 已启用页面字体预热：" + (css.length / 1024) + "KB 样式，" +
-                    (System.currentTimeMillis() - startedAt) + "ms 注册（每个新文档随模板一起加载字体）。"
+                "[PlumBot-Render] 已启用页面字体预热（每个新文档随模板一起加载字体）。"
+            )
+            context.log(
+                LogLevel.DEBUG,
+                "[PlumBot-Render] 字体预热注册：样式 " + (css.length / 1024) + "KB，" +
+                    (System.currentTimeMillis() - startedAt) + "ms"
             )
         } catch (e: Throwable) {
             fontPrewarmActive = false

@@ -392,7 +392,12 @@ internal class PlaywrightImageRenderer(
         context.log(
             LogLevel.INFO,
             "[PlumBot-Render] " + viewRoute + " 出图完成（" + target.width.toInt() + "x" + target.height.toInt() +
-                "，字体 " + fontState.tag + "）分账：" + budget.marksLine() + " total=" + budget.elapsedMs() + "ms"
+                "，字体 " + fontState.tag + "）"
+        )
+        // 分阶段耗时只在调参 / 排查时需要，逐图打在 INFO 会把日志淹掉；抬到 DEBUG。
+        context.log(
+            LogLevel.DEBUG,
+            "[PlumBot-Render] " + viewRoute + " 分账：" + budget.marksLine() + " total=" + budget.elapsedMs() + "ms"
         )
         if (bytes.isEmpty()) {
             throw failureMapper.failure(
