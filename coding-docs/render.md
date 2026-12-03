@@ -184,10 +184,10 @@ RenderCard(text: String, title: String? = null, data: Map<String, Any?> = emptyM
 
 - **一次渲染一个预算**：`render.playwright.render_timeout_ms`（默认 4000）是整次渲染的总预算，页面池、导航、就绪握手、字体、稳定化、截图共享同一截止时间，每个阶段只拿「剩余额度」。`remainingMs()` 的 1ms 下限只是让 Playwright 快速报错，而不是把阶段当成瞬间超时。
 - **字体预热**：上下文创建时 `addInitScript` 注入 `@font-face` 样式（`font_prewarm`，默认 `true`），与模板导航并行。注册必须早于页面池 `seed` —— init script 只对注册之后新建的页面生效。
-- **字体等待与放弃**：`font_wait_ms`（默认 2000）是等 `document.fonts.ready` 的上限。超时后摘掉注入的样式节点（`<style id="__plumbot_render_font__">`），让 Playwright 截图内部的字体等待不再阻塞，改用系统字体出图。
+- **字体等待与放弃**：`font_wait_ms`（默认 2000）是等待字体可用的上限。判定不是只看 `document.fonts.status === 'loaded'`，还要求 `document.fonts.check('16px PlumBotRenderFont')` 为真；前者只说明没有 pending 加载，已声明却从未触发的 `@font-face` 也会满足它。超时后摘掉注入的样式节点（`<style id="__plumbot_render_font__">`），并最多再等 200ms 让 `document.fonts` 归位，避免 Playwright 截图内部的字体等待继续阻塞；之后改用系统字体出图。
 - **稳定化只看几何**：连续两帧 `#render-target` 矩形一致即可截图；字体是否就绪**不参与**判据 —— 写进判据会让 settle 吃满上限，返回后截图只剩 1ms，正是线上 `Timeout 1ms exceeded` 的来源。
 - **截图保底**：`RenderBudget.RESERVED_SHOT_MS = 600` 从稳定化阶段的额度上限里预留，保证截图永远有预算生成一帧。
-- 出图日志带分阶段耗时：`分账：page=… font=… settle=… shot=… total=…ms`，可按现场定位是哪一段吃掉了预算。
+- 出图日志：每图 INFO 只保留一行 `出图完成（WxH，字体 ready|fallback|disabled）`；分阶段耗时 `分账：page=… font=… settle=… shot=… total=…ms` 仅在 DEBUG 输出，排查时按现场定位是哪一段吃掉了预算。
 
 ## 6. 头像管线（服务端预取 + 合成 + 五级漏斗）
 
