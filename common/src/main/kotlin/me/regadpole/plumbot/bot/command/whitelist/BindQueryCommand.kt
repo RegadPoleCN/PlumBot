@@ -54,7 +54,7 @@ class BindQueryCommand(service: BotCommandService) : AbstractWhitelistCommand(se
                         service.sendWrongUsage(groupId)
                         return
                     }
-                    val wl = DatabaseProvider.getBindByUser(argStr)
+                    val wl = DatabaseProvider.getBindByUser(arg)
                     if (wl.isEmpty()) {
                         // "该用户没有绑定"是空列表，同样走 bindList 卡片：文字兜底仍是 userEmptyBind，
                         // 图片开关与 elsewhere 的列表结果共用 render.outputs.bind。
@@ -62,11 +62,11 @@ class BindQueryCommand(service: BotCommandService) : AbstractWhitelistCommand(se
                             groupId = groupId,
                             title = "白名单查询 · ${service.bot.getGroupUserName(groupId, arg)}",
                             players = emptyList(),
-                            userId = argStr,
+                            userId = arg,
                             limit = service.bindingLimit(),
                             fallbackText = service.render(
                                 Messages.userEmptyBind,
-                                "%user_id%" to argStr,
+                                "%user_id%" to arg,
                                 "%user_name%" to escapeMiniMessageTags(service.bot.getGroupUserName(groupId, arg)),
                                 "%user_nick%" to escapeMiniMessageTags(service.bot.getGroupUserCard(groupId, arg))
                             )
@@ -79,12 +79,12 @@ class BindQueryCommand(service: BotCommandService) : AbstractWhitelistCommand(se
                         groupId,
                         title = "白名单查询 · ${service.bot.getGroupUserName(groupId, arg)}",
                         players = wl.keys.toList(),
-                        userId = argStr,
+                        userId = arg,
                         limit = service.bindingLimit(),
                         fallbackText = service.render(
                             Messages.adminQueryUserBind,
                             *service.originReplacements(groupId, userId),
-                            "%user_id%" to argStr,
+                            "%user_id%" to arg,
                             "%user_name%" to escapeMiniMessageTags(service.bot.getGroupUserName(groupId, arg)),
                             "%user_nick%" to escapeMiniMessageTags(service.bot.getGroupUserCard(groupId, arg)),
                             "%num%" to wl.size.toString(),

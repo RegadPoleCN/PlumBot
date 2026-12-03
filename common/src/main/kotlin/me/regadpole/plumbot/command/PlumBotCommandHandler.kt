@@ -148,7 +148,12 @@ class PlumBotCommandHandler(
         }
         val target = subArgs[1]
         if (target.startsWith("user:")) {
-            val qq = target.removePrefix("user:")
+            val rawId = target.removePrefix("user:")
+            val qq = BotIds.normalize(rawId)
+            if (qq == null) {
+                output.send(error("[PlumBot] 无效的账号: $rawId"))
+                return
+            }
             val binds = DatabaseProvider.getBindByUser(qq)
             output.send(success("[PlumBot] 账号 $qq 绑定的玩家: ${binds.keys.ifEmpty { listOf("无") }}"))
             return

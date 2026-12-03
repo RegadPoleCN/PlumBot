@@ -101,17 +101,17 @@ class BindApplyCommand(service: BotCommandService) : AbstractWhitelistCommand(se
 
                         BindPolicy.Result.Added -> Unit
                     }
-                    val wl = DatabaseProvider.getBindByUser(targetUserIdStr)
+                    val wl = DatabaseProvider.getBindByUser(targetUserId)
                     // 单人成功绑定走定制卡片（whitelist 路由）
                     service.sendWhitelistCard(
                         groupId = groupId,
                         playerName = playerName,
-                        qq = targetUserIdStr,
+                        qq = targetUserId,
                         bindTime = DatabaseProvider.getBindingByName(playerName)?.let { it.bindingTime?.toString() ?: "未知" },
                         fallbackText = service.render(
                             Messages.adminAddBind,
                             *service.originReplacements(groupId, userId),
-                            "%user_id%" to targetUserIdStr,
+                            "%user_id%" to targetUserId,
                             "%user_name%" to escapeMiniMessageTags(service.bot.getGroupUserName(groupId, targetUserId)),
                             "%user_nick%" to escapeMiniMessageTags(service.bot.getGroupUserCard(groupId, targetUserId)),
                             "%target_player%" to playerName,

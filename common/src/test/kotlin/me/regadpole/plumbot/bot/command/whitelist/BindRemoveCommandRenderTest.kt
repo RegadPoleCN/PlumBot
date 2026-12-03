@@ -62,6 +62,8 @@ class BindRemoveCommandRenderTest {
         savedTemplates["playerAddBind"] = Messages.playerAddBind
         savedTemplates["playerDeleteBind"] = Messages.playerDeleteBind
         savedTemplates["adminDeleteBind"] = Messages.adminDeleteBind
+        savedTemplates["adminAddBind"] = Messages.adminAddBind
+        savedTemplates["adminQueryUserBind"] = Messages.adminQueryUserBind
         savedTemplates["userEmptyBind"] = Messages.userEmptyBind
         savedTemplates["bindTimeLine"] = Messages.bindTimeLine
         savedTemplates["bindLimitLine"] = Messages.bindLimitLine
@@ -71,6 +73,8 @@ class BindRemoveCommandRenderTest {
         Messages.playerAddBind = "已添加 %target_player%"
         Messages.playerDeleteBind = "已删除 %target_player%"
         Messages.adminDeleteBind = "已为 %user_name% 删除 %target_player%"
+        Messages.adminAddBind = "已为 %user_id% 添加 %target_player%，共 %num% 条"
+        Messages.adminQueryUserBind = "账号 %user_id% 绑定: %current%"
         Messages.userEmptyBind = "你还没有绑定"
         Messages.bindTimeLine = "绑定于 %bind_time%"
         Messages.bindLimitLine = "上限 %limit%"
@@ -88,6 +92,8 @@ class BindRemoveCommandRenderTest {
         Messages.playerAddBind = savedTemplates.getValue("playerAddBind")
         Messages.playerDeleteBind = savedTemplates.getValue("playerDeleteBind")
         Messages.adminDeleteBind = savedTemplates.getValue("adminDeleteBind")
+        Messages.adminAddBind = savedTemplates.getValue("adminAddBind")
+        Messages.adminQueryUserBind = savedTemplates.getValue("adminQueryUserBind")
         Messages.userEmptyBind = savedTemplates.getValue("userEmptyBind")
         Messages.bindTimeLine = savedTemplates.getValue("bindTimeLine")
         Messages.bindLimitLine = savedTemplates.getValue("bindLimitLine")
@@ -216,6 +222,37 @@ class BindRemoveCommandRenderTest {
         assertEquals("bind", RenderRoute.BIND_LIST.featureGate, "删除/列表卡片必须挂在 bind 开关上")
         assertEquals("bind", RenderRoute.WHITELIST.featureGate, "单人绑定卡片同样挂 bind")
         assertEquals("text", RenderRoute.TEXT.featureGate, "旧通道 TEXT 由默认关闭的 render.outputs.text 控制")
+    }
+
+    @Test
+    fun `管理员查询带前导零账号时按归一化账号命中`() {
+        context.set("admins", listOf(userId))
+        database.addBind("3003", "Alex")
+
+        BindQueryCommand(BotCommandService(context, bot)).execute("user:0003003", groupId, userId)
+
+        assertTrue(bot.sentMessages.single().contains("Alex"), "应查到归一化账号 3003 的绑定")
+        assertTrue(bot.sentMessages.single().contains("账号 3003"), "展示的账号也应是归一化后的 3003")
+    }
+
+    @Test
+    fun `管理员删除带前导零账号时按归一化账号命中并删除`() {
+        context.set("admins", listOf(userId))
+        database.addBind("3003", "Alex")
+
+        BindRemoveCommand(BotCommandService(context, bot)).execute("user:0003003 Alex", groupId, userId)
+
+        assertTrue(database.bindings.isEmpty(), "应删除归一化账号 3003 下的绑定")
+    }
+
+    @Test
+    fun `管理员代绑带前导零账号时卡片按归一化账号统计`() {
+        context.set("admins", listOf(userId))
+
+        BindApplyCommand(BotCommandService(context, bot)).execute("0003003 Steve", groupId, userId)
+
+        assertEquals(listOf("3003"), database.bindings.map { it.userId }, "写入数据库的应是归一化账号")
+        assertTrue(bot.sentMessages.single().contains("共 1 条"), "卡片统计应能查到刚写入的绑定")
     }
 
     private fun seed(vararg names: String) {

@@ -59,12 +59,14 @@ class MySQL(node: ConfigurationNode) :
         runCatching {
             dataSource.connection.use { conn ->
                 val dataType = readUserIdDataType(conn) ?: return@use
-                if (WideUserIdSql.isText(dataType)) return@use
-                if (hasUserIdIndex(conn)) {
-                    System.err.println(
-                        "[PlumBot-DB] $BINDING_TABLE_NAME.user_id 上存在索引，跳过 TEXT 迁移以免撞 MySQL ERROR 1170；" +
-                            "请确认该索引是否可删除后手工迁移。"
-                    )
+                val hasIndex = hasUserIdIndex(conn)
+                if (!WideUserIdSql.shouldAlter(dataType, hasIndex)) {
+                    if (!WideUserIdSql.isText(dataType)) {
+                        System.err.println(
+                            "[PlumBot-DB] $BINDING_TABLE_NAME.user_id 上存在索引，跳过 TEXT 迁移以免撞 MySQL ERROR 1170；" +
+                                "请确认该索引是否可删除后手工迁移。"
+                        )
+                    }
                     return@use
                 }
                 conn.createStatement().use { st ->
