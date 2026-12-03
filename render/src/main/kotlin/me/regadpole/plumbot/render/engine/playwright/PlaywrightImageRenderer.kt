@@ -471,6 +471,20 @@ internal class PlaywrightImageRenderer(
     private fun cancelFont(page: Page, viewRoute: String, reason: String): FontState {
         runCatching { page.evaluate(RenderFontInjector.removeFunction()) }
             .onFailure { context.log(LogLevel.WARN, "[PlumBot-Render] 摘除字体样式失败：" + it.message) }
+        // 摘样式不等于浏览器已经取消字体加载：给 document.fonts 最多 200ms 归位，
+        // 否则后续 page.screenshot() 仍会等 document.fonts.ready，把截图预算转移成另一种超时。
+        runCatching {
+            page.waitForFunction(
+                "() => !document.fonts || document.fonts.status === 'loaded'",
+                null,
+                Page.WaitForFunctionOptions().setTimeout(200.0)
+            )
+        }.onFailure {
+            context.log(
+                LogLevel.DEBUG,
+                "[PlumBot-Render] 摘除字体样式后 200ms 内 fonts 未归位（继续尝试截图）：" + it.message
+            )
+        }
         context.log(
             LogLevel.WARN,
             "[PlumBot-Render] " + viewRoute + " " + reason + "，改用系统字体出图（可调大 render.playwright.font_wait_ms，" +
