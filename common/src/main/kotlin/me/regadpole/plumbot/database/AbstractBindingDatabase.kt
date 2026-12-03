@@ -32,6 +32,15 @@ abstract class AbstractBindingDatabase<H : Host<E>, E : ColumnBuilder> protected
     protected abstract fun E.configurePlayerNameColumn()
     protected abstract fun E.configureTextColumn()
 
+    /**
+     * 由后端实现：把**既有表**的 `user_id` 列扩为可容纳长 ID 的类型。
+     *
+     * 默认空实现（SQLite 的列本来就是 TEXT）；MySQL 覆写为幂等的 ALTER，
+     * 失败只告警、不阻断启动（fail-open）。
+     */
+    protected open fun ensureWideUserIdColumn() {
+    }
+
     /** 由后端实现：`source_group` 列是否已存在（迁移前判断，必须可重复执行）。 */
     protected abstract fun sourceGroupColumnPresent(connection: java.sql.Connection): Boolean
 
@@ -52,6 +61,7 @@ abstract class AbstractBindingDatabase<H : Host<E>, E : ColumnBuilder> protected
     override fun initialize() {
         table.createTable(dataSource)
         ensureSourceGroupColumn()
+        ensureWideUserIdColumn()
         ensureUniquePlayerNameIndex()
     }
 
