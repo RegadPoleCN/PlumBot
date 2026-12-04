@@ -46,6 +46,32 @@ class LogRateLimiterTest {
     }
 
     @Test
+    fun `expired buckets are swept on the next window`() {
+        LogRateLimiter.reset()
+        // 时间戳必须单调递增：过期判定是 nowMillis - windowStartMillis >= window * 1_000L。
+        repeat(10) { index -> LogRateLimiter.tryAcquireAt("adapter|send_fail|target:$index", 1_000L) }
+        assertEquals(10, LogRateLimiter.bucketCount())
+
+        // 跨过一个完整窗口后的首次调用触发清理：旧桶全过期，只剩 probe 自己。
+        LogRateLimiter.tryAcquireAt("adapter|send_fail|probe", 302_000L)
+        assertTrue(
+            LogRateLimiter.bucketCount() <= 2,
+            "过期桶应被清理，实际剩余：" + LogRateLimiter.bucketCount()
+        )
+    }
+
+    @Test
+    fun `bucket count stays bounded under many targets`() {
+        LogRateLimiter.reset()
+        // 同一时间戳下灌入超过上限的 key：清理不会发生（未跨窗口），只能靠硬上限兜底。
+        repeat(4_200) { index -> LogRateLimiter.tryAcquireAt("render|capacity_full|target:$index", 1_000L) }
+        assertTrue(
+            LogRateLimiter.bucketCount() <= 4_096,
+            "桶数必须被硬上限约束，实际：" + LogRateLimiter.bucketCount()
+        )
+    }
+
+    @Test
     fun `reset clears buckets`() {
         LogRateLimiter.reset()
         val key = "render|font|home"

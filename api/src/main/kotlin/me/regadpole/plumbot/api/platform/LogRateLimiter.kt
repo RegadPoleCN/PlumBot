@@ -42,6 +42,17 @@ object LogRateLimiter {
     private val buckets = ConcurrentHashMap<String, Bucket>()
 
     /**
+     * 桶数硬上限。key 含 `module|event|target`，`target` 可能是群号/用户号，
+     * 历史上出现过的每个目标都会留下一个桶 —— 不设上限就是无界增长。
+     * 4096 对应约 160 KB（桶对象 + 表项），远高于正常实例的活跃目标数。
+     */
+    private const val MAX_BUCKETS = 4096
+
+    /** 上次过期清理的时间；`0` 表示尚未清理，首次调用即扫一遍。 */
+    @Volatile
+    private var lastSweepMillis: Long = 0L
+
+    /**
      * 尝试获取一次输出许可。
      *
      * @return 是否放行；[RateLimitResult.suppressed] 为**上一个窗口**被抑制的条数，
@@ -56,6 +67,7 @@ object LogRateLimiter {
         var previousSuppressed = 0
         val window = windowSeconds
         val first = firstN
+        val windowMillis = window * 1_000L
         buckets.compute(key) { _, existing ->
             val expired = existing == null ||
                 nowMillis - existing.windowStartMillis >= window * 1_000L
@@ -74,8 +86,39 @@ object LogRateLimiter {
             }
             bucket
         }
+        // 清理放在 compute 之后：窗口边界的第一次调用必须**先读到旧桶的 suppressed**
+        // 才能输出摘要，先清理会把摘要一起删掉。
+        // 按窗口节流，因为 tryAcquireAt 处在发送失败风暴的热路径上，不能每次都 O(n) 扫描
+        // （沿用 CapacityGate.evictIdleLocks 的「攒到一定量再清」思路）。
+        if (nowMillis - lastSweepMillis >= windowMillis) {
+            lastSweepMillis = nowMillis
+            sweepExpired(nowMillis, windowMillis)
+        } else {
+            enforceBucketCap()
+        }
         return RateLimitResult(allowed, previousSuppressed, window, summaryIntervalSeconds)
     }
+
+    /**
+     * 删除本窗口已过期的桶。窗口长度即过期判据：超过一个窗口没再出现的 key，
+     * 其计数与 `suppressed` 都已无意义（窗口边界本就会重置）。
+     */
+    private fun sweepExpired(nowMillis: Long, windowMillis: Long) {
+        buckets.entries.removeIf { nowMillis - it.value.windowStartMillis >= windowMillis }
+        enforceBucketCap()
+    }
+
+    /**
+     * 硬上限兜底。超限直接清空而不是删最旧：删最旧要在热路径上排序，
+     * 而 4096 个**活跃**桶时保留计数已无运维价值。副作用只是当前窗口的
+     * `suppressed` 摘要丢失，而摘要本身就是 best-effort（见 [logRateLimited]）。
+     */
+    private fun enforceBucketCap() {
+        if (buckets.size > MAX_BUCKETS) buckets.clear()
+    }
+
+    /** 测试/诊断用：当前保留的桶数。 */
+    internal fun bucketCount(): Int = buckets.size
 
     /**
      * 应用 logging.rate_limit 配置。配置值非法时回退默认值；reload 时清空窗口。
@@ -89,6 +132,7 @@ object LogRateLimiter {
         this.firstN = firstN.coerceAtLeast(1)
         this.summaryIntervalSeconds = summaryIntervalSeconds.coerceAtLeast(1L)
         buckets.clear()
+        lastSweepMillis = 0L
     }
 
     /** 当前窗口已抑制的条数（测试/诊断用）。 */
@@ -97,6 +141,7 @@ object LogRateLimiter {
     /** reload 时清空所有窗口，避免旧计数影响新配置。 */
     fun reset() {
         buckets.clear()
+        lastSweepMillis = 0L
     }
 }
 

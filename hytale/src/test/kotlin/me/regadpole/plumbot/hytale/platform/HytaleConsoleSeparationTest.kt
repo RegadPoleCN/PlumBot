@@ -6,7 +6,6 @@ package me.regadpole.plumbot.hytale.platform
 import me.regadpole.plumbot.api.platform.LogLevel
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * Hytale 控制台与 debug 文件分离的契约：console_debug=false 时 DEBUG/TRACE 只能落到宿主
@@ -21,8 +20,6 @@ class HytaleConsoleSeparationTest {
 
         assertEquals(HytaleConsoleLevel.FINE, debug.level)
         assertEquals(HytaleConsoleLevel.FINEST, trace.level)
-        assertTrue(debug.appendToDebugFile)
-        assertTrue(trace.appendToDebugFile)
     }
 
     @Test

@@ -11,6 +11,8 @@
 - 修复 String ID 迁移的收尾缺口：绑定指令的空白/超长账号统一回复 `idInvalid` 模板，MiraiMC 的 `@` 消息在用户号非数字时记录 WARN 并放弃发送，配置迁移对空项/超长项逐项告警。
 - 修复 MySQL 宽列迁移诊断：读取 `binding.user_id` 的 `DATA_TYPE` 与 `CHARACTER_MAXIMUM_LENGTH` 并记录日志，旧列宽度可复核（失败仍 fail-open）。
 - 修复限流日志仍然逐条落盘：被 `logRateLimited` 抑制的条目此前以 DEBUG 写出，默认 `logging.file.level: DEBUG` 下等于每条失败都进 `plumbot.log`（100 次失败 = 1 条 WARN 摘要 + 99 行明细）。现在被抑制条目完全不进入日志管线，文件与控制台看到同一个结论；代价是窗口末尾若再无同类调用，该窗口剩余抑制条数不会被汇总输出。
+- 修复日志限流器桶表无界增长：`LogRateLimiter` 的桶以 `module|event|target` 为 key，此前只判过期从不删除，历史上出现过的每个群号/用户号都留下一个空桶。现在按窗口惰性清理过期桶（清理放在 `compute` 之后，避免把窗口边界那条抑制摘要一起删掉），并加 `MAX_BUCKETS = 4096` 硬上限兜底（超限清空，代价仅是当前窗口的抑制摘要丢失）。
+- 删除 `HytaleLogLine.appendToDebugFile` 死字段：该字段只被测试读取，`HytalePlatformLogger` 实际用 `logging.file.level` 决定是否写 `debug.log`。留着会让人误以为「写不写文件由它决定」，接上去用则会在 `file.level: INFO` 时反而不写 INFO，与配置冲突。
 
 ### Changed
 - Playwright 引擎改为**字体预热**：浏览器上下文创建时注册 init script 注入字体样式，字体加载与模板加载并行；字体变更后本次会话停止预热并回落逐页注入，避免追加第二份几十 MB 脚本。

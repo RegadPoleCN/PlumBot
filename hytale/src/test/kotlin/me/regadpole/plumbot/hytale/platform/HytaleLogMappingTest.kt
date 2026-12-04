@@ -6,7 +6,6 @@ package me.regadpole.plumbot.hytale.platform
 import me.regadpole.plumbot.api.platform.LogLevel
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class HytaleLogMappingTest {
@@ -17,7 +16,6 @@ class HytaleLogMappingTest {
 
         assertEquals(HytaleConsoleLevel.INFO, line.level, "DEBUG 必须落在宿主默认可见的 INFO 上")
         assertEquals("[DEBUG] 下载模板", line.text)
-        assertTrue(line.appendToDebugFile, "DEBUG 仍然要进 debug.log")
     }
 
     @Test
@@ -26,7 +24,6 @@ class HytaleLogMappingTest {
 
         assertEquals(HytaleConsoleLevel.INFO, line.level)
         assertEquals("[TRACE] 响应码 200", line.text)
-        assertTrue(line.appendToDebugFile)
     }
 
     @Test
@@ -35,7 +32,6 @@ class HytaleLogMappingTest {
 
         assertEquals(HytaleConsoleLevel.FINE, line.level, "未开启 debug 时不应把调试日志抬到 INFO 刷屏")
         assertEquals("下载模板", line.text)
-        assertTrue(line.appendToDebugFile)
     }
 
     @Test
@@ -44,20 +40,17 @@ class HytaleLogMappingTest {
 
         assertEquals(HytaleConsoleLevel.FINEST, line.level)
         assertEquals("逐跳重定向", line.text)
-        assertTrue(line.appendToDebugFile)
     }
 
     @Test
-    fun `INFO 与 WARN 不被改写也不进 debug 文件`() {
+    fun `INFO 与 WARN 不被改写`() {
         val info = HytaleLogMapping.map(LogLevel.INFO, "已装载渲染引擎", debugEnabled = true)
         assertEquals(HytaleConsoleLevel.INFO, info.level)
         assertEquals("已装载渲染引擎", info.text)
-        assertFalse(info.appendToDebugFile, "INFO 不属于调试日志")
 
         val warn = HytaleLogMapping.map(LogLevel.WARN, "模板校验失败", debugEnabled = true)
         assertEquals(HytaleConsoleLevel.WARNING, warn.level)
         assertEquals("模板校验失败", warn.text)
-        assertFalse(warn.appendToDebugFile)
     }
 
     @Test
@@ -79,7 +72,6 @@ class HytaleLogMappingTest {
             for (debug in listOf(true, false)) {
                 val line = HytaleLogMapping.map(level, "原文", debugEnabled = debug)
                 assertEquals("原文", line.text, "$level（debug=$debug）的文本被改写了")
-                assertFalse(line.appendToDebugFile, "$level（debug=$debug）不应进 debug.log")
             }
         }
     }

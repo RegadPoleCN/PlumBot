@@ -11,11 +11,10 @@ import me.regadpole.plumbot.api.platform.LogLevel
  */
 internal enum class HytaleConsoleLevel { FINEST, FINE, INFO, WARNING, SEVERE }
 
-/** 一条已定级的日志：级别 + 最终落到宿主的文本 + 是否同时写 debug.log。 */
+/** 一条已定级的日志：级别 + 最终落到宿主的文本。 */
 internal data class HytaleLogLine(
     val level: HytaleConsoleLevel,
-    val text: String,
-    val appendToDebugFile: Boolean
+    val text: String
 )
 
 /**
@@ -27,7 +26,10 @@ internal data class HytaleLogLine(
  * - debug 开启：DEBUG/TRACE 用 INFO 输出并加 [DEBUG] / [TRACE] 前缀，一眼能看出
  *   是调试级别而不是被降级的正常日志；
  * - debug 关闭：保持 FINE/FINEST，交给宿主级别设置决定，默认不可见但不污染控制台；
- * - DEBUG/TRACE 始终写入 debug.log（DebugProvider 未启用时自行忽略）。
+ *
+ * 是否写入 `debug.log` **不由本函数决定**，而是由 `logging.file.level` 统一裁决（见
+ * [HytalePlatformLogger.log]）——配置项必须是唯一真相，否则会出现「用户设了 file.level=INFO
+ * 但 INFO 反而写不进文件」这种自相矛盾的行为。
  *
  * 刻意做成不依赖任何 Hytale 类型的纯函数，才能在 :hytale:test 里断言（宿主 jar 是
  * compileOnly，测试运行期不可见）。
@@ -36,20 +38,20 @@ internal object HytaleLogMapping {
 
     fun map(level: LogLevel, message: String, debugEnabled: Boolean): HytaleLogLine = when (level) {
         LogLevel.TRACE -> if (debugEnabled) {
-            HytaleLogLine(HytaleConsoleLevel.INFO, "[TRACE] $message", appendToDebugFile = true)
+            HytaleLogLine(HytaleConsoleLevel.INFO, "[TRACE] $message")
         } else {
-            HytaleLogLine(HytaleConsoleLevel.FINEST, message, appendToDebugFile = true)
+            HytaleLogLine(HytaleConsoleLevel.FINEST, message)
         }
 
         LogLevel.DEBUG -> if (debugEnabled) {
-            HytaleLogLine(HytaleConsoleLevel.INFO, "[DEBUG] $message", appendToDebugFile = true)
+            HytaleLogLine(HytaleConsoleLevel.INFO, "[DEBUG] $message")
         } else {
-            HytaleLogLine(HytaleConsoleLevel.FINE, message, appendToDebugFile = true)
+            HytaleLogLine(HytaleConsoleLevel.FINE, message)
         }
 
-        LogLevel.INFO -> HytaleLogLine(HytaleConsoleLevel.INFO, message, appendToDebugFile = false)
-        LogLevel.WARN -> HytaleLogLine(HytaleConsoleLevel.WARNING, message, appendToDebugFile = false)
+        LogLevel.INFO -> HytaleLogLine(HytaleConsoleLevel.INFO, message)
+        LogLevel.WARN -> HytaleLogLine(HytaleConsoleLevel.WARNING, message)
         LogLevel.ERROR,
-        LogLevel.FATAL -> HytaleLogLine(HytaleConsoleLevel.SEVERE, message, appendToDebugFile = false)
+        LogLevel.FATAL -> HytaleLogLine(HytaleConsoleLevel.SEVERE, message)
     }
 }
