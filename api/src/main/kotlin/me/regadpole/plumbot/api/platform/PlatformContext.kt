@@ -21,6 +21,14 @@ interface PlatformContext : PlatformLogger {
         get() = emptySet()
 
     /**
+     * 配置加载后刷新平台日志适配器的日志策略（控制台级别、模块级别、文件 sink）。
+     *
+     * 默认空实现让测试/第三方 PlatformContext 无需关心日志配置；真实平台适配器覆盖它，
+     * 由 [me.regadpole.plumbot.PlumBot.loadConfig] 在每次配置加载后统一调用。
+     */
+    fun configureLogging(config: PlatformConfig) {}
+
+    /**
      * 向全服控制台与在线玩家广播 Adventure 富文本消息
      */
     fun sendMessage(message: Component)

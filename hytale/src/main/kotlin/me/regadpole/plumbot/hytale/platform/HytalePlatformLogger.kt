@@ -5,7 +5,10 @@ package me.regadpole.plumbot.hytale.platform
 
 import me.regadpole.plumbot.DebugProvider
 import me.regadpole.plumbot.api.platform.LogLevel
+import me.regadpole.plumbot.api.platform.LogRateLimiter
+import me.regadpole.plumbot.api.platform.PlatformConfig
 import me.regadpole.plumbot.api.platform.PlatformLogger
+import me.regadpole.plumbot.config.LoggingConfig
 import me.regadpole.plumbot.hytale.PlumBotHytale
 
 /**
@@ -19,10 +22,33 @@ class HytalePlatformLogger(
     private val debugProvider: DebugProvider,
 ) : PlatformLogger {
 
+    @Volatile
+    private var loggingConfig: LoggingConfig = LoggingConfig.DEFAULT
+
+    /** 配置加载后刷新控制台/文件策略；由 [me.regadpole.plumbot.PlumBot.loadConfig] 统一调用。 */
+    fun configureLogging(config: PlatformConfig) {
+        loggingConfig = LoggingConfig.from(config) { message -> log(LogLevel.WARN, message) }
+        LogRateLimiter.configure(
+            windowSeconds = loggingConfig.rateLimitWindowSeconds,
+            firstN = loggingConfig.rateLimitFirstN,
+            summaryIntervalSeconds = loggingConfig.rateLimitSummaryIntervalSeconds,
+        )
+    }
+
     override fun log(level: LogLevel, message: String) {
-        val line = HytaleLogMapping.map(level, message, debugProvider.isEnabled)
-        // debug.log 只收 DEBUG/TRACE（与旧行为一致）；DebugProvider 自身在未启用时忽略。
-        if (line.appendToDebugFile) debugProvider.log(message)
+        // console_debug 只影响宿主控制台，不改变 debug.log 的文件阈值。
+        val line = HytaleLogMapping.map(level, message, loggingConfig.hytaleConsoleDebug)
+        if (loggingConfig.shouldLogToFile(level)) {
+            debugProvider.log(level, message)
+        }
+        val effectiveConsoleLevel = when (line.level) {
+            HytaleConsoleLevel.FINEST -> LogLevel.TRACE
+            HytaleConsoleLevel.FINE -> LogLevel.DEBUG
+            HytaleConsoleLevel.INFO -> LogLevel.INFO
+            HytaleConsoleLevel.WARNING -> LogLevel.WARN
+            HytaleConsoleLevel.SEVERE -> LogLevel.ERROR
+        }
+        if (!loggingConfig.shouldLogToConsole(effectiveConsoleLevel, message)) return
         val logger = plugin.logger
         when (line.level) {
             HytaleConsoleLevel.FINEST -> logger.atFinest().log(line.text)

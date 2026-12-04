@@ -82,7 +82,6 @@ interface PlumBot {
         log(LogLevel.DEBUG, "Database closed!")
         TaskProviderImpl.shutdown()
         log(LogLevel.DEBUG, "TaskProvider shutdown!")
-        debugProvider.unload()
         log(LogLevel.DEBUG, "Debugging unloaded!")
 
         // 兜底：关闭所有自行登记的资源（消息广播、词库重载等作用域）。
@@ -92,6 +91,7 @@ interface PlumBot {
             log(LogLevel.WARN, "有 $failed 个组件释放失败，详见控制台日志。")
         }
         log(LogLevel.INFO, "PlumBot disabled.")
+        debugProvider.unload()
     }
 
     fun loadBot() {
@@ -104,11 +104,11 @@ interface PlumBot {
         Database.settingsFile = DatabaseSource(datasource.getNode())
         val mode = config.getString("database", "mode")
         val database = when (mode) {
-            "sqlite" -> SQLite(sqliteDatabasePath())
-            "mysql" -> MySQL(config.getNode("database", "mysql"))
+            "sqlite" -> SQLite(sqliteDatabasePath(), platform)
+            "mysql" -> MySQL(config.getNode("database", "mysql"), platform)
             else -> {
                 log(LogLevel.ERROR, "Unknown database type! Using SQLite...")
-                SQLite(sqliteDatabasePath())
+                SQLite(sqliteDatabasePath(), platform)
             }
         }
         DatabaseProvider.start(database)
@@ -171,6 +171,7 @@ interface PlumBot {
         )
 
         config = requireConfigFile(YamlConfigurator.createConfig(dataDirectory, "config.yml", platform), "config.yml")
+        platform.configureLogging(config)
         BotIdGuard.validate(config) { message -> log(LogLevel.WARN, message) }
         datasource = requireConfigFile(YamlConfigurator.createConfig(dataDirectory, "datasource.yml", platform), "datasource.yml")
         val messagesConf = YamlConfigurator.createConfig(dataDirectory, "messages.yml", platform)

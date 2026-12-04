@@ -6,6 +6,7 @@ package me.regadpole.plumbot.bukkit.platform
 import me.regadpole.plumbot.api.platform.EchoResult
 import me.regadpole.plumbot.api.platform.EchoState
 import me.regadpole.plumbot.api.platform.PlatformCapability
+import me.regadpole.plumbot.api.platform.PlatformConfig
 import me.regadpole.plumbot.api.platform.PlatformContext
 import me.regadpole.plumbot.api.platform.PlatformPlayerService
 import me.regadpole.plumbot.api.platform.PlatformScheduler
@@ -59,6 +60,10 @@ class BukkitPlatformContext(
 
     override fun log(level: LogLevel, message: String) {
         logger.log(level, message)
+    }
+
+    override fun configureLogging(config: PlatformConfig) {
+        logger.configureLogging(config)
     }
 
     override fun sendMessage(message: Component) {

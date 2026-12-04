@@ -47,6 +47,10 @@ class HytalePlatformContext(
         platformLogger.log(level, message)
     }
 
+    override fun configureLogging(config: PlatformConfig) {
+        platformLogger.configureLogging(config)
+    }
+
     /**
      * 播报一条消息：广播给全服玩家，并按 `feature.message.console_echo` 写入宿主控制台。
      *

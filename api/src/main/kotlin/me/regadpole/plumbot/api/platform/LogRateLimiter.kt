@@ -21,6 +21,18 @@ object LogRateLimiter {
     /** 默认每个 key、每个窗口只放行 1 条。 */
     const val DEFAULT_FIRST_N: Int = 1
 
+    /** 默认摘要间隔与窗口一致。 */
+    const val DEFAULT_SUMMARY_INTERVAL_SECONDS: Long = 300L
+
+    @Volatile
+    private var windowSeconds: Long = DEFAULT_WINDOW_SECONDS
+
+    @Volatile
+    private var firstN: Int = DEFAULT_FIRST_N
+
+    @Volatile
+    private var summaryIntervalSeconds: Long = DEFAULT_SUMMARY_INTERVAL_SECONDS
+
     private data class Bucket(
         val windowStartMillis: Long,
         var count: Int = 0,
@@ -42,16 +54,18 @@ object LogRateLimiter {
     internal fun tryAcquireAt(key: String, nowMillis: Long): RateLimitResult {
         var allowed = false
         var previousSuppressed = 0
+        val window = windowSeconds
+        val first = firstN
         buckets.compute(key) { _, existing ->
             val expired = existing == null ||
-                nowMillis - existing.windowStartMillis >= DEFAULT_WINDOW_SECONDS * 1_000L
+                nowMillis - existing.windowStartMillis >= window * 1_000L
             val bucket = if (expired) {
                 previousSuppressed = existing?.suppressed ?: 0
                 Bucket(nowMillis)
             } else {
                 existing!!
             }
-            if (bucket.count < DEFAULT_FIRST_N) {
+            if (bucket.count < first) {
                 bucket.count++
                 allowed = true
             } else {
@@ -60,7 +74,21 @@ object LogRateLimiter {
             }
             bucket
         }
-        return RateLimitResult(allowed, previousSuppressed, DEFAULT_WINDOW_SECONDS)
+        return RateLimitResult(allowed, previousSuppressed, window, summaryIntervalSeconds)
+    }
+
+    /**
+     * 应用 logging.rate_limit 配置。配置值非法时回退默认值；reload 时清空窗口。
+     */
+    fun configure(
+        windowSeconds: Long,
+        firstN: Int,
+        summaryIntervalSeconds: Long = windowSeconds,
+    ) {
+        this.windowSeconds = windowSeconds.coerceAtLeast(1L)
+        this.firstN = firstN.coerceAtLeast(1)
+        this.summaryIntervalSeconds = summaryIntervalSeconds.coerceAtLeast(1L)
+        buckets.clear()
     }
 
     /** 当前窗口已抑制的条数（测试/诊断用）。 */
@@ -77,7 +105,8 @@ object LogRateLimiter {
 data class RateLimitResult(
     val allowed: Boolean,
     val suppressed: Int,
-    val windowSeconds: Long
+    val windowSeconds: Long,
+    val summaryIntervalSeconds: Long = windowSeconds
 )
 
 /**
@@ -99,7 +128,7 @@ fun PlatformLogger.logRateLimited(
     if (result.suppressed > 0) {
         log(
             LogLevel.WARN,
-            "[PlumBot] 日志限流：$module/$event/$target 在最近 ${result.windowSeconds} 秒抑制了 " +
+            "[PlumBot] 日志限流：$module/$event/$target 在最近 ${result.summaryIntervalSeconds} 秒抑制了 " +
                 "${result.suppressed} 条同类日志"
         )
     }

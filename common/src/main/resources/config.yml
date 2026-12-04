@@ -316,6 +316,31 @@ libraries:
     # 额外仓库地址
     custom_repositories: []
 
+# 日志输出策略
+logging:
+    console:
+        # 控制台最低输出级别：TRACE / DEBUG / INFO / WARN / ERROR / FATAL
+        level: INFO
+        # 按模块覆盖控制台级别（模块前缀：render / adapter / filter）
+        modules:
+            render: INFO
+            adapter: INFO
+            filter: INFO
+    file:
+        # 文件 sink 独立于控制台级别，默认保留全量 DEBUG 便于事后排查
+        enabled: true
+        level: DEBUG
+        path: "%plugin_folder%/logs/plumbot.log"
+        max_size_mb: 20
+        max_files: 5
+    rate_limit:
+        window_seconds: 300
+        first_n: 1
+        summary_interval_seconds: 300
+    hytale:
+        # 仅 Hytale：是否把 DEBUG/TRACE 直接显示在宿主控制台；不影响 debug.log
+        console_debug: false
+
 # 调试日志
 debug:
     enable: false
