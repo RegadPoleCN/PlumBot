@@ -5,9 +5,9 @@ package me.regadpole.plumbot.velocity.listener
 
 import com.velocitypowered.api.plugin.PluginContainer
 import me.regadpole.plumbot.api.PlumBotAPI
+import me.regadpole.plumbot.api.platform.PlatformLogger
 import me.regadpole.plumbot.bot.BotEventDispatcher
 import me.regadpole.plumbot.velocity.platform.VelocityPlugin
-import org.slf4j.Logger
 
 /**
  * Velocity 第三方扩展生态守护管理器。
@@ -18,7 +18,7 @@ import org.slf4j.Logger
  * 从根源杜绝 Metaspace 内存泄漏。
  */
 class VelocityPluginListener(
-    private val logger: Logger
+    private val logger: PlatformLogger
 ) {
 
     fun onPluginUnload(container: PluginContainer) {

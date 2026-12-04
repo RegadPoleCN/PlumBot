@@ -5,6 +5,7 @@ package me.regadpole.plumbot.database
 
 import me.regadpole.plumbot.api.database.IDatabase
 import me.regadpole.plumbot.api.database.Binding
+import me.regadpole.plumbot.api.platform.PlatformLogger
 import taboolib.module.database.ColumnBuilder
 import taboolib.module.database.Host
 import taboolib.module.database.Table
@@ -25,6 +26,7 @@ abstract class AbstractBindingDatabase<H : Host<E>, E : ColumnBuilder> protected
      * 而下游 `Table(name, host)` 对 name 做非空校验 → 构造即抛 NPE。
      */
     private val tableName: String,
+    protected val logger: PlatformLogger? = null,
 ) : IDatabase {
 
     protected abstract fun E.configureIdColumn()
@@ -84,7 +86,7 @@ abstract class AbstractBindingDatabase<H : Host<E>, E : ColumnBuilder> protected
                 dataSource.connection.use { conn -> sourceGroupColumnPresent(conn) }
             }.getOrDefault(false)
             if (!present) {
-                System.err.println("[PlumBot-DB] $tableName 表缺少 source_group 列且自动迁移失败（${error.message}）")
+                logger?.error("[PlumBot-DB] $tableName 表缺少 source_group 列且自动迁移失败（${error.message}）")
             }
         }
     }
@@ -100,14 +102,14 @@ abstract class AbstractBindingDatabase<H : Host<E>, E : ColumnBuilder> protected
         if (duplicates.isNotEmpty()) {
             val sample = duplicates.take(5).joinToString()
             val more = if (duplicates.size > 5) " …" else ""
-            System.err.println(
+            logger?.warn(
                 "[PlumBot-DB] $tableName 表存在重复玩家名（$sample$more，共 ${duplicates.size} 个），" +
                     "已跳过唯一索引创建以免误删数据；请先人工核对，下次启动会自动补建。"
             )
             return
         }
         runCatching { createUniquePlayerNameIndex() }
-            .onFailure { System.err.println("[PlumBot-DB] 唯一索引创建失败（本次跳过）：${it.message}") }
+            .onFailure { logger?.warn("[PlumBot-DB] 唯一索引创建失败（本次跳过）：${it.message}") }
     }
 
     private fun findDuplicatePlayerNames(): List<String> = runCatching {
@@ -119,7 +121,7 @@ abstract class AbstractBindingDatabase<H : Host<E>, E : ColumnBuilder> protected
             }
         }
     }.getOrElse {
-        System.err.println("[PlumBot-DB] 重复玩家名检测失败（按无重复继续）：${it.message}")
+        logger?.warn("[PlumBot-DB] 重复玩家名检测失败（按无重复继续）：${it.message}")
         emptyList()
     }
 
@@ -188,7 +190,7 @@ abstract class AbstractBindingDatabase<H : Host<E>, E : ColumnBuilder> protected
             }
             return result
         } catch (e: java.sql.SQLException) {
-            System.err.println("[PlumBot-DB] 批量查询绑定失败，回落逐个查询：" + e.message)
+            logger?.warn("[PlumBot-DB] 批量查询绑定失败，回落逐个查询：" + e.message)
             return cleanNames.mapNotNull { getByName(it) }
         }
     }
@@ -247,7 +249,7 @@ abstract class AbstractBindingDatabase<H : Host<E>, E : ColumnBuilder> protected
             addBindWithSource(user, cleanName, sourceGroup)
             true
         } catch (e: java.sql.SQLException) {
-            System.err.println("[PlumBot-DB] 绑定写入冲突，视为已存在：$cleanName（${e.message}）")
+            logger?.debug("[PlumBot-DB] 绑定写入冲突，视为已存在：$cleanName（${e.message}）")
             false
         }
     }
@@ -316,7 +318,7 @@ abstract class AbstractBindingDatabase<H : Host<E>, E : ColumnBuilder> protected
             }
         } catch (e: java.sql.SQLException) {
             // 唯一索引冲突 / 数据库繁忙：一律视为"未由本次写入"，不伪装成成功
-            System.err.println("[PlumBot-DB] 事务化绑定写入失败：$cleanName（${e.message}）")
+            logger?.error("[PlumBot-DB] 事务化绑定写入失败：$cleanName（${e.message}）")
             false
         }
     }
@@ -337,7 +339,7 @@ abstract class AbstractBindingDatabase<H : Host<E>, E : ColumnBuilder> protected
                 }
             }
         } catch (e: java.sql.SQLException) {
-            System.err.println("[PlumBot-DB] 统计绑定数失败（$cleanUser）：${e.message}")
+            logger?.warn("[PlumBot-DB] 统计绑定数失败（$cleanUser）：${e.message}")
             // 失败时回落到"取回再计数"，宁可慢也不要凭空判定"未满"而放行超额写入
             getByUser(cleanUser).size
         }

@@ -8,6 +8,7 @@ import me.regadpole.plumbot.api.ListenerHandle
 import me.regadpole.plumbot.api.Plugin
 import me.regadpole.plumbot.api.event.GroupMemberDecreaseEvent
 import me.regadpole.plumbot.api.event.GroupMessageEvent
+import me.regadpole.plumbot.api.platform.PlatformLogger
 import me.regadpole.plumbot.internal.LogLevel
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -21,6 +22,13 @@ object BotEventDispatcher {
 
     @Volatile
     var attachedPlugin: PlumBot? = null
+        set(value) {
+            field = value
+            if (value != null) logger = value.platform
+        }
+
+    @Volatile
+    private var logger: PlatformLogger? = null
 
     fun registerGroupMessageHandler(handler: (GroupMessageEvent) -> Unit): ListenerHandle {
         groupMessageHandlers.add(handler)
@@ -120,7 +128,7 @@ object BotEventDispatcher {
         if (plugin != null) {
             plugin.log(LogLevel.WARN, msg)
         } else {
-            System.err.println(msg)
+            logger?.warn(msg)
         }
     }
 }

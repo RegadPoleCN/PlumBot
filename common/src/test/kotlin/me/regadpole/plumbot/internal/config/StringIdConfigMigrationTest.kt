@@ -3,14 +3,12 @@
 
 package me.regadpole.plumbot.internal.config
 
+import me.regadpole.plumbot.api.platform.LogLevel
+import me.regadpole.plumbot.api.platform.PlatformLogger
 import org.spongepowered.configurate.yaml.NodeStyle
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader
 import java.io.File
 import java.io.StringReader
-import java.util.logging.Handler
-import java.util.logging.Level
-import java.util.logging.LogRecord
-import java.util.logging.Logger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -81,24 +79,11 @@ class StringIdConfigMigrationTest {
                 - 10000
             """.trimIndent()
         )
-        val logger = Logger.getLogger("PlumBot")
-        val records = mutableListOf<LogRecord>()
-        val handler = object : Handler() {
-            override fun publish(record: LogRecord) { records += record }
-            override fun flush() {}
-            override fun close() {}
+        val messages = mutableListOf<String>()
+        val logger = object : PlatformLogger {
+            override fun log(level: LogLevel, message: String) { messages += message }
         }
-        val previousLevel = logger.level
-        logger.addHandler(handler)
-        logger.level = Level.ALL
-        try {
-            assertTrue(ConfigMigrator.completeMissingDefaults(file, "/config.yml"))
-        } finally {
-            logger.removeHandler(handler)
-            logger.level = previousLevel
-        }
-
-        val messages = records.map { it.message }
+        assertTrue(ConfigMigrator.completeMissingDefaults(file, "/config.yml", logger))
         assertTrue(messages.any { it.contains("groups") && it.contains("第 1 项") && it.contains("为空") }, messages.toString())
         assertTrue(messages.any { it.contains("第 2 项") && it.contains("为空") }, messages.toString())
         assertTrue(messages.any { it.contains("第 3 项") && it.contains("超过 128") }, messages.toString())

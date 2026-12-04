@@ -3,6 +3,7 @@
 
 package me.regadpole.plumbot.internal.config
 
+import me.regadpole.plumbot.api.platform.PlatformLogger
 import org.spongepowered.configurate.CommentedConfigurationNode
 import org.spongepowered.configurate.yaml.NodeStyle
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader
@@ -17,7 +18,7 @@ internal const val CONFIG_VERSION = 3
 /** 单步结构迁移：把 [fromVersion] 的配置升级到 [fromVersion] + 1。 */
 internal interface ConfigMigration {
     val fromVersion: Int
-    fun migrate(root: CommentedConfigurationNode): Boolean
+    fun migrate(root: CommentedConfigurationNode, logger: PlatformLogger? = null): Boolean
 }
 
 object ConfigMigrator {
@@ -34,7 +35,11 @@ object ConfigMigrator {
      *
      * @return true 代表发生了迁移或补全并成功写回
      */
-    fun completeMissingDefaults(localFile: File, defaultResourcePath: String): Boolean {
+    fun completeMissingDefaults(
+        localFile: File,
+        defaultResourcePath: String,
+        logger: PlatformLogger? = null,
+    ): Boolean {
         if (!localFile.exists()) return false
 
         // use{} 确保模板流关闭：loader 只在 load() 用一次，但流此前从未显式释放。
@@ -65,7 +70,7 @@ object ConfigMigrator {
             var migrated = false
             migrations.sortedBy { it.fromVersion }.forEach { migration ->
                 if (version <= migration.fromVersion && migration.fromVersion < CONFIG_VERSION) {
-                    if (migration.migrate(localRoot)) hasModified = true
+                    if (migration.migrate(localRoot, logger)) hasModified = true
                     version = migration.fromVersion + 1
                     migrated = true
                 }
@@ -73,7 +78,7 @@ object ConfigMigrator {
 
             // 2 版开发期结构：历史配置可能带着旧键升级上来，补齐版本后再做一次形状归一化。
             if (version == CONFIG_VERSION && LegacyConfigMigration.hasLegacyLayout(localRoot)) {
-                if (LegacyConfigMigration.migrate(localRoot)) hasModified = true
+                if (LegacyConfigMigration.migrate(localRoot, logger)) hasModified = true
             }
 
             if (version != CONFIG_VERSION) return false

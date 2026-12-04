@@ -93,7 +93,7 @@ class PlumBotVelocity @Inject constructor(
     override val platform: PlatformContext
         get() = platformContext
 
-    val pluginListener by lazy { VelocityPluginListener(slf4jLogger) }
+    val pluginListener by lazy { VelocityPluginListener(platformContext) }
 
     @Subscribe
     fun onProxyInitialization(event: ProxyInitializeEvent) {
@@ -102,14 +102,14 @@ class PlumBotVelocity @Inject constructor(
             // 把 Libby 装载器交给渲染门户：engine=playwright 且真正出图时才按需下载 Playwright
             RenderProvider.registerLibraryLoader(dependencyLoader)
         } catch (e: Exception) {
-            slf4jLogger.error("[PlumBot] 依赖库加载失败: ${e.message}")
+            platformContext.log(LogLevel.ERROR, "[PlumBot] 依赖库加载失败: ${e.message}")
             return
         }
 
         try {
             loadConfig()
         } catch (e: Exception) {
-            slf4jLogger.error("[PlumBot] 基础配置加载失败: ${e.message}")
+            platformContext.log(LogLevel.ERROR, "[PlumBot] 基础配置加载失败: ${e.message}")
             return
         }
 
@@ -124,8 +124,10 @@ class PlumBotVelocity @Inject constructor(
         BotProvider.clearFactories()
         if (useMirai) {
             if (!miraiAvailable) {
-                slf4jLogger.error("[PlumBot] MiraiMC 插件未加载！若要使用 Mirai bot，请在 Velocity 代理端安装 MiraiMC。")
-                slf4jLogger.error("[PlumBot] 插件将保持未激活状态，安装 MiraiMC 并重启代理后恢复。")
+                platformContext.log(
+                    LogLevel.ERROR,
+                    "[PlumBot] MiraiMC 插件未加载！若要使用 Mirai bot，请在 Velocity 代理端安装 MiraiMC。插件将保持未激活状态，安装 MiraiMC 并重启代理后恢复。"
+                )
                 // 这里只能"不启用"，不能拿 executorService.shutdown() 充当禁用：
                 // 该线程池属于插件容器、每次代理运行只有一份，提前关掉会让后续任何
                 // 依赖它的组件拿到已死的池。不注册工厂、不启用，插件保持惰性；
@@ -161,7 +163,7 @@ class PlumBotVelocity @Inject constructor(
         commandManager.register(commandMeta, PlumBotVelocityCommand(this))
 
         isEnabled = true
-        slf4jLogger.info("[PlumBot] PlumBot Velocity 代理端支持已成功加载！")
+        platformContext.log(LogLevel.DEBUG, "[PlumBot] PlumBot Velocity 代理端支持已成功加载！")
     }
 
     fun reloadPlugin() {
@@ -172,13 +174,13 @@ class PlumBotVelocity @Inject constructor(
         RenderProvider.getOrNull()?.reload()
         // 词库重载已在自有 IO 作用域派发，无需再借平台调度线程
         FilterManagerHolder.manager?.reloadAsync()
-        slf4jLogger.info("[PlumBot] Configuration and resources reloaded.")
+        platformContext.log(LogLevel.DEBUG, "[PlumBot] Configuration and resources reloaded.")
     }
 
     @Subscribe
     fun onProxyReload(event: ProxyReloadEvent) {
         reloadPlugin()
-        slf4jLogger.info("[PlumBot] 响应 Velocity /velocity reload 指令，配置已同步重载。")
+        platformContext.log(LogLevel.DEBUG, "[PlumBot] 响应 Velocity /velocity reload 指令，配置已同步重载。")
     }
 
     @Subscribe
@@ -196,7 +198,7 @@ class PlumBotVelocity @Inject constructor(
         FilterManagerHolder.manager = null
         PlumBotApiProvider.unregister()
         BotEventDispatcher.attachedPlugin = null
-        slf4jLogger.info("[PlumBot] PlumBot Velocity 代理端已停用！")
+        platformContext.log(LogLevel.DEBUG, "[PlumBot] PlumBot Velocity 代理端已停用！")
     }
 
     override fun log(level: LogLevel, log: String) {

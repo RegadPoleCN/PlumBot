@@ -7,6 +7,7 @@ import me.regadpole.plumbot.api.Plugin
 import me.regadpole.plumbot.api.PublicApi
 import me.regadpole.plumbot.api.bot.BotExtensionRegistry
 import me.regadpole.plumbot.api.bot.BotFactory
+import me.regadpole.plumbot.api.platform.PlatformLogger
 
 /**
  * 第三方 bot 适配器的运行期注册表。
@@ -23,6 +24,7 @@ import me.regadpole.plumbot.api.bot.BotFactory
 @PublicApi
 class DefaultBotExtensionRegistry internal constructor(
     private val provider: BotProvider,
+    private val logger: PlatformLogger? = null,
 ) : BotExtensionRegistry {
     /** (type, plugin) → factory，供插件禁用时整批注销。 */
     private val registrations: MutableMap<Pair<String, Plugin>, BotFactory> = linkedMapOf()
@@ -115,7 +117,11 @@ class DefaultBotExtensionRegistry internal constructor(
 
     private fun debug(message: String) {
         val plugin = BotEventDispatcher.attachedPlugin
-        plugin?.log(me.regadpole.plumbot.internal.LogLevel.DEBUG, message)
+        if (plugin != null) {
+            plugin.log(me.regadpole.plumbot.internal.LogLevel.DEBUG, message)
+        } else {
+            logger?.debug(message)
+        }
     }
 
     /** 已登记 (type, plugin) 的快照，供诊断与测试使用。 */
@@ -125,12 +131,12 @@ class DefaultBotExtensionRegistry internal constructor(
     }
 
     private fun warn(message: String) {
-        // 有主插件时走它的 logger，否则退回 stderr。
+        // 有主插件时走它的 logger；早期阶段无主插件时用装配时注入的 logger。
         val plugin = BotEventDispatcher.attachedPlugin
         if (plugin != null) {
             plugin.log(me.regadpole.plumbot.internal.LogLevel.WARN, message)
         } else {
-            System.err.println(message)
+            logger?.warn(message)
         }
     }
 

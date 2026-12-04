@@ -59,7 +59,7 @@ interface PlumBot {
     }
 
     fun disable() {
-        BotProvider.unloadBot()
+        BotProvider.unloadBot(platform)
         log(LogLevel.INFO, "Bot stopped!")
         // 停服路径必须**等待**引擎拆除：shutdown() 是 fire-and-forget，若 disable() 立刻返回，
         // 平台随即关闭插件类加载器，而回收线程仍在执行 PlaywrightImpl.close() —— 线上实测抛
@@ -79,7 +79,7 @@ interface PlumBot {
 
         // 兜底：关闭所有自行登记的资源（消息广播、词库重载等作用域）。
         // 放在最后执行，确保即使上面某一环提前失败，这些作用域也不会随 reload 泄漏。
-        val failed = ShutdownRegistry.runAll()
+        val failed = ShutdownRegistry.runAll(platform)
         if (failed > 0) {
             log(LogLevel.WARN, "有 $failed 个组件释放失败，详见控制台日志。")
         }
@@ -161,10 +161,10 @@ interface PlumBot {
             "检测到 messages.yml 存在新增消息模板，已自动补齐默认项！"
         )
 
-        config = requireConfigFile(YamlConfigurator.createConfig(dataDirectory, "config.yml"), "config.yml")
+        config = requireConfigFile(YamlConfigurator.createConfig(dataDirectory, "config.yml", platform), "config.yml")
         BotIdGuard.validate(config) { message -> log(LogLevel.WARN, message) }
-        datasource = requireConfigFile(YamlConfigurator.createConfig(dataDirectory, "datasource.yml"), "datasource.yml")
-        val messagesConf = YamlConfigurator.createConfig(dataDirectory, "messages.yml")
+        datasource = requireConfigFile(YamlConfigurator.createConfig(dataDirectory, "datasource.yml", platform), "datasource.yml")
+        val messagesConf = YamlConfigurator.createConfig(dataDirectory, "messages.yml", platform)
         if (messagesConf == null) {
             log(LogLevel.WARN, "messages.yml 加载失败，使用默认消息配置")
             return
@@ -179,7 +179,7 @@ interface PlumBot {
     private fun migrateDefaults(file: File, resource: String, updatedMessage: String) {
         if (!file.exists()) return
         try {
-            val updated = me.regadpole.plumbot.internal.config.ConfigMigrator.completeMissingDefaults(file, resource)
+            val updated = me.regadpole.plumbot.internal.config.ConfigMigrator.completeMissingDefaults(file, resource, platform)
             if (updated) log(LogLevel.INFO, updatedMessage)
         } catch (e: IOException) {
             val reason = e.message ?: e.javaClass.simpleName
@@ -188,7 +188,7 @@ interface PlumBot {
         }
     }
 
-    /** createConfig 返回 null（文件不可读/无法创建）时的可读错误；具体原因已由 AbstractConfigurator 写入 stderr。 */
+    /** createConfig 返回 null（文件不可读/无法创建）时的可读错误；具体原因已由 AbstractConfigurator 记录到平台日志。 */
     private fun requireConfigFile(created: YamlConfigurator?, fileName: String): YamlConfigurator =
         created ?: throw IllegalStateException(
             fileName + " 加载失败：无法创建或读取文件（原因见上方 [PlumBot-Config] 日志）"

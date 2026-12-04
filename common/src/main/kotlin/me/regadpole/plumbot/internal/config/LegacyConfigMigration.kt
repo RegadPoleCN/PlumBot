@@ -60,7 +60,7 @@ internal object LegacyConfigMigration : ConfigMigration {
     }
 
     /** @return true 表示配置被改写（调用方据此决定是否落盘） */
-    override fun migrate(root: CommentedConfigurationNode): Boolean {
+    override fun migrate(root: CommentedConfigurationNode, logger: me.regadpole.plumbot.api.platform.PlatformLogger?): Boolean {
         var modified = false
 
         // 必须在移除 feature.img / feature.<功能>.pic 之前算清旧版每个功能最终是否出图。

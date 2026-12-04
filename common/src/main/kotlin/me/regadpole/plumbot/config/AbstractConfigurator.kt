@@ -4,6 +4,7 @@
 package me.regadpole.plumbot.config
 
 import me.regadpole.plumbot.PlumBot
+import me.regadpole.plumbot.api.platform.PlatformLogger
 import org.spongepowered.configurate.ConfigurationNode
 import org.spongepowered.configurate.loader.AbstractConfigurationLoader
 import java.io.IOException
@@ -19,7 +20,8 @@ import kotlin.io.path.exists
  * 否则「没配」与「配成 false」无法区分，还会就地改写用户写的值。
  */
 abstract class AbstractConfigurator<C : AbstractConfigurator<C>> protected constructor(
-    protected val config: ConfigurationNode
+    protected val config: ConfigurationNode,
+    protected val logger: PlatformLogger? = null,
 ) : me.regadpole.plumbot.api.platform.PlatformConfig {
 
     protected abstract fun createConfigurator(node: ConfigurationNode): C
@@ -128,7 +130,7 @@ abstract class AbstractConfigurator<C : AbstractConfigurator<C>> protected const
         try {
             loader.save(config)
         } catch (e: IOException) {
-            System.err.println("[PlumBot-Config] 无法保存配置文件 (${configFile.fileName}): ${e.message}")
+            logger?.error("[PlumBot-Config] 无法保存配置文件 (${configFile.fileName}): ${e.message}")
         }
     }
 
@@ -137,8 +139,9 @@ abstract class AbstractConfigurator<C : AbstractConfigurator<C>> protected const
         fun <C : AbstractConfigurator<C>> createConfig(
             folder: Path,
             fileName: String,
-            factory: (ConfigurationNode) -> C,
-            loaderBuilder: () -> AbstractConfigurationLoader.Builder<*, *>
+            factory: (ConfigurationNode, PlatformLogger?) -> C,
+            loaderBuilder: () -> AbstractConfigurationLoader.Builder<*, *>,
+            logger: PlatformLogger? = null,
         ): C? {
             try {
                 if (!folder.exists()) {
@@ -154,9 +157,9 @@ abstract class AbstractConfigurator<C : AbstractConfigurator<C>> protected const
                     .path(configFile)
                     .build()
 
-                return factory(loader.load())
+                return factory(loader.load(), logger)
             } catch (e: IOException) {
-                System.err.println("[PlumBot-Config] 无法创建或读取配置文件 ($fileName): ${e.message}")
+                logger?.error("[PlumBot-Config] 无法创建或读取配置文件 ($fileName): ${e.message}")
                 return null
             }
         }

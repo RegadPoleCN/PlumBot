@@ -91,7 +91,7 @@ class PlumBotHytale(init: JavaPluginInit) : JavaPlugin(init), PlumBot {
             // 与 Bukkit/Velocity 启动入口对齐：失败要留下 PlumBot 侧的可读错误，
             // 而不是把裸堆栈丢给宿主；跳过剩余初始化，让服务器继续运行。
             setupFailed = true
-            logger.atSevere().log("[PlumBot] Hytale 平台初始化失败，插件已停用：${t.message ?: t.javaClass.simpleName}")
+            platformLogger.error("[PlumBot] Hytale 平台初始化失败，插件已停用：${t.message ?: t.javaClass.simpleName}")
             if (debugProvider.isEnabled) {
                 debugProvider.log("[PlumBot] 初始化失败堆栈：${t.stackTraceToString()}")
             }
@@ -100,7 +100,7 @@ class PlumBotHytale(init: JavaPluginInit) : JavaPlugin(init), PlumBot {
 
     override fun start() {
         if (setupFailed) {
-            logger.atSevere().log("[PlumBot] 初始化阶段已失败，跳过启动。")
+            platformLogger.error("[PlumBot] 初始化阶段已失败，跳过启动。")
             return
         }
         BotProvider.clearFactories()
@@ -133,7 +133,7 @@ class PlumBotHytale(init: JavaPluginInit) : JavaPlugin(init), PlumBot {
         RenderProvider.getOrNull()?.reload()
         // 词库重载已在自有 IO 作用域派发，无需再借平台调度线程
         FilterManagerHolder.manager?.reloadAsync()
-        logger.atInfo().log("[PlumBot] 配置文件、字体资源与敏感词库已成功重载！")
+        platformLogger.debug("[PlumBot] 配置文件、字体资源与敏感词库已成功重载！")
     }
 
     override fun shutdown() {

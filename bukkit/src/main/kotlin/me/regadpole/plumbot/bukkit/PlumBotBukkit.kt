@@ -30,7 +30,7 @@ import kotlin.io.path.pathString
 
 class PlumBotBukkit: JavaPlugin(), PlumBot{
     private val dependencyLoader: BukkitDependencyLoader by lazy {
-        BukkitDependencyLoader(this) { if (::config.isInitialized) config else null }
+        BukkitDependencyLoader(this, platformLogger) { if (::config.isInitialized) config else null }
     }
     private val platformLogger: BukkitPlatformLogger by lazy { BukkitPlatformLogger(logger, debugProvider) }
     private val platformScheduler: BukkitPlatformScheduler by lazy { BukkitPlatformScheduler(this) }
@@ -62,18 +62,18 @@ class PlumBotBukkit: JavaPlugin(), PlumBot{
             // 把 Libby 装载器交给渲染门户：engine=playwright 且真正出图时才按需下载 Playwright
             RenderProvider.registerLibraryLoader(dependencyLoader)
         } catch (e: Exception) {
-            logger.severe("[PlumBot] 依赖加载失败: ${e.message}")
+            platformLogger.log(LogLevel.ERROR, "[PlumBot] 依赖加载失败: ${e.message}")
             Bukkit.getPluginManager().disablePlugin(this)
             return
         }
 
         try {
-            datasource = YamlConfigurator.createConfig(dataDirectory, "datasource.yml")
+            datasource = YamlConfigurator.createConfig(dataDirectory, "datasource.yml", platformLogger)
                 ?: error("Failed to load datasource.yml")
-            config = YamlConfigurator.createConfig(dataDirectory, "config.yml")
+            config = YamlConfigurator.createConfig(dataDirectory, "config.yml", platformLogger)
                 ?: error("Failed to load config.yml")
         } catch (e: Exception) {
-            logger.severe("[PlumBot] 基础配置加载失败: ${e.message}")
+            platformLogger.log(LogLevel.ERROR, "[PlumBot] 基础配置加载失败: ${e.message}")
             Bukkit.getPluginManager().disablePlugin(this)
             return
         }
@@ -88,7 +88,7 @@ class PlumBotBukkit: JavaPlugin(), PlumBot{
         BotProvider.clearFactories()
         if (useMirai) {
             if (!miraiAvailable) {
-                logger.severe("MiraiMC is not enabled! Please install MiraiMC to use Mirai bot.")
+                platformLogger.log(LogLevel.ERROR, "MiraiMC is not enabled! Please install MiraiMC to use Mirai bot.")
                 Bukkit.getPluginManager().disablePlugin(this)
                 return
             } else {
@@ -119,7 +119,7 @@ class PlumBotBukkit: JavaPlugin(), PlumBot{
         filterThesaurus.reloadAsync()
 
         server.pluginManager.registerEvents(ServerListener(this), this)
-        server.pluginManager.registerEvents(PluginListener(), this)
+        server.pluginManager.registerEvents(PluginListener(platformLogger), this)
         if (useMirai) {
             server.pluginManager.registerEvents(MiraiMCListener(this), this)
         }
@@ -130,7 +130,7 @@ class PlumBotBukkit: JavaPlugin(), PlumBot{
             tabCompleter = mainCommand
         }
 
-        logger.info("PlumBot has been enabled!")
+        platformLogger.debug("PlumBot has been enabled!")
     }
 
     fun reloadPlugin() {
@@ -141,7 +141,7 @@ class PlumBotBukkit: JavaPlugin(), PlumBot{
         RenderProvider.getOrNull()?.reload()
         // 词库重载已在自有 IO 作用域派发，无需再借平台调度线程
         me.regadpole.plumbot.filter.FilterManagerHolder.manager?.reloadAsync()
-        logger.info("[PlumBot] Configuration and resources reloaded.")
+        platformLogger.debug("[PlumBot] Configuration and resources reloaded.")
     }
 
     override fun onDisable() {
@@ -156,7 +156,7 @@ class PlumBotBukkit: JavaPlugin(), PlumBot{
         me.regadpole.plumbot.filter.FilterManagerHolder.manager = null
         me.regadpole.plumbot.api.PlumBotApiProvider.unregister()
         me.regadpole.plumbot.bot.BotEventDispatcher.attachedPlugin = null
-        logger.info("PlumBot has been disabled!")
+        platformLogger.debug("PlumBot has been disabled!")
     }
 
     override fun log(level: LogLevel, log: String) {

@@ -4,6 +4,7 @@
 package me.regadpole.plumbot.bukkit.listener
 
 import me.regadpole.plumbot.api.PlumBotAPI
+import me.regadpole.plumbot.api.platform.PlatformLogger
 import me.regadpole.plumbot.bot.BotEventDispatcher
 import me.regadpole.plumbot.bukkit.platform.BukkitPlugin
 import org.bukkit.event.EventHandler
@@ -18,7 +19,9 @@ import org.bukkit.event.server.PluginDisableEvent
  * 2. Any event listener subscribed via [PlumBotAPI.subscribeGroupMessage] with plugin ownership
  *    is deterministically closed, eliminating Metaspace memory leaks.
  */
-class PluginListener : Listener {
+class PluginListener(
+    private val logger: PlatformLogger
+) : Listener {
 
     @EventHandler
     fun onPluginDisable(event: PluginDisableEvent) {
@@ -27,7 +30,7 @@ class PluginListener : Listener {
         if (api != null) {
             val removedFactories = api.extensionRegistry.unregisterAllFor(plugin)
             if (removedFactories > 0) {
-                event.plugin.logger.info(
+                logger.info(
                     "[PlumBot] Unregistered $removedFactories external bot factories on PluginDisable"
                 )
             }

@@ -33,7 +33,7 @@ fun createPlumBotApi(plugin: PlumBot): PlumBotAPI = PlumBotApiImpl(plugin)
 internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
 
     override val extensionRegistry: BotExtensionRegistry by lazy {
-        DefaultBotExtensionRegistry(BotProvider)
+        DefaultBotExtensionRegistry(BotProvider, plugin.platform)
     }
 
     override val boundGroupIds: Set<String>

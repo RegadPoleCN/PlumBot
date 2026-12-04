@@ -3,8 +3,8 @@
 
 package me.regadpole.plumbot.internal.config
 
-import java.util.logging.Logger
 import me.regadpole.plumbot.api.BotIds
+import me.regadpole.plumbot.api.platform.PlatformLogger
 import me.regadpole.plumbot.config.BotConfigIds
 import org.spongepowered.configurate.CommentedConfigurationNode
 
@@ -18,20 +18,18 @@ import org.spongepowered.configurate.CommentedConfigurationNode
  */
 internal object StringIdConfigMigration : ConfigMigration {
 
-    private val logger: Logger = Logger.getLogger("PlumBot")
-
     override val fromVersion: Int = 2
 
-    override fun migrate(root: CommentedConfigurationNode): Boolean {
+    override fun migrate(root: CommentedConfigurationNode, logger: PlatformLogger?): Boolean {
         var modified = false
         BotConfigIds.ID_LIST_PATHS.forEach { path ->
-            if (normalizeIdList(root, path)) modified = true
+            if (normalizeIdList(root, path, logger)) modified = true
         }
         if (normalizeBotId(root)) modified = true
         return modified
     }
 
-    private fun normalizeIdList(root: CommentedConfigurationNode, path: Array<String>): Boolean {
+    private fun normalizeIdList(root: CommentedConfigurationNode, path: Array<String>, logger: PlatformLogger?): Boolean {
         val node = root.node(*path)
         if (node.virtual()) return false
 
@@ -55,7 +53,7 @@ internal object StringIdConfigMigration : ConfigMigration {
             }
         }
         removed.forEach { (position, reason) ->
-            logger.warning(
+            logger?.warn(
                 "[PlumBot] 配置迁移 ${path.joinToString(".")} 第 $position 项$reason，已移除" +
                     "（迁移前 ${before.size} 项，迁移后 ${after.size} 项）"
             )
@@ -68,7 +66,7 @@ internal object StringIdConfigMigration : ConfigMigration {
         }
         if (unchanged) return false
 
-        logger.info("[PlumBot] 配置迁移 " + path.joinToString(".") + "：" + before.size + " -> " + after.size + " 项")
+        logger?.info("[PlumBot] 配置迁移 " + path.joinToString(".") + "：" + before.size + " -> " + after.size + " 项")
         node.set(after)
         return true
     }

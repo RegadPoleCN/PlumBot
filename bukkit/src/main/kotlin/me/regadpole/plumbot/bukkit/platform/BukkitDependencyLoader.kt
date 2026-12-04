@@ -8,12 +8,14 @@ import com.alessiodp.libby.Library
 import me.regadpole.plumbot.internal.KyoriSupport
 import me.regadpole.plumbot.internal.RuntimeLibraries
 import me.regadpole.plumbot.api.platform.PlatformConfig
+import me.regadpole.plumbot.api.platform.PlatformLogger
 import me.regadpole.plumbot.render.RenderLibraryLoader
 import org.bukkit.Bukkit
 import org.bukkit.plugin.java.JavaPlugin
 
 class BukkitDependencyLoader(
     private val plugin: JavaPlugin,
+    private val logger: PlatformLogger,
     private val configProvider: () -> PlatformConfig?
 ) : RenderLibraryLoader {
     private val libraryManager: BukkitLibraryManager by lazy { BukkitLibraryManager(plugin) }
@@ -41,7 +43,7 @@ class BukkitDependencyLoader(
         // 否则一次约 190 MB 的下载会直接卡死服务端 tick。
         if (Bukkit.isPrimaryThread()) {
             playwrightFailure = "ensurePlaywright() 在主线程被调用，已拒绝下载（会卡住服务端 tick）；请由异步泳道触发 /plumbot render doctor"
-            plugin.logger.warning("[PlumBot-Render] $playwrightFailure")
+            logger.warn("[PlumBot-Render] $playwrightFailure")
             return false
         }
         return synchronized(this) {

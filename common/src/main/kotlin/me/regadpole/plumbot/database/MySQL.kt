@@ -4,13 +4,14 @@
 package me.regadpole.plumbot.database
 
 import me.regadpole.config.DatabaseSource
+import me.regadpole.plumbot.api.platform.PlatformLogger
 import org.spongepowered.configurate.ConfigurationNode
 import taboolib.module.database.ColumnTypeSQL
 import taboolib.module.database.HostSQL
 import taboolib.module.database.SQL
 
-class MySQL(node: ConfigurationNode) :
-    AbstractBindingDatabase<HostSQL, SQL>(HostSQL(DatabaseSource(node)), BINDING_TABLE_NAME) {
+class MySQL(node: ConfigurationNode, logger: PlatformLogger? = null) :
+    AbstractBindingDatabase<HostSQL, SQL>(HostSQL(DatabaseSource(node)), BINDING_TABLE_NAME, logger) {
 
     override fun SQL.configureIdColumn() = id()
     override fun SQL.configureUserIdColumn() = type(ColumnTypeSQL.TEXT)
@@ -63,7 +64,7 @@ class MySQL(node: ConfigurationNode) :
                 val hasIndex = hasUserIdIndex(conn)
                 if (!WideUserIdSql.shouldAlter(dataType, hasIndex)) {
                     if (!WideUserIdSql.isText(dataType)) {
-                        System.err.println(
+                        logger?.warn(
                             "[PlumBot-DB] $BINDING_TABLE_NAME.user_id 当前类型=$dataType，最大长度=${column.maxLength ?: "不适用"}，" +
                                 "且列上存在索引，跳过 TEXT 迁移以免撞 MySQL ERROR 1170；" +
                                 "请确认该索引是否可删除后手工迁移。"
@@ -71,7 +72,7 @@ class MySQL(node: ConfigurationNode) :
                     }
                     return@use
                 }
-                System.err.println(
+                logger?.info(
                     "[PlumBot-DB] $BINDING_TABLE_NAME.user_id 当前类型=$dataType，最大长度=${column.maxLength ?: "不适用"}，开始迁移为 TEXT。"
                 )
                 conn.createStatement().use { st ->
@@ -83,7 +84,7 @@ class MySQL(node: ConfigurationNode) :
                 dataSource.connection.use { conn -> readUserIdColumn(conn)?.let { !WideUserIdSql.isText(it.dataType) } ?: false }
             }.getOrDefault(false)
             if (stillNotText) {
-                System.err.println(
+                logger?.error(
                     "[PlumBot-DB] $BINDING_TABLE_NAME.user_id 扩大为 TEXT 失败，继续启动（" + error.message + "）"
                 )
             }

@@ -11,6 +11,7 @@ import me.regadpole.plumbot.api.bot.IBot
 import me.regadpole.plumbot.internal.HealthCounters
 import me.regadpole.plumbot.internal.LogLevel
 import me.regadpole.plumbot.api.platform.PlatformContext
+import me.regadpole.plumbot.api.platform.PlatformLogger
 
 @StableApi
 object BotProvider {
@@ -22,6 +23,9 @@ object BotProvider {
     private var bot: IBot? = null
 
     private var hasLoaded = false
+
+    @Volatile
+    private var logger: PlatformLogger? = null
 
     /** @deprecated 零调用成员：请改用 `getBot() != null` 判断（主版本内保留）。 */
     @Deprecated("改用 getBot() != null")
@@ -54,6 +58,7 @@ object BotProvider {
     }
 
     fun loadBot(context: PlatformContext, type: String?) {
+        logger = context
         val factory = resolveFactory(context, type)
 
         if (!factory.metadata.supports(context.platformType)) {
@@ -104,13 +109,13 @@ object BotProvider {
      * **无条件尝试释放**：加载失败会留下 `bot` 已赋值、`hasLoaded=false` 的半初始化实例
      * （连接与协程作用域都还在），若以 `hasLoaded` 为条件调用 `shutdown()`，它就永远不会被回收。
      */
-    fun unloadBot() {
+    fun unloadBot(logger: PlatformLogger? = null) {
         val current = bot
         bot = null
         hasLoaded = false
         HealthCounters.increment(HealthCounters.Key.BOT_UNLOADED)
         runCatching { current?.shutdown() }
-            .onFailure { System.err.println("[PlumBot] Bot 卸载失败：${it.message ?: it.javaClass.simpleName}") }
+            .onFailure { (logger ?: this.logger)?.warn("[PlumBot] Bot 卸载失败：${it.message ?: it.javaClass.simpleName}") }
 
         // 顺带清理 Public-API 监听器：PlumBotAPI.subscribeXxx 返回的 handle 在此尽力关闭。
         BotEventDispatcher.clearAllListeners()

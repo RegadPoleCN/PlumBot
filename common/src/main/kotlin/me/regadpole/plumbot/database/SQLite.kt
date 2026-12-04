@@ -3,13 +3,14 @@
 
 package me.regadpole.plumbot.database
 
+import me.regadpole.plumbot.api.platform.PlatformLogger
 import taboolib.module.database.ColumnTypeSQLite
 import taboolib.module.database.HostSQLite
 import taboolib.module.database.SQLite
 import java.io.File
 
-class SQLite(path: String) :
-    AbstractBindingDatabase<HostSQLite, SQLite>(HostSQLite(File(path)), BINDING_TABLE_NAME) {
+class SQLite(path: String, logger: PlatformLogger? = null) :
+    AbstractBindingDatabase<HostSQLite, SQLite>(HostSQLite(File(path)), BINDING_TABLE_NAME, logger) {
 
     override fun SQLite.configureIdColumn() = id()
     override fun SQLite.configureUserIdColumn() = type(ColumnTypeSQLite.TEXT)

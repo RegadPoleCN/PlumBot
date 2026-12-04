@@ -3,6 +3,8 @@
 
 package me.regadpole.plumbot.internal
 
+import me.regadpole.plumbot.api.platform.PlatformLogger
+
 /**
  * 关闭钩子登记处 —— 兜住"忘了调用 shutdown"的组件。
  *
@@ -45,7 +47,7 @@ object ShutdownRegistry {
      *
      * @return 执行失败的组件数量（0 表示全部成功）
      */
-    fun runAll(): Int {
+    fun runAll(logger: PlatformLogger? = null): Int {
         val snapshot = synchronized(lock) {
             hooks.toList().also { hooks.clear() }
         }
@@ -55,7 +57,7 @@ object ShutdownRegistry {
                 hook()
             } catch (t: Throwable) {
                 failures++
-                System.err.println(
+                logger?.error(
                     "[PlumBot] 关闭钩子执行失败（${owner.javaClass.simpleName}）：${t.message ?: t.javaClass.simpleName}"
                 )
             }
