@@ -12,6 +12,7 @@ import me.regadpole.plumbot.api.bot.BotAdapterMetadata
 import me.regadpole.plumbot.api.bot.MemberInfo
 import me.regadpole.plumbot.internal.LogLevel
 import me.regadpole.plumbot.api.platform.PlatformContext
+import me.regadpole.plumbot.api.platform.logRateLimited
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
@@ -67,7 +68,10 @@ class MiraiMCAdapter(
         runCatching {
             bot.getGroup(gid).sendMessage(message)
         }.onFailure { e ->
-            context.log(LogLevel.WARN, "[MiraiMC] 发送群消息失败 ($targetId): ${e.message}")
+            context.logRateLimited(
+                LogLevel.WARN, "adapter", "send_fail", "mirai:group:$targetId:text",
+                "[MiraiMC] 发送群消息失败 ($targetId): ${e.message}"
+            )
         }
     }
 
@@ -81,7 +85,10 @@ class MiraiMCAdapter(
         runCatching {
             bot.getFriend(uid).sendMessage(message)
         }.onFailure { e ->
-            context.log(LogLevel.WARN, "[MiraiMC] 发送私聊消息失败 ($targetId): ${e.message}")
+            context.logRateLimited(
+                LogLevel.WARN, "adapter", "send_fail", "mirai:user:$targetId:text",
+                "[MiraiMC] 发送私聊消息失败 ($targetId): ${e.message}"
+            )
         }
     }
 
@@ -98,7 +105,10 @@ class MiraiMCAdapter(
             val imageId = group.uploadImage(imageFile)
             group.sendMessageMirai("[mirai:image:$imageId]")
         }.onFailure { e ->
-            context.log(LogLevel.WARN, "[MiraiMC] 上传并发送群图片失败 ($targetId): ${e.message}")
+            context.logRateLimited(
+                LogLevel.WARN, "adapter", "send_fail", "mirai:group:$targetId:image",
+                "[MiraiMC] 上传并发送群图片失败 ($targetId): ${e.message}"
+            )
         }.isSuccess
     }
 
@@ -113,7 +123,10 @@ class MiraiMCAdapter(
             val imageId = friend.uploadImage(imageFile)
             friend.sendMessageMirai("[mirai:image:$imageId]")
         }.onFailure { e ->
-            context.log(LogLevel.WARN, "[MiraiMC] 上传并发送私聊图片失败 ($targetId): ${e.message}")
+            context.logRateLimited(
+                LogLevel.WARN, "adapter", "send_fail", "mirai:user:$targetId:image",
+                "[MiraiMC] 上传并发送私聊图片失败 ($targetId): ${e.message}"
+            )
         }.isSuccess
     }
 
@@ -155,7 +168,10 @@ class MiraiMCAdapter(
             val group = bot.getGroup(gid)
             group.sendMessageMirai(formatMiraiGroupAtMessage(uid, message))
         }.onFailure { e ->
-            context.log(LogLevel.WARN, "[MiraiMC] 发送群 @ 消息失败 ($targetId): ${e.message}")
+            context.logRateLimited(
+                LogLevel.WARN, "adapter", "send_fail", "mirai:group:$targetId:at",
+                "[MiraiMC] 发送群 @ 消息失败 ($targetId): ${e.message}"
+            )
         }
     }
 
@@ -170,7 +186,10 @@ class MiraiMCAdapter(
             val group = bot.getGroup(gid)
             group.sendMessageMirai("[mirai:at:all] $message")
         }.onFailure { e ->
-            context.log(LogLevel.WARN, "[MiraiMC] 发送群 @全体 消息失败 ($targetId): ${e.message}")
+            context.logRateLimited(
+                LogLevel.WARN, "adapter", "send_fail", "mirai:group:$targetId:at_all",
+                "[MiraiMC] 发送群 @全体 消息失败 ($targetId): ${e.message}"
+            )
         }
     }
 

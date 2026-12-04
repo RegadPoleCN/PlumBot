@@ -1,0 +1,111 @@
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package me.regadpole.plumbot.api.platform
+
+import me.regadpole.plumbot.api.StableApi
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * 热路径日志限流器：同一 `module|event|target` 在窗口内只放行前 [DEFAULT_FIRST_N] 条。
+ *
+ * 实现放在 `:api` 而不是 `:common`：`:render` 只依赖 `:api`，但同样需要 4 个按路由限流的
+ * WARN-RL 点；放在 common 会让 render 反向依赖 common，形成模块环。
+ */
+@StableApi
+object LogRateLimiter {
+
+    /** 默认 300 秒窗口。 */
+    const val DEFAULT_WINDOW_SECONDS: Long = 300L
+
+    /** 默认每个 key、每个窗口只放行 1 条。 */
+    const val DEFAULT_FIRST_N: Int = 1
+
+    private data class Bucket(
+        val windowStartMillis: Long,
+        var count: Int = 0,
+        var suppressed: Int = 0
+    )
+
+    private val buckets = ConcurrentHashMap<String, Bucket>()
+
+    /**
+     * 尝试获取一次输出许可。
+     *
+     * @return 是否放行；[RateLimitResult.suppressed] 为**上一个窗口**被抑制的条数，
+     *         调用方可在窗口边界输出一条摘要。
+     */
+    fun tryAcquire(key: String): RateLimitResult =
+        tryAcquireAt(key, System.nanoTime() / 1_000_000L)
+
+    /** 测试用：显式注入当前毫秒时间，避免 sleep。 */
+    internal fun tryAcquireAt(key: String, nowMillis: Long): RateLimitResult {
+        var allowed = false
+        var previousSuppressed = 0
+        buckets.compute(key) { _, existing ->
+            val expired = existing == null ||
+                nowMillis - existing.windowStartMillis >= DEFAULT_WINDOW_SECONDS * 1_000L
+            val bucket = if (expired) {
+                previousSuppressed = existing?.suppressed ?: 0
+                Bucket(nowMillis)
+            } else {
+                existing!!
+            }
+            if (bucket.count < DEFAULT_FIRST_N) {
+                bucket.count++
+                allowed = true
+            } else {
+                bucket.suppressed++
+                allowed = false
+            }
+            bucket
+        }
+        return RateLimitResult(allowed, previousSuppressed, DEFAULT_WINDOW_SECONDS)
+    }
+
+    /** 当前窗口已抑制的条数（测试/诊断用）。 */
+    fun suppressed(key: String): Int = buckets[key]?.suppressed ?: 0
+
+    /** reload 时清空所有窗口，避免旧计数影响新配置。 */
+    fun reset() {
+        buckets.clear()
+    }
+}
+
+/** 一次限流判定结果。 */
+@StableApi
+data class RateLimitResult(
+    val allowed: Boolean,
+    val suppressed: Int,
+    val windowSeconds: Long
+)
+
+/**
+ * 按 `module|event|target` 限流后输出日志。
+ *
+ * 允许时输出原级别；被抑制时降到 DEBUG（带 `[suppressed]`）；窗口切换后的第一次调用会先
+ * 输出一条 WARN 摘要，说明上一窗口被抑制了多少条，避免故障被静默吞掉。
+ */
+@StableApi
+fun PlatformLogger.logRateLimited(
+    level: LogLevel,
+    module: String,
+    event: String,
+    target: String,
+    message: String
+) {
+    val key = module + "|" + event + "|" + target
+    val result = LogRateLimiter.tryAcquire(key)
+    if (result.suppressed > 0) {
+        log(
+            LogLevel.WARN,
+            "[PlumBot] 日志限流：$module/$event/$target 在最近 ${result.windowSeconds} 秒抑制了 " +
+                "${result.suppressed} 条同类日志"
+        )
+    }
+    if (result.allowed) {
+        log(level, message)
+    } else {
+        log(LogLevel.DEBUG, "[suppressed] $message")
+    }
+}

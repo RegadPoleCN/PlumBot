@@ -10,6 +10,7 @@ import me.regadpole.plumbot.api.bot.BotState
 import me.regadpole.plumbot.api.bot.IBot
 import me.regadpole.plumbot.api.bot.MemberInfo
 import me.regadpole.plumbot.api.platform.PlatformContext
+import me.regadpole.plumbot.api.platform.logRateLimited
 import me.regadpole.plumbot.bot.AbstractBotAdapter
 import me.regadpole.plumbot.internal.LogLevel
 import me.regadpole.plumbot.api.toLegacyLongOrNull
@@ -79,7 +80,7 @@ class OneBotAdapter(
     private fun startConnectionWorkflow() {
         scope.launch {
             try {
-                log(LogLevel.INFO, "[OneBot] 正在建立 WebSocket 连接...")
+                log(LogLevel.DEBUG, "[OneBot] 正在建立 WebSocket 连接...")
                 client.connect()
             } catch (e: Exception) {
                 log(LogLevel.WARN, "[OneBot] 初始连接尝试失败: ${e.message}")
@@ -108,15 +109,21 @@ class OneBotAdapter(
                     // 断线重连是"看起来还活着但一直在抖"的典型症状，只有计数才能从 /status
                     // 看出它一直在重连，而不是偶发一次。
                     HealthCounters.increment(HealthCounters.Key.BOT_RECONNECTS)
-                    log(LogLevel.WARN, "[OneBot] 检测到 WebSocket 未处于连接状态，${retryDelaySeconds} 秒后尝试自动重连...")
+                    context.logRateLimited(
+                        LogLevel.WARN, "adapter", "reconnect", "onebot",
+                        "[OneBot] 检测到 WebSocket 未处于连接状态，${retryDelaySeconds} 秒后尝试自动重连..."
+                    )
                     delay((retryDelaySeconds * 1000L).milliseconds)
 
                     if (!isRunning.get()) break
                     try {
-                        log(LogLevel.INFO, "[OneBot] 正在尝试重新连接 WebSocket...")
+                        log(LogLevel.DEBUG, "[OneBot] 正在尝试重新连接 WebSocket...")
                         client.connect()
                     } catch (e: Exception) {
-                        log(LogLevel.WARN, "[OneBot] 重连失败 (${e.message})")
+                        context.logRateLimited(
+                            LogLevel.WARN, "adapter", "reconnect", "onebot",
+                            "[OneBot] 重连失败 (${e.message})"
+                        )
                     }
 
                     // 指数退避：5s -> 10s -> 20s -> 40s -> 最大 60s
@@ -138,7 +145,10 @@ class OneBotAdapter(
         try {
             client.action(SendGroupMessageSegments(gid, segments))
         } catch (t: Throwable) {
-            log(LogLevel.WARN, "[OneBot] 群消息发送失败 ($targetId): ${t.message}")
+            context.logRateLimited(
+                LogLevel.WARN, "adapter", "send_fail", "onebot:group:$targetId:text",
+                "[OneBot] 群消息发送失败 ($targetId): ${t.message}"
+            )
         }
     }
 
@@ -152,7 +162,10 @@ class OneBotAdapter(
         try {
             client.action(SendPrivateMessageSegments(uid, segments))
         } catch (t: Throwable) {
-            log(LogLevel.WARN, "[OneBot] 私聊消息发送失败 ($targetId): ${t.message}")
+            context.logRateLimited(
+                LogLevel.WARN, "adapter", "send_fail", "onebot:user:$targetId:text",
+                "[OneBot] 私聊消息发送失败 ($targetId): ${t.message}"
+            )
         }
     }
 
@@ -171,7 +184,10 @@ class OneBotAdapter(
             client.action(SendGroupMessageSegments(gid, segments))
             true
         } catch (t: Throwable) {
-            log(LogLevel.WARN, "[OneBot] 群图片发送失败 ($targetId): ${t.message}")
+            context.logRateLimited(
+                LogLevel.WARN, "adapter", "send_fail", "onebot:group:$targetId:image",
+                "[OneBot] 群图片发送失败 ($targetId): ${t.message}"
+            )
             false
         }
     }
@@ -189,7 +205,10 @@ class OneBotAdapter(
             client.action(SendPrivateMessageSegments(uid, segments))
             true
         } catch (t: Throwable) {
-            log(LogLevel.WARN, "[OneBot] 私聊图片发送失败 ($targetId): ${t.message}")
+            context.logRateLimited(
+                LogLevel.WARN, "adapter", "send_fail", "onebot:user:$targetId:image",
+                "[OneBot] 私聊图片发送失败 ($targetId): ${t.message}"
+            )
             false
         }
     }
@@ -211,7 +230,10 @@ class OneBotAdapter(
         try {
             client.action(SendGroupMessageSegments(gid, segments))
         } catch (t: Throwable) {
-            log(LogLevel.WARN, "[OneBot] 群消息发送失败 ($targetId): ${t.message}")
+            context.logRateLimited(
+                LogLevel.WARN, "adapter", "send_fail", "onebot:group:$targetId:at",
+                "[OneBot] 群消息发送失败 ($targetId): ${t.message}"
+            )
         }
     }
 
@@ -228,7 +250,10 @@ class OneBotAdapter(
         try {
             client.action(SendGroupMessageSegments(gid, segments))
         } catch (t: Throwable) {
-            log(LogLevel.WARN, "[OneBot] 群消息发送失败 ($targetId): ${t.message}")
+            context.logRateLimited(
+                LogLevel.WARN, "adapter", "send_fail", "onebot:group:$targetId:at_all",
+                "[OneBot] 群消息发送失败 ($targetId): ${t.message}"
+            )
         }
     }
 

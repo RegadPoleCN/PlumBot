@@ -4,6 +4,7 @@
 package me.regadpole.plumbot.command
 
 import me.regadpole.plumbot.api.BotIds
+import me.regadpole.plumbot.api.platform.LogRateLimiter
 import me.regadpole.plumbot.config.Messages
 import me.regadpole.plumbot.bot.BotProvider
 import me.regadpole.plumbot.database.DatabaseProvider
@@ -80,6 +81,7 @@ class PlumBotCommandHandler(
 
     private fun reload(output: CommandOutput) {
         try {
+            LogRateLimiter.reset()
             host.reloadPlugin()
             output.send(success("[PlumBot] 配置文件、字体资源与敏感词库已成功重载！"))
         } catch (e: Exception) {

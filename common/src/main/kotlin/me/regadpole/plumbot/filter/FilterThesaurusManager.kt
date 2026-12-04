@@ -303,15 +303,15 @@ class FilterThesaurusManager(private val context: PlatformContext) {
         return when (action) {
             FilterAction.BLOCK -> {
                 if (logMatches) {
-                    // 脱敏：只记命中词与长度，**不落原文**（log_matches 默认 true，落原文等于把用户消息写进日志）。
-                    log(LogLevel.INFO, "[敏感词拦截] 命中词: $matchedWords | 原文长度: ${rawText.length}")
+                    // 脱敏：只记命中词与长度，**不落原文**（log_matches 默认 false，落原文等于把用户消息写进日志）。
+                    log(LogLevel.DEBUG, "[敏感词拦截] 命中词: $matchedWords | 原文长度: ${rawText.length}")
                 }
                 FilterProcessResult(isBlocked = true, matchedWords = matchedWords, sanitizedText = "")
             }
             FilterAction.REPLACE -> {
                 val replacedText = currentMatcher.replace(rawText, replacement)
                 if (logMatches) {
-                    log(LogLevel.INFO, "[敏感词脱敏] 命中词: $matchedWords | 文本长度: ${rawText.length}")
+                    log(LogLevel.DEBUG, "[敏感词脱敏] 命中词: $matchedWords | 文本长度: ${rawText.length}")
                 }
                 FilterProcessResult(isBlocked = false, matchedWords = matchedWords, sanitizedText = replacedText)
             }

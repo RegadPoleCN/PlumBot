@@ -13,6 +13,7 @@ import me.regadpole.plumbot.bot.BotProvider
 import me.regadpole.plumbot.internal.HealthCounters
 import me.regadpole.plumbot.internal.ShutdownRegistry
 import me.regadpole.plumbot.api.platform.PlatformContext
+import me.regadpole.plumbot.api.platform.logRateLimited
 import me.regadpole.plumbot.bot.command.RenderCards
 import me.regadpole.plumbot.config.getGroups
 import me.regadpole.plumbot.render.RenderCard
@@ -103,7 +104,10 @@ class ServerMessageSender(private val context: PlatformContext) {
                 )
             } catch (t: Throwable) {
                 // 门户契约是"永不抛异常"，此处再兜一层
-                context.log(LogLevel.WARN, "[PlumBot-Render] 广播渲染异常（${route.route}）: ${t.message}")
+                context.logRateLimited(
+                    LogLevel.WARN, "render", "broadcast_render_exception", route.route,
+                    "[PlumBot-Render] 广播渲染异常（${route.route}）: ${t.message}"
+                )
                 RenderResult.Failed(t.message ?: "exception")
             }
 
@@ -125,8 +129,8 @@ class ServerMessageSender(private val context: PlatformContext) {
                 val sent = runCatching { bot.sendGroupImage(groupId, png) }.getOrDefault(false)
                 if (!sent) {
                     HealthCounters.increment(HealthCounters.Key.RENDER_SEND_FAILED)
-                    context.log(
-                        LogLevel.WARN,
+                    context.logRateLimited(
+                        LogLevel.WARN, "render", "broadcast_image_send_fail", route.route + ":" + groupId,
                         "[PlumBot-Render] 群 $groupId 图片发送失败（${route.route}），该群降级为纯文本"
                     )
                     bot.sendMsg(true, groupId, fallbackText, false)
@@ -150,8 +154,8 @@ class ServerMessageSender(private val context: PlatformContext) {
     /** 渲染未产出图片时**一次性 WARN**（每 route 一次），带上门户给出的失败原因。 */
     private fun noticeDegraded(route: RenderRoute, reason: String?) {
         if (!degradedNotices.add(route.route)) return
-        context.log(
-            LogLevel.WARN,
+        context.logRateLimited(
+            LogLevel.WARN, "render", "broadcast_degraded", route.route,
             "[PlumBot-Render] 广播路由 ${route.route} 未产出图片" +
                 (reason?.let { "：$it" } ?: "") +
                 "，本次改为发送纯文本"

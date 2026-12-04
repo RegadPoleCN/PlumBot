@@ -8,6 +8,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import me.regadpole.plumbot.api.platform.LogLevel
 import me.regadpole.plumbot.api.platform.PlatformContext
+import me.regadpole.plumbot.api.platform.logRateLimited
 import me.regadpole.plumbot.render.RenderRequest
 import me.regadpole.plumbot.render.RenderResult
 import me.regadpole.plumbot.render.RenderRoute
@@ -95,8 +96,8 @@ internal class CapacityGate(private val context: PlatformContext) {
         if (!capacity.tryAcquire()) {
             // 队列溢出会静默降级为纯文本：计入渲染指标（`:render` 不依赖 `:common`，指标自持）
             RenderMetrics.increment(RenderMetrics.QUEUE_REJECTED)
-            context.log(
-                LogLevel.WARN,
+            context.logRateLimited(
+                LogLevel.INFO, "render", "capacity_full", "global",
                 "[PlumBot-Render] 渲染容量已满（并发 ${RenderLimits.CONCURRENCY} + 排队 " +
                     "${RenderLimits.QUEUE_DEPTH}），路由 ${route.route} 立即降级为纯文本。"
             )

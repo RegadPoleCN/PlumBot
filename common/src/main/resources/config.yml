@@ -284,7 +284,7 @@ filter:
     replacement: "***"
     # 管理员发言不经过滤
     admin_bypass: true
-    log_matches: true
+    log_matches: false
     cloud:
         enable: true
         urls: ["https://raw.githubusercontent.com/Yurinann/Filter-Thesaurus-Cloud/main/database.json"]

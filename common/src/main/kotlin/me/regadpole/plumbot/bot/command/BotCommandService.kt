@@ -23,6 +23,7 @@ import me.regadpole.plumbot.internal.HealthCounters
 import me.regadpole.plumbot.api.platform.PlatformConfig
 import me.regadpole.plumbot.api.platform.PlatformContext
 import me.regadpole.plumbot.api.platform.PlatformType
+import me.regadpole.plumbot.api.platform.logRateLimited
 import me.regadpole.plumbot.render.AvatarBlend
 import me.regadpole.plumbot.render.AvatarComposeRequest
 import me.regadpole.plumbot.render.AvatarLayer
@@ -352,7 +353,10 @@ class BotCommandService(
         val sent = runCatching { bot.sendGroupImage(groupId, png) }.getOrDefault(false)
         if (!sent) {
             HealthCounters.increment(HealthCounters.Key.RENDER_SEND_FAILED)
-            context.log(LogLevel.WARN, "[PlumBot-Render] 图片发送失败（${route.route}），降级为纯文本")
+            context.logRateLimited(
+                LogLevel.WARN, "render", "command_image_send_fail", route.route,
+                "[PlumBot-Render] 图片发送失败（${route.route}），降级为纯文本"
+            )
             bot.sendMsg(true, groupId, fallbackText, false)
         }
     }

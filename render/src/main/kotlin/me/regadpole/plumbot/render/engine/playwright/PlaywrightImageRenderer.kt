@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.regadpole.plumbot.api.platform.LogLevel
 import me.regadpole.plumbot.api.platform.PlatformContext
+import me.regadpole.plumbot.api.platform.logRateLimited
 import me.regadpole.plumbot.render.PlaywrightErrorCodes
 import me.regadpole.plumbot.render.PlaywrightRenderException
 import me.regadpole.plumbot.render.engine.ImageRenderer
@@ -338,7 +339,10 @@ internal class PlaywrightImageRenderer(
         // 前台页，这里再做一次是兜底：reload / 页面重建后激活状态不一定可依赖。
         stage.value = "activate"
         runCatching { page.bringToFront() }.onFailure {
-            context.log(LogLevel.WARN, "[PlumBot-Render] 激活页面失败（继续尝试截图）：" + it.message)
+            context.logRateLimited(
+                LogLevel.WARN, "render", "activate_fail", viewRoute,
+                "[PlumBot-Render] 激活页面失败（继续尝试截图）：" + it.message
+            )
         }
 
         // 字体在这里等，而不是放进 settle 判据：等不到就摘掉样式走系统字体，
@@ -390,7 +394,7 @@ internal class PlaywrightImageRenderer(
         }
         budget.mark("shot")
         context.log(
-            LogLevel.INFO,
+            LogLevel.DEBUG,
             "[PlumBot-Render] " + viewRoute + " 出图完成（" + target.width.toInt() + "x" + target.height.toInt() +
                 "，字体 " + fontState.tag + "）"
         )
@@ -436,7 +440,12 @@ internal class PlaywrightImageRenderer(
             // 未预热（预热关闭 / 注册失败 / 运行期换字体）：沿用"READY 之后逐页注入"。
             // 用带 id 的安装函数而不是 addStyleTag，才能在下面放弃字体时把这一节摘掉。
             val installed = runCatching { page.evaluate(RenderFontInjector.installFunction(), css) }
-                .onFailure { context.log(LogLevel.WARN, "[PlumBot-Render] 字体注入失败：" + it.message) }
+                .onFailure {
+                    context.logRateLimited(
+                        LogLevel.WARN, "render", "font_inject_fail", viewRoute,
+                        "[PlumBot-Render] 字体注入失败：" + it.message
+                    )
+                }
                 .getOrNull() as? Boolean
             if (installed != true) return FontState.Fallback
         }
@@ -470,7 +479,12 @@ internal class PlaywrightImageRenderer(
      */
     private fun cancelFont(page: Page, viewRoute: String, reason: String): FontState {
         runCatching { page.evaluate(RenderFontInjector.removeFunction()) }
-            .onFailure { context.log(LogLevel.WARN, "[PlumBot-Render] 摘除字体样式失败：" + it.message) }
+            .onFailure {
+                context.logRateLimited(
+                    LogLevel.WARN, "render", "font_remove_fail", viewRoute,
+                    "[PlumBot-Render] 摘除字体样式失败：" + it.message
+                )
+            }
         // 摘样式不等于浏览器已经取消字体加载：给 document.fonts 最多 200ms 归位，
         // 否则后续 page.screenshot() 仍会等 document.fonts.ready，把截图预算转移成另一种超时。
         runCatching {
@@ -485,8 +499,8 @@ internal class PlaywrightImageRenderer(
                 "[PlumBot-Render] 摘除字体样式后 200ms 内 fonts 未归位（继续尝试截图）：" + it.message
             )
         }
-        context.log(
-            LogLevel.WARN,
+        context.logRateLimited(
+            LogLevel.WARN, "render", "font_fallback", viewRoute,
             "[PlumBot-Render] " + viewRoute + " " + reason + "，改用系统字体出图（可调大 render.playwright.font_wait_ms，" +
                 "或换更小的字体文件：十几 MB 的内联 ttf 解码会长时间占住 document.fonts）。"
         )

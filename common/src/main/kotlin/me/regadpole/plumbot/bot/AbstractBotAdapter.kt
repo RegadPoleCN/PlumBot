@@ -26,6 +26,7 @@ import me.regadpole.plumbot.internal.HealthCounters
 import me.regadpole.plumbot.listener.DefaultBotHandler
 import me.regadpole.plumbot.api.platform.LogLevel
 import me.regadpole.plumbot.api.platform.PlatformContext
+import me.regadpole.plumbot.api.platform.logRateLimited
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import me.regadpole.plumbot.render.RenderProvider
@@ -142,7 +143,10 @@ abstract class AbstractBotAdapter : IBot {
         if (!portal.warmUpEngines()) {
             // 已启用却拿不到引擎：这是故障，不是配置，必须计入降级并留下线索
             HealthCounters.increment(HealthCounters.Key.RENDER_FALLBACK)
-            context.log(LogLevel.WARN, "[PlumBot-Render] 渲染引擎不可用（${route.route}），降级为纯文本")
+            context.logRateLimited(
+                LogLevel.WARN, "render", "engine_unavailable", route.route,
+                "[PlumBot-Render] 渲染引擎不可用（${route.route}），降级为纯文本"
+            )
             sendSafely(isGroup, targetId, fallback)
             return
         }
@@ -158,7 +162,10 @@ abstract class AbstractBotAdapter : IBot {
                 )
             } catch (t: Throwable) {
                 // 门户契约是"永不抛异常"，此处再兜一层
-                context.log(LogLevel.WARN, "[PlumBot-Render] 渲染异常（${route.route}）: ${t.message}")
+                context.logRateLimited(
+                    LogLevel.WARN, "render", "render_exception", route.route,
+                    "[PlumBot-Render] 渲染异常（${route.route}）: ${t.message}"
+                )
                 RenderResult.Failed(t.message ?: "exception")
             }
 
@@ -188,8 +195,8 @@ abstract class AbstractBotAdapter : IBot {
             if (failure != null) {
                 // 图是好的、发送通道坏了：单列一类，避免与"渲染失败"混在一起
                 HealthCounters.increment(HealthCounters.Key.RENDER_SEND_FAILED)
-                context.log(
-                    LogLevel.WARN,
+                context.logRateLimited(
+                    LogLevel.WARN, "render", "image_send_fail", route.route + ":" + targetId,
                     "[PlumBot-Render] 图片未送达（${route.route}，${if (isGroup) "group" else "user"}:$targetId，原因: $failure），降级为纯文本"
                 )
                 sendSafely(isGroup, targetId, fallback)
@@ -276,8 +283,8 @@ abstract class AbstractBotAdapter : IBot {
         try {
             sendPlain(isGroup, targetId, text)
         } catch (t: Exception) {
-            context.log(
-                LogLevel.WARN,
+            context.logRateLimited(
+                LogLevel.WARN, "adapter", "text_send_fail", "broadcast",
                 "[PlumBot] 纯文本发送失败（${t.javaClass.simpleName}: ${t.message}），已跳过"
             )
         }
@@ -366,7 +373,12 @@ abstract class AbstractBotAdapter : IBot {
         while (previous != next) {
             if (botState.compareAndSet(previous, next)) {
                 val suffix = detail?.let { "（$it）" } ?: ""
-                context.log(LogLevel.INFO, "[PlumBot] Bot 状态：$previous → $next$suffix")
+                val level = when (next) {
+                    BotState.RETRYING -> LogLevel.DEBUG
+                    BotState.CONNECTING -> if (previous == BotState.INIT) LogLevel.INFO else LogLevel.DEBUG
+                    else -> LogLevel.INFO
+                }
+                context.log(level, "[PlumBot] Bot 状态：$previous → $next$suffix")
                 return
             }
             previous = botState.get()
