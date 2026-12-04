@@ -18,6 +18,8 @@ import javax.imageio.stream.MemoryCacheImageOutputStream
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import me.regadpole.plumbot.api.platform.LogLevel
+import me.regadpole.plumbot.api.platform.PlatformLogger
 import me.regadpole.plumbot.render.RenderPortal
 
 /**
@@ -86,7 +88,7 @@ internal object TextToImg {
 
     /** 规范日志出口；由 AwtImageRenderer 注入，避免绕过平台日志体系。 */
     @Volatile
-    var logSink: ((String) -> Unit)? = null
+    var logSink: PlatformLogger? = null
 
     @Volatile
     private var font: Font? = null
@@ -129,9 +131,9 @@ internal object TextToImg {
         font = null
     }
 
+    /** 无 logger 时静默：render 模块只依赖 api，不反向依赖 common，也不直写 stderr。 */
     private fun log(message: String) {
-        val sink = logSink
-        if (sink != null) sink(message) else System.err.println(message)
+        logSink?.log(LogLevel.WARN, message)
     }
 
     private fun applyHints(g: Graphics2D) {

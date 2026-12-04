@@ -3,7 +3,6 @@
 
 package me.regadpole.plumbot.render.engine
 
-import me.regadpole.plumbot.api.platform.LogLevel
 import me.regadpole.plumbot.api.platform.PlatformContext
 import me.regadpole.plumbot.render.RenderCard
 import me.regadpole.plumbot.render.TextPayload
@@ -19,7 +18,7 @@ internal class AwtImageRenderer(private val context: PlatformContext) : ImageRen
 
     init {
         // AWT 引擎的诊断输出接回平台日志体系，不再直接 System.err.println
-        TextToImg.logSink = { message -> context.log(LogLevel.WARN, message) }
+        TextToImg.logSink = context
     }
 
     override suspend fun render(viewRoute: String, payload: Any, options: RenderOptions): ByteArray? {

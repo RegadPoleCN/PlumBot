@@ -53,8 +53,11 @@ class PlumBotHytale(init: JavaPluginInit) : JavaPlugin(init), PlumBot {
         HytaleDependencyLoader(this) { if (::config.isInitialized) config else null }
     }
 
+    // 先构造唯一的平台日志实现：调度器在上下文之前就需要告警出口。
+    private val platformLogger by lazy { HytalePlatformLogger(this, debugProvider) }
+
     // 调度器需要告警出口：拿不到世界 tick 线程时 runSync 会悄悄回退异步，必须留痕。
-    private val platformScheduler by lazy { HytalePlatformScheduler(warn = { logger.atWarning().log(it) }) }
+    private val platformScheduler by lazy { HytalePlatformScheduler(warn = { platformLogger.log(LogLevel.WARN, it) }) }
     private val playerService by lazy { HytalePlayerService { config } }
 
     private val platformContext: HytalePlatformContext by lazy {
@@ -65,7 +68,7 @@ class PlumBotHytale(init: JavaPluginInit) : JavaPlugin(init), PlumBot {
             datasourceProvider = { datasource },
             scheduler = platformScheduler,
             playerService = playerService,
-            debugProvider = debugProvider
+            platformLogger = platformLogger
         )
     }
 
@@ -81,7 +84,7 @@ class PlumBotHytale(init: JavaPluginInit) : JavaPlugin(init), PlumBot {
             RenderProvider.registerLibraryLoader(dependencyLoader)
             // 外观解析器：服主覆盖目录 + 平台日志出口
             HytaleAvatarResolver.overrideRoot = dataDirectory.resolve("assets/characters").toFile()
-            HytaleAvatarResolver.logSink = { message -> logger.atWarning().log(message) }
+            HytaleAvatarResolver.logSink = platformLogger
             loadConfig()
             metrics
         } catch (t: Throwable) {

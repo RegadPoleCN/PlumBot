@@ -4,14 +4,15 @@
 package me.regadpole.plumbot.bukkit.platform
 
 import me.regadpole.plumbot.DebugProvider
+import me.regadpole.plumbot.api.platform.PlatformLogger
 import me.regadpole.plumbot.internal.LogLevel
 import java.util.logging.Logger
 
 class BukkitPlatformLogger(
     private val logger: Logger,
     private val debugProvider: DebugProvider,
-) {
-    fun log(level: LogLevel, message: String) {
+) : PlatformLogger {
+    override fun log(level: LogLevel, message: String) {
         when (level) {
             LogLevel.TRACE -> {
                 logger.finest(message)

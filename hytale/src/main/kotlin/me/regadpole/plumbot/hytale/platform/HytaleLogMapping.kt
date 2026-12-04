@@ -6,7 +6,7 @@ package me.regadpole.plumbot.hytale.platform
 import me.regadpole.plumbot.api.platform.LogLevel
 
 /**
- * Hytale 宿主控制台可用的级别：只保留 [HytalePlatformContext.log] 会分发的 5 档，
+ * Hytale 宿主控制台可用的级别：只保留 [HytalePlatformLogger.log] 会分发的 5 档，
  * 不带 OFF/ALL/CONFIG 之类的管理级别，避免与 JUL 的开放集合混同。
  */
 internal enum class HytaleConsoleLevel { FINEST, FINE, INFO, WARNING, SEVERE }

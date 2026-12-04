@@ -8,7 +8,6 @@ import com.hypixel.hytale.server.core.command.system.CommandManager
 import com.hypixel.hytale.server.core.console.ConsoleSender
 import com.hypixel.hytale.server.core.universe.Universe
 import com.hypixel.hytale.server.core.universe.world.commands.world.perf.WorldPerfCommand
-import me.regadpole.plumbot.DebugProvider
 import me.regadpole.plumbot.internal.RemoteConsoleAudit
 import me.regadpole.plumbot.api.platform.*
 import me.regadpole.plumbot.config.ConsoleEchoSetting
@@ -26,7 +25,7 @@ class HytalePlatformContext(
     private val datasourceProvider: () -> YamlConfigurator,
     override val scheduler: PlatformScheduler,
     override val playerService: PlatformPlayerService,
-    private val debugProvider: DebugProvider
+    private val platformLogger: HytalePlatformLogger
 ) : PlatformContext {
 
     override val config: YamlConfigurator get() = configProvider()
@@ -43,24 +42,9 @@ class HytalePlatformContext(
         PlatformCapability.SERVER_TPS_METRICS
     )
 
-    /**
-     * 分发一条平台日志：定级与文本由 [HytaleLogMapping] 决定。
-     *
-     * Hytale 宿主控制台默认只显示 INFO 及以上，旧实现把 DEBUG/TRACE 写成 atFine()，
-     * 于是 `debug.enable: true` 打开后控制台仍一行调试日志都看不到。
-     */
+    /** 平台日志统一委托给 [HytalePlatformLogger]，上下文自身不持有第二套日志逻辑。 */
     override fun log(level: LogLevel, message: String) {
-        val line = HytaleLogMapping.map(level, message, debugProvider.isEnabled)
-        // debug.log 只收 DEBUG/TRACE（与旧行为一致）；DebugProvider 自身在未启用时忽略。
-        if (line.appendToDebugFile) debugProvider.log(message)
-        val logger = plugin.logger
-        when (line.level) {
-            HytaleConsoleLevel.FINEST -> logger.atFinest().log(line.text)
-            HytaleConsoleLevel.FINE -> logger.atFine().log(line.text)
-            HytaleConsoleLevel.INFO -> logger.atInfo().log(line.text)
-            HytaleConsoleLevel.WARNING -> logger.atWarning().log(line.text)
-            HytaleConsoleLevel.SEVERE -> logger.atSevere().log(line.text)
-        }
+        platformLogger.log(level, message)
     }
 
     /**

@@ -8,7 +8,7 @@ import net.kyori.adventure.text.Component
 import java.nio.file.Path
 
 @StableApi
-interface PlatformContext {
+interface PlatformContext : PlatformLogger {
     val config: PlatformConfig
     val datasource: PlatformConfig
     val dataDirectory: Path
@@ -19,11 +19,6 @@ interface PlatformContext {
     /** 当前运行平台所声明支持的全部特性能力集合 */
     val supportedCapabilities: Set<PlatformCapability>
         get() = emptySet()
-
-    /**
-     * 日志输出能力（内聚于平台上下文）
-     */
-    fun log(level: LogLevel, message: String)
 
     /**
      * 向全服控制台与在线玩家广播 Adventure 富文本消息

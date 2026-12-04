@@ -12,7 +12,9 @@ import com.hypixel.hytale.server.core.cosmetics.PlayerSkin
 import com.hypixel.hytale.server.core.cosmetics.PlayerSkinPart
 import com.hypixel.hytale.server.core.modules.entity.player.PlayerSkinComponent
 import com.hypixel.hytale.server.core.universe.Universe
+import me.regadpole.plumbot.api.platform.LogLevel
 import me.regadpole.plumbot.api.platform.PlatformAvatarLayer
+import me.regadpole.plumbot.api.platform.PlatformLogger
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
@@ -56,7 +58,7 @@ internal object HytaleAvatarResolver {
 
     /** 日志出口；由平台注入，避免绕过平台日志体系。 */
     @Volatile
-    var logSink: ((String) -> Unit)? = null
+    var logSink: PlatformLogger? = null
 
     private val warned = ConcurrentHashMap.newKeySet<String>()
 
@@ -198,8 +200,7 @@ internal object HytaleAvatarResolver {
 
     private fun warnOnce(key: String, message: String) {
         if (!warned.add(key)) return
-        val sink = logSink
-        if (sink != null) sink("[PlumBot] [HytaleAvatar] $message") else System.err.println("[PlumBot] [HytaleAvatar] $message")
+        logSink?.log(LogLevel.WARN, "[PlumBot] [HytaleAvatar] $message")
     }
 
     private class HeadPart(
