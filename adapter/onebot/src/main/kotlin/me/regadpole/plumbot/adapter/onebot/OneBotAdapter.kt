@@ -136,7 +136,7 @@ class OneBotAdapter(
     override fun sendGroupMsg(targetId: String, message: String) {
         val gid = targetId.toLegacyLongOrNull()
         if (gid == null) {
-            log(LogLevel.WARN, "[OneBot] 群号不是数字，消息未发送：$targetId")
+            log(LogLevel.DEBUG, "[OneBot] 群号不是数字，消息未发送：$targetId")
             return
         }
         val segments = OneBotSegmentBuilder.buildArray(OneBotSegmentBuilder.text(message))
@@ -155,7 +155,7 @@ class OneBotAdapter(
     override fun sendUserMsg(targetId: String, message: String) {
         val uid = targetId.toLegacyLongOrNull()
         if (uid == null) {
-            log(LogLevel.WARN, "[OneBot] 用户号不是数字，消息未发送：$targetId")
+            log(LogLevel.DEBUG, "[OneBot] 用户号不是数字，消息未发送：$targetId")
             return
         }
         val segments = OneBotSegmentBuilder.buildArray(OneBotSegmentBuilder.text(message))
@@ -174,7 +174,7 @@ class OneBotAdapter(
 
     override fun sendGroupImage(targetId: String, imageBytes: ByteArray): Boolean {
         val gid = targetId.toLegacyLongOrNull() ?: run {
-            log(LogLevel.WARN, "[OneBot] 群号不是数字，图片未发送：$targetId")
+            log(LogLevel.DEBUG, "[OneBot] 群号不是数字，图片未发送：$targetId")
             return false
         }
         val segments = OneBotSegmentBuilder.buildArray(OneBotSegmentBuilder.image(imageBytes))
@@ -197,7 +197,7 @@ class OneBotAdapter(
 
     override fun sendUserImage(targetId: String, imageBytes: ByteArray): Boolean {
         val uid = targetId.toLegacyLongOrNull() ?: run {
-            log(LogLevel.WARN, "[OneBot] 用户号不是数字，图片未发送：$targetId")
+            log(LogLevel.DEBUG, "[OneBot] 用户号不是数字，图片未发送：$targetId")
             return false
         }
         val segments = OneBotSegmentBuilder.buildArray(OneBotSegmentBuilder.image(imageBytes))
@@ -216,11 +216,11 @@ class OneBotAdapter(
     override fun sendGroupMsgAt(targetId: String, userId: String, message: String) {
         val gid = targetId.toLegacyLongOrNull()
         if (gid == null) {
-            log(LogLevel.WARN, "[OneBot] 群号不是数字，@ 消息未发送：$targetId")
+            log(LogLevel.DEBUG, "[OneBot] 群号不是数字，@ 消息未发送：$targetId")
             return
         }
         val at = OneBotSegmentBuilder.at(userId) ?: run {
-            log(LogLevel.WARN, "[OneBot] 用户号不是数字，@ 消息未发送：$userId")
+            log(LogLevel.DEBUG, "[OneBot] 用户号不是数字，@ 消息未发送：$userId")
             return
         }
         val segments = OneBotSegmentBuilder.buildArray(
@@ -240,7 +240,7 @@ class OneBotAdapter(
     override fun sendGroupMsgAtAll(targetId: String, message: String) {
         val gid = targetId.toLegacyLongOrNull()
         if (gid == null) {
-            log(LogLevel.WARN, "[OneBot] 群号不是数字，@全体 消息未发送：$targetId")
+            log(LogLevel.DEBUG, "[OneBot] 群号不是数字，@全体 消息未发送：$targetId")
             return
         }
         val segments = OneBotSegmentBuilder.buildArray(
@@ -261,7 +261,7 @@ class OneBotAdapter(
         context.config.getGroups().forEach { groupId ->
             val gid = groupId.toLegacyLongOrNull()
             if (gid == null) {
-                log(LogLevel.WARN, "[OneBot] 群号不是数字，已跳过缓存预热：$groupId")
+                log(LogLevel.DEBUG, "[OneBot] 群号不是数字，已跳过缓存预热：$groupId")
                 return@forEach
             }
             client.action(GetGroupMemberList(gid)) { users ->

@@ -24,6 +24,8 @@
 - **文案与指令**——绑定相关指令前缀 `qq:` 改为 `user:`，面向用户的「QQ」措辞统一为「账号」。
 - String ID 边界一致性：`OneBotSegmentBuilder.at` 改为 String 入参并返回 nullable，`MiraiCodeParser.cardResolver` 改为 `(String) -> String`，OneBot 群缓存预加载改走 `getGroups()`，各监听器入口显式 `BotIds.normalize`。
 - 用户可见文案统一使用「玩家名」（README、help、绑定提示）；配置迁移记录每个 ID 列表的长度变化。
+- 日志级别再收敛：16 处「目标 ID 不是数字」的发送拒绝日志由 WARN 降为 DEBUG（`OneBotAdapter` / `MiraiMCAdapter` 各 8 处）。这类日志与每次发送同源，放 WARN 会随消息量线性增长；配置侧写错的 ID 改由 `BotIdGuard` 在启动期统一提示一次（新增「不是纯数字」校验）。
+- 三处级别按「计数兜底情况」分级而非一刀切：`TextToImg` 的 AWT 缺失保留 WARN（渲染整体不可用）、字体读取失败降 DEBUG；`HytaleAvatarResolver` 每部件首次 WARN、之后 DEBUG（hytale 模块无计数器，该日志是头像降级的唯一信号）；`CapacityGate` 容量满首次 INFO、之后 DEBUG（重复触发已由 `RenderMetrics.QUEUE_REJECTED` 计数）。
 - `logging.console.modules` 从只认 `render` / `adapter` / `filter` 扩展到 11 个模块前缀（新增 `database` / `bind` / `config` / `security` / `forward` / `whitelist` / `hytale` / `debug`）。此前 `[PlumBot-DB]` / `[PlumBot-Config]` / `[PlumBot-Bind]` 等日志全部落到全局级别，无法单独降噪或放宽；未登记前缀与裸 `[PlumBot]` 仍跟随全局级别。
 
 ## [3.0.0] - 2026-12-02

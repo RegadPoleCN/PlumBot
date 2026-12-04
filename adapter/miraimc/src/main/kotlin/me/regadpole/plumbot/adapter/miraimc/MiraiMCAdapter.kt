@@ -62,7 +62,7 @@ class MiraiMCAdapter(
         if (!isRunning.get()) return
         val gid = targetId.toLegacyLongOrNull()
         if (gid == null) {
-            context.log(LogLevel.WARN, "[MiraiMC] 群号不是数字，消息未发送：$targetId")
+            context.log(LogLevel.DEBUG, "[MiraiMC] 群号不是数字，消息未发送：$targetId")
             return
         }
         runCatching {
@@ -79,7 +79,7 @@ class MiraiMCAdapter(
         if (!isRunning.get()) return
         val uid = targetId.toLegacyLongOrNull()
         if (uid == null) {
-            context.log(LogLevel.WARN, "[MiraiMC] 用户号不是数字，消息未发送：$targetId")
+            context.log(LogLevel.DEBUG, "[MiraiMC] 用户号不是数字，消息未发送：$targetId")
             return
         }
         runCatching {
@@ -93,11 +93,13 @@ class MiraiMCAdapter(
     }
 
     // 发图返回布尔：连接未就绪与上传失败都必须以 false 上报 —— 只记日志会让调用方
-    // 误以为已发出；WARN 保留群号与原因，便于定位。
+    // 误以为已发出；这两类失败仍记 WARN 并带群号与原因，便于定位。
+    // 目标 ID 非数字属调用方传参问题（预期降级，调用方拿到 false），记 DEBUG；
+    // 配置里写错的 ID 由启动期 BotIdGuard 统一提示。
     override fun sendGroupImage(targetId: String, imageFile: File): Boolean {
         if (!isRunning.get()) return false
         val gid = targetId.toLegacyLongOrNull() ?: run {
-            context.log(LogLevel.WARN, "[MiraiMC] 群号不是数字，图片未发送：$targetId")
+            context.log(LogLevel.DEBUG, "[MiraiMC] 群号不是数字，图片未发送：$targetId")
             return false
         }
         return runCatching {
@@ -115,7 +117,7 @@ class MiraiMCAdapter(
     override fun sendUserImage(targetId: String, imageFile: File): Boolean {
         if (!isRunning.get()) return false
         val uid = targetId.toLegacyLongOrNull() ?: run {
-            context.log(LogLevel.WARN, "[MiraiMC] 用户号不是数字，图片未发送：$targetId")
+            context.log(LogLevel.DEBUG, "[MiraiMC] 用户号不是数字，图片未发送：$targetId")
             return false
         }
         return runCatching {
@@ -156,12 +158,12 @@ class MiraiMCAdapter(
         if (!isRunning.get()) return
         val gid = targetId.toLegacyLongOrNull()
         if (gid == null) {
-            context.log(LogLevel.WARN, "[MiraiMC] 群号不是数字，@ 消息未发送：$targetId")
+            context.log(LogLevel.DEBUG, "[MiraiMC] 群号不是数字，@ 消息未发送：$targetId")
             return
         }
         val uid = userId.toLegacyLongOrNull()
         if (uid == null) {
-            context.log(LogLevel.WARN, "[MiraiMC] 用户号不是数字，@ 消息未发送：$userId")
+            context.log(LogLevel.DEBUG, "[MiraiMC] 用户号不是数字，@ 消息未发送：$userId")
             return
         }
         runCatching {
@@ -179,7 +181,7 @@ class MiraiMCAdapter(
         if (!isRunning.get()) return
         val gid = targetId.toLegacyLongOrNull()
         if (gid == null) {
-            context.log(LogLevel.WARN, "[MiraiMC] 群号不是数字，@全体 消息未发送：$targetId")
+            context.log(LogLevel.DEBUG, "[MiraiMC] 群号不是数字，@全体 消息未发送：$targetId")
             return
         }
         runCatching {
@@ -199,7 +201,7 @@ class MiraiMCAdapter(
             context.config.getGroups().forEach { groupId ->
                 val gid = groupId.toLegacyLongOrNull()
                 if (gid == null) {
-                    context.log(LogLevel.WARN, "[MiraiMC] 群号不是数字，已跳过缓存预热：$groupId")
+                    context.log(LogLevel.DEBUG, "[MiraiMC] 群号不是数字，已跳过缓存预热：$groupId")
                     return@forEach
                 }
                 bot.getGroup(gid).members.forEach {

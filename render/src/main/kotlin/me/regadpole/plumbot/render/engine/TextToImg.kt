@@ -122,7 +122,7 @@ internal object TextToImg {
             }
             true
         } catch (t: Throwable) {
-            log("[PlumBot] 系统环境缺少 AWT 图形环境支持: ${t.message}，图片渲染功能已停用，将全自动回退为纯文本模式。")
+            log(LogLevel.WARN, "[PlumBot] 系统环境缺少 AWT 图形环境支持: ${t.message}，图片渲染功能已停用，将全自动回退为纯文本模式。")
             false
         }
     }
@@ -131,9 +131,14 @@ internal object TextToImg {
         font = null
     }
 
-    /** 无 logger 时静默：render 模块只依赖 api，不反向依赖 common，也不直写 stderr。 */
-    private fun log(message: String) {
-        logSink?.log(LogLevel.WARN, message)
+    /**
+     * 无 logger 时静默：render 模块只依赖 api，不反向依赖 common，也不直写 stderr。
+     *
+     * 级别由调用方决定：AWT 整体缺失是环境级一次性故障，保留 WARN 让人一眼看见；
+     * 字体文件损坏会自动回退系统字体，属可恢复降级，走 DEBUG。
+     */
+    private fun log(level: LogLevel, message: String) {
+        logSink?.log(level, message)
     }
 
     private fun applyHints(g: Graphics2D) {
@@ -153,7 +158,7 @@ internal object TextToImg {
                         Font.createFont(Font.TRUETYPE_FONT, input).deriveFont(DEFAULT_FONT_SIZE)
                     }
                 } catch (e: Exception) {
-                    log("[PlumBot] 读取字体文件失败 (${currentTtf.absolutePath}): ${e.message}，回退使用系统默认无衬线字体。")
+                    log(LogLevel.DEBUG, "[PlumBot] 读取字体文件失败 (${currentTtf.absolutePath}): ${e.message}，回退使用系统默认无衬线字体。")
                     Font(Font.SANS_SERIF, Font.PLAIN, DEFAULT_FONT_SIZE.toInt())
                 }
             } else {

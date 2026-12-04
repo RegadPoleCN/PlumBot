@@ -33,6 +33,12 @@ object BotIdGuard {
 
                     value.length > BotIds.MAX_ID_LENGTH ->
                         warn("[PlumBot-Config] " + label + " 第 " + (index + 1) + " 项超过 " + BotIds.MAX_ID_LENGTH + " 个字符，读取时会被忽略。")
+
+                    // 非纯数字：读取层会原样保留（BotIds.normalize 不转换），但所有出站
+                    // 发送都要走 toLegacyLongOrNull()，必然失败。放在启动期提示一次，
+                    // 比运行时每条消息打一行 WARN 更省控制台，也更容易定位到配置行。
+                    !BotIds.isNumeric(value) ->
+                        warn("[PlumBot-Config] " + label + " 第 " + (index + 1) + " 项「" + value + "」不是纯数字，发送时会被拒绝。")
                 }
             }
         }

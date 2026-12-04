@@ -198,9 +198,15 @@ internal object HytaleAvatarResolver {
         return "#${cleaned.uppercase()}"
     }
 
+    /**
+     * 每个部件（以及整次解析）只报一次强信号：首次 WARN 让人知道头像降级了，之后同类走 DEBUG。
+     *
+     * 与 `:render` 的 `FirstFailureWarn` 同一口径。hytale 模块没有任何运行时计数器，
+     * 这条日志是「头像全空」的唯一可见信号，所以不能整体静音。
+     */
     private fun warnOnce(key: String, message: String) {
-        if (!warned.add(key)) return
-        logSink?.log(LogLevel.WARN, "[PlumBot] [HytaleAvatar] $message")
+        val level = if (warned.add(key)) LogLevel.WARN else LogLevel.DEBUG
+        logSink?.log(level, "[PlumBot] [HytaleAvatar] $message")
     }
 
     private class HeadPart(

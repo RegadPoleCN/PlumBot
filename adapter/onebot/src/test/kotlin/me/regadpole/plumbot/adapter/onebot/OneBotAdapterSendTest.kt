@@ -51,7 +51,8 @@ private class StubPlayers : PlatformPlayerService {
 }
 
 private class RecordingContext : PlatformContext {
-    val warnings = ConcurrentLinkedQueue<String>()
+    /** 收全部级别：WARN 与 DEBUG 分开断言，避免「降级后仍打 WARN」被静默放过。 */
+    private val logs = ConcurrentLinkedQueue<Pair<LogLevel, String>>()
     override val config: PlatformConfig = StubConfig()
     override val datasource: PlatformConfig = StubConfig()
     override val dataDirectory = Files.createTempDirectory("plumbot-onebot-test")
@@ -59,8 +60,12 @@ private class RecordingContext : PlatformContext {
     override val playerService: PlatformPlayerService = StubPlayers()
     override val platformType: PlatformType = PlatformType.STANDALONE
     override fun log(level: LogLevel, message: String) {
-        if (level == LogLevel.WARN) warnings.add(message)
+        logs.add(level to message)
     }
+
+    fun at(level: LogLevel): List<String> = logs.filter { it.first == level }.map { it.second }
+    fun warns(): List<String> = at(LogLevel.WARN)
+    fun debugs(): List<String> = at(LogLevel.DEBUG)
     override fun sendMessage(message: Component) {}
     override fun isPluginAvailable(name: String): Boolean = false
 }
@@ -81,9 +86,9 @@ class OneBotAdapterSendTest {
         adapter.sendGroupMsgAt("123", "789", "hi")
         adapter.sendGroupMsgAtAll("123", "hi")
 
-        assertEquals(4, ctx.warnings.size, "每次失败的发送都应记一条 WARN，实际：" + ctx.warnings)
-        assertTrue(ctx.warnings.any { it.contains("群消息发送失败") })
-        assertTrue(ctx.warnings.any { it.contains("私聊消息发送失败") })
+        assertEquals(4, ctx.warns().size, "每次失败的发送都应记一条 WARN，实际：" + ctx.warns())
+        assertTrue(ctx.warns().any { it.contains("群消息发送失败") })
+        assertTrue(ctx.warns().any { it.contains("私聊消息发送失败") })
     }
 
     @Test
@@ -97,21 +102,23 @@ class OneBotAdapterSendTest {
     }
 
     @Test
-    fun nonNumericTargetsAreRejectedWithWarningsInsteadOfThrowing() {
+    fun nonNumericTargetsAreRejectedWithDebugInsteadOfThrowing() {
         val ctx = RecordingContext()
         val adapter = newAdapter(ctx)
 
-        // KOOK 等平台的 ID 可能不是纯数字：出站转换失败只能记 WARN，不能把异常抛给事件链路。
+        // KOOK 等平台的 ID 可能不是纯数字：出站转换失败只能降级为 DEBUG，不能把异常抛给事件链路。
+        // 这条路径与每次发送同源，放 WARN 会让控制台随消息量线性增长；配置侧写错由启动期 BotIdGuard 提示。
         adapter.sendGroupMsg("kook:123", "hello")
         adapter.sendUserMsg("abc", "hello")
         adapter.sendGroupMsgAt("123", "abc", "hi")
         adapter.sendGroupMsgAtAll("abc", "hi")
 
-        assertEquals(4, ctx.warnings.size, "四个非数字目标都应记一条 WARN，实际：" + ctx.warnings)
-        assertTrue(ctx.warnings.any { it.contains("群号不是数字") })
-        assertTrue(ctx.warnings.any { it.contains("用户号不是数字") })
-        assertTrue(ctx.warnings.any { it.contains("@ 消息未发送") })
-        assertTrue(ctx.warnings.any { it.contains("@全体 消息未发送") })
+        assertEquals(4, ctx.debugs().size, "四个非数字目标都应记一条 DEBUG，实际：" + ctx.debugs())
+        assertTrue(ctx.debugs().any { it.contains("群号不是数字") })
+        assertTrue(ctx.debugs().any { it.contains("用户号不是数字") })
+        assertTrue(ctx.debugs().any { it.contains("@ 消息未发送") })
+        assertTrue(ctx.debugs().any { it.contains("@全体 消息未发送") })
+        assertTrue(ctx.warns().isEmpty(), "非数字目标不得再产生 WARN，实际：" + ctx.warns())
     }
 
     @Test
@@ -122,9 +129,10 @@ class OneBotAdapterSendTest {
         assertFalse(adapter.sendGroupImage("kook:123", ByteArray(0)))
         assertFalse(adapter.sendUserImage("abc", ByteArray(0)))
 
-        assertEquals(2, ctx.warnings.size, "两张图片都应记 WARN，实际：" + ctx.warnings)
-        assertTrue(ctx.warnings.any { it.contains("群号不是数字，图片未发送") })
-        assertTrue(ctx.warnings.any { it.contains("用户号不是数字，图片未发送") })
+        assertEquals(2, ctx.debugs().size, "两张图片都应记 DEBUG，实际：" + ctx.debugs())
+        assertTrue(ctx.debugs().any { it.contains("群号不是数字，图片未发送") })
+        assertTrue(ctx.debugs().any { it.contains("用户号不是数字，图片未发送") })
+        assertTrue(ctx.warns().isEmpty(), "非数字目标不得再产生 WARN，实际：" + ctx.warns())
     }
 
     @Test

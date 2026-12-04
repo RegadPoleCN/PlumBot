@@ -4,6 +4,7 @@
 package me.regadpole.plumbot.render.pipeline.flow
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import me.regadpole.plumbot.api.platform.LogLevel
@@ -27,6 +28,12 @@ internal class CapacityGate(private val context: PlatformContext) {
 
     /** 全局渲染容量 = 并发数 + 排队深度；`tryAcquire` 失败即视为队列溢出。 */
     private val capacity = Semaphore(RenderLimits.CONCURRENCY + RenderLimits.QUEUE_DEPTH)
+
+    /**
+     * 容量满只让**进程内第一条**以 INFO 出现：首次触发说明实例已到瓶颈，值得一条控制台记录；
+     * 此后重复触发由 `RenderMetrics.QUEUE_REJECTED` 计数承担，日志降为 DEBUG。
+     */
+    private val capacityFullNoticed = AtomicBoolean(false)
 
     /** 同一目标串行渲染，保证出图顺序与消息顺序一致。值附带在途使用计数，供空闲驱逐判断。 */
     private val targetLocks = ConcurrentHashMap<String, TargetLock>()
@@ -97,7 +104,8 @@ internal class CapacityGate(private val context: PlatformContext) {
             // 队列溢出会静默降级为纯文本：计入渲染指标（`:render` 不依赖 `:common`，指标自持）
             RenderMetrics.increment(RenderMetrics.QUEUE_REJECTED)
             context.logRateLimited(
-                LogLevel.INFO, "render", "capacity_full", "global",
+                if (capacityFullNoticed.compareAndSet(false, true)) LogLevel.INFO else LogLevel.DEBUG,
+                "render", "capacity_full", "global",
                 "[PlumBot-Render] 渲染容量已满（并发 ${RenderLimits.CONCURRENCY} + 排队 " +
                     "${RenderLimits.QUEUE_DEPTH}），路由 ${route.route} 立即降级为纯文本。"
             )

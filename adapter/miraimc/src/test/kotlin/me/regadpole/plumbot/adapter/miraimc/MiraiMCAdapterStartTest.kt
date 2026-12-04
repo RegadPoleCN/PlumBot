@@ -87,8 +87,12 @@ class MiraiMCAdapterStartTest {
         adapter.sendGroupMsgAt("10000", "not-a-number", "hi")
 
         assertTrue(
-            ctx.logs.any { it.first == LogLevel.WARN && it.second.contains("用户号不是数字") },
-            "非数字 userId 必须 WARN，实际：" + ctx.logs
+            ctx.logs.any { it.first == LogLevel.DEBUG && it.second.contains("用户号不是数字") },
+            "非数字 userId 必须降级为 DEBUG（配置侧问题由 BotIdGuard 启动期提示），实际：" + ctx.logs
+        )
+        assertFalse(
+            ctx.logs.any { it.first == LogLevel.WARN && it.second.contains("不是数字") },
+            "非数字目标不得再产生 WARN，实际：" + ctx.logs
         )
         assertFalse(
             ctx.logs.any { it.second.contains("发送群 @ 消息失败") },
