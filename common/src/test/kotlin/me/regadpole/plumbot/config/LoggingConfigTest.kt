@@ -10,6 +10,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LoggingConfigTest {
@@ -56,6 +57,52 @@ class LoggingConfigTest {
         val logging = LoggingConfig.from(config)
         assertTrue(logging.shouldLogToConsole(LogLevel.DEBUG, "[PlumBot-Render] draw"))
         assertFalse(logging.shouldLogToConsole(LogLevel.DEBUG, "[OneBot] connect"))
+    }
+
+    @Test
+    fun `module prefix table covers every registered business prefix`() {
+        val logging = LoggingConfig.DEFAULT
+        assertEquals("render", logging.moduleOf("[PlumBot-Render] draw"))
+        assertEquals("adapter", logging.moduleOf("[PlumBot-Adapter] send"))
+        assertEquals("adapter", logging.moduleOf("[OneBot] connect"))
+        assertEquals("adapter", logging.moduleOf("[MiraiMC] start"))
+        assertEquals("filter", logging.moduleOf("[PlumBot-Filter] reject"))
+        assertEquals("database", logging.moduleOf("[PlumBot-DB] index"))
+        assertEquals("bind", logging.moduleOf("[PlumBot-Bind] bind"))
+        assertEquals("config", logging.moduleOf("[PlumBot-Config] reload"))
+        assertEquals("security", logging.moduleOf("[PlumBot-Security] audit"))
+        assertEquals("forward", logging.moduleOf("[PlumBot-Forward] relay"))
+        assertEquals("whitelist", logging.moduleOf("[PlumBot-Whitelist] login"))
+        assertEquals("hytale", logging.moduleOf("[PlumBot-Hytale] tps"))
+        assertEquals("debug", logging.moduleOf("[PlumBot-Debug] file"))
+    }
+
+    @Test
+    fun `unregistered prefix and bare plumbot follow global console level`() {
+        val logging = LoggingConfig.DEFAULT
+        assertNull(logging.moduleOf("[PlumBot] enabled"))
+        assertNull(logging.moduleOf("no prefix at all"))
+        assertEquals(LogLevel.INFO, logging.consoleLevelFor("[PlumBot] enabled"))
+        assertEquals(LogLevel.INFO, logging.consoleLevelFor("no prefix at all"))
+    }
+
+    @Test
+    fun `database module can be widened independently`() {
+        val config = FakePlatformConfig(mapOf(
+            "logging.console.level" to "INFO",
+            "logging.console.modules.database" to "DEBUG",
+        ))
+        val logging = LoggingConfig.from(config)
+        assertTrue(logging.shouldLogToConsole(LogLevel.DEBUG, "[PlumBot-DB] slow query"))
+        assertFalse(logging.shouldLogToConsole(LogLevel.DEBUG, "[PlumBot-Bind] bind"))
+        assertFalse(logging.shouldLogToConsole(LogLevel.DEBUG, "[PlumBot] enabled"))
+    }
+
+    @Test
+    fun `prefix match is case insensitive and tolerates leading whitespace`() {
+        val logging = LoggingConfig.DEFAULT
+        assertEquals("database", logging.moduleOf("  [plumbot-db] lower"))
+        assertEquals("database", logging.moduleOf("[PLUMBOT-DB] upper"))
     }
 
     @Test

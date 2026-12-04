@@ -407,6 +407,33 @@ class LegacyConfigMigrationTest {
     }
 
     @Test
+    fun `v3 老配置缺少 logging 段时由模板补齐`() {
+        // 升级上来的 v3 配置不会带 logging 段：新增的日志开关必须靠模板合并补上，
+        // 否则用户看不到控制台/文件日志选项，也无法通过配置压掉噪音。
+        val file = tempConfig(
+            """
+            config_version: 3
+            debug:
+                enable: false
+            keys:
+                list:
+                    - "tps"
+            """.trimIndent()
+        )
+
+        assertTrue(ConfigMigrator.completeMissingDefaults(file, "/config.yml"), "缺 logging 段应被视为需要补齐")
+
+        val root = load(file)
+        assertEquals(CONFIG_VERSION, root.node(CONFIG_VERSION_KEY).int)
+        assertEquals("INFO", root.node("logging", "console", "level").string)
+        assertEquals(true, root.node("logging", "file", "enabled").boolean)
+        assertEquals("DEBUG", root.node("logging", "file", "level").string)
+        assertEquals(300, root.node("logging", "rate_limit", "window_seconds").int)
+        assertEquals(false, root.node("logging", "hytale", "console_debug").boolean)
+        assertFalse(ConfigMigrator.completeMissingDefaults(file, "/config.yml"), "补齐后第二次不应再改动")
+    }
+
+    @Test
     fun `messages 模板不参与 config 结构迁移`() {
         val file = tempConfig("ver: \"1.0\"\nhelp:\n    - \"x\"", name = "messages.yml")
 

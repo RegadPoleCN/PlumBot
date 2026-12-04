@@ -321,11 +321,17 @@ logging:
     console:
         # 控制台最低输出级别：TRACE / DEBUG / INFO / WARN / ERROR / FATAL
         level: INFO
-        # 按模块覆盖控制台级别（模块前缀：render / adapter / filter）
+        # 按模块覆盖控制台级别；只写需要偏离全局 level 的模块，其余留空即跟随上面
+        # 可选模块：render / adapter / filter / database / bind / config /
+        #          security / forward / whitelist / hytale / debug
+        # 未登记的前缀与裸 [PlumBot] 走全局 level。
         modules:
             render: INFO
             adapter: INFO
             filter: INFO
+            database: INFO
+            bind: INFO
+            config: INFO
     file:
         # 文件 sink 独立于控制台级别，默认保留全量 DEBUG 便于事后排查
         enabled: true

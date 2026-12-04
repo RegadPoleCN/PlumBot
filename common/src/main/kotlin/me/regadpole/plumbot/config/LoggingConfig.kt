@@ -26,17 +26,15 @@ data class LoggingConfig(
     val rateLimitSummaryIntervalSeconds: Long = DEFAULT_RATE_LIMIT_SUMMARY_INTERVAL_SECONDS,
     val hytaleConsoleDebug: Boolean = false,
 ) {
-    /** 按消息前缀识别业务模块；未识别的走控制台默认级别。 */
+    /**
+     * 按消息前缀识别业务模块；未识别的走控制台默认级别。
+     *
+     * 前缀表见 [MODULE_PREFIXES]，按声明顺序匹配。裸 `[PlumBot]` 与未登记的前缀返回 null，
+     * 它们属于跨模块的通用日志，跟随全局 `logging.console.level`。
+     */
     fun moduleOf(message: String): String? {
         val head = message.trimStart().lowercase()
-        return when {
-            head.startsWith("[plumbot-render]") -> "render"
-            head.startsWith("[plumbot-adapter]") ||
-                head.startsWith("[onebot]") ||
-                head.startsWith("[miraimc]") -> "adapter"
-            head.startsWith("[plumbot-filter]") -> "filter"
-            else -> null
-        }
+        return MODULE_PREFIXES.firstOrNull { (prefix, _) -> head.startsWith(prefix) }?.second
     }
 
     /** 当前消息适用的控制台阈值（模块配置优先于全局 console.level）。 */
@@ -61,7 +59,42 @@ data class LoggingConfig(
 
         val DEFAULT = LoggingConfig()
 
-        private val MODULE_NAMES = listOf("render", "adapter", "filter")
+        /** 可按 `logging.console.modules.<name>` 单独调整的模块。 */
+        private val MODULE_NAMES = listOf(
+            "render",
+            "adapter",
+            "filter",
+            "database",
+            "bind",
+            "config",
+            "security",
+            "forward",
+            "whitelist",
+            "hytale",
+            "debug",
+        )
+
+        /**
+         * 消息前缀 → 模块名。
+         *
+         * 顺序有意义：更长的、更具体的前缀排在前面。前缀一律小写，匹配时消息头也会转小写，
+         * 因此 `[PlumBot-DB]` 与 `[plumbot-db]` 等价。
+         */
+        private val MODULE_PREFIXES: List<Pair<String, String>> = listOf(
+            "[plumbot-render]" to "render",
+            "[plumbot-adapter]" to "adapter",
+            "[onebot]" to "adapter",
+            "[miraimc]" to "adapter",
+            "[plumbot-filter]" to "filter",
+            "[plumbot-db]" to "database",
+            "[plumbot-bind]" to "bind",
+            "[plumbot-config]" to "config",
+            "[plumbot-security]" to "security",
+            "[plumbot-forward]" to "forward",
+            "[plumbot-whitelist]" to "whitelist",
+            "[plumbot-hytale]" to "hytale",
+            "[plumbot-debug]" to "debug",
+        )
 
         /**
          * 从平台配置解析日志段。

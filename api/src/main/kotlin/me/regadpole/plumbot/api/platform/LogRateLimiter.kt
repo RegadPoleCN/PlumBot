@@ -112,8 +112,12 @@ data class RateLimitResult(
 /**
  * 按 `module|event|target` 限流后输出日志。
  *
- * 允许时输出原级别；被抑制时降到 DEBUG（带 `[suppressed]`）；窗口切换后的第一次调用会先
- * 输出一条 WARN 摘要，说明上一窗口被抑制了多少条，避免故障被静默吞掉。
+ * 允许时输出原级别；**被抑制的条目完全不进入 `log()`** —— 既不进控制台，也不进文件 sink，
+ * 否则默认 `logging.file.level: DEBUG` 下「限流」只会把控制台噪音搬进 `plumbot.log`。
+ * 抑制条数只以两种方式可见：[RateLimitResult.suppressed]（诊断用）与窗口切换后第一次调用
+ * 输出的那条 WARN 摘要。
+ *
+ * 已知取舍：窗口末尾若没有后续调用，该窗口剩余的抑制条数不会被汇总输出（不额外引入定时器）。
  */
 @StableApi
 fun PlatformLogger.logRateLimited(
@@ -134,7 +138,6 @@ fun PlatformLogger.logRateLimited(
     }
     if (result.allowed) {
         log(level, message)
-    } else {
-        log(LogLevel.DEBUG, "[suppressed] $message")
     }
+    // 被抑制时不输出任何条目：文件 sink 与限流必须看到同一个结论，否则日志会线性增长。
 }

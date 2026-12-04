@@ -10,6 +10,7 @@
 - 修复字体兜底路径：摘除注入的字体样式后最多等待 200ms 让 `document.fonts` 归位，避免 `page.screenshot()` 再次被 Playwright 内部的字体等待阻塞而吃掉截图预算。
 - 修复 String ID 迁移的收尾缺口：绑定指令的空白/超长账号统一回复 `idInvalid` 模板，MiraiMC 的 `@` 消息在用户号非数字时记录 WARN 并放弃发送，配置迁移对空项/超长项逐项告警。
 - 修复 MySQL 宽列迁移诊断：读取 `binding.user_id` 的 `DATA_TYPE` 与 `CHARACTER_MAXIMUM_LENGTH` 并记录日志，旧列宽度可复核（失败仍 fail-open）。
+- 修复限流日志仍然逐条落盘：被 `logRateLimited` 抑制的条目此前以 DEBUG 写出，默认 `logging.file.level: DEBUG` 下等于每条失败都进 `plumbot.log`（100 次失败 = 1 条 WARN 摘要 + 99 行明细）。现在被抑制条目完全不进入日志管线，文件与控制台看到同一个结论；代价是窗口末尾若再无同类调用，该窗口剩余抑制条数不会被汇总输出。
 
 ### Changed
 - Playwright 引擎改为**字体预热**：浏览器上下文创建时注册 init script 注入字体样式，字体加载与模板加载并行；字体变更后本次会话停止预热并回落逐页注入，避免追加第二份几十 MB 脚本。
@@ -23,6 +24,7 @@
 - **文案与指令**——绑定相关指令前缀 `qq:` 改为 `user:`，面向用户的「QQ」措辞统一为「账号」。
 - String ID 边界一致性：`OneBotSegmentBuilder.at` 改为 String 入参并返回 nullable，`MiraiCodeParser.cardResolver` 改为 `(String) -> String`，OneBot 群缓存预加载改走 `getGroups()`，各监听器入口显式 `BotIds.normalize`。
 - 用户可见文案统一使用「玩家名」（README、help、绑定提示）；配置迁移记录每个 ID 列表的长度变化。
+- `logging.console.modules` 从只认 `render` / `adapter` / `filter` 扩展到 11 个模块前缀（新增 `database` / `bind` / `config` / `security` / `forward` / `whitelist` / `hytale` / `debug`）。此前 `[PlumBot-DB]` / `[PlumBot-Config]` / `[PlumBot-Bind]` 等日志全部落到全局级别，无法单独降噪或放宽；未登记前缀与裸 `[PlumBot]` 仍跟随全局级别。
 
 ## [3.0.0] - 2026-12-02
 
