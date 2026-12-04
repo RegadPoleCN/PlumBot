@@ -142,13 +142,13 @@ internal class EngineRegistry(
     fun noteConfigReload() {
         if (pendingEngineFingerprint == appliedEngineFingerprint) {
             context.log(
-                LogLevel.INFO,
+                LogLevel.DEBUG,
                 "[PlumBot-Render] 渲染配置未变化，保留现有引擎（跳过 Chromium 关闭与重建）。"
             )
         } else {
             engineResetPending = true
             context.log(
-                LogLevel.INFO,
+                LogLevel.DEBUG,
                 "[PlumBot-Render] 渲染配置已变化：引擎将在下一次出图前按新配置重建（进行中的出图不受影响）。"
             )
         }
@@ -206,7 +206,7 @@ internal class EngineRegistry(
         invalidateAvatars()
         if (closing.first.isEmpty() && closing.second == null) return
         context.log(
-            LogLevel.INFO,
+            LogLevel.DEBUG,
             "[PlumBot-Render] 引擎已按新配置重建：后续出图由新引擎完成，旧引擎在后台回收。"
         )
     }

@@ -80,7 +80,7 @@ class VelocityPlatformContext(
         val capturer = CapturingVelocityCommandSource(server.consoleCommandSource)
         // 与 Bukkit 侧保持同一份审计日志：远程控制台是高风险能力，
         // 三端都必须在执行前留痕，否则"代理端执行了什么"无从追溯。
-        log(LogLevel.WARN, RemoteConsoleAudit.describe(command, logCommandsEnabled()))
+        log(LogLevel.INFO, RemoteConsoleAudit.describe(command, logCommandsEnabled()))
         server.commandManager.executeAsync(capturer, command).thenAccept { _ ->
             future.complete(capturer.getOutput())
         }.exceptionally { err ->
@@ -98,7 +98,7 @@ class VelocityPlatformContext(
     override fun dispatchConsoleCommandEcho(command: String): CompletableFuture<EchoResult> {
         val startNanos = System.nanoTime()
         val capturer = CapturingVelocityCommandSource(server.consoleCommandSource)
-        log(LogLevel.WARN, RemoteConsoleAudit.describe(command, logCommandsEnabled()))
+        log(LogLevel.INFO, RemoteConsoleAudit.describe(command, logCommandsEnabled()))
         val future = CompletableFuture<EchoResult>()
         server.commandManager.executeAsync(capturer, command).whenComplete { executed, err ->
             val lines = capturer.getOutputOrEmpty()

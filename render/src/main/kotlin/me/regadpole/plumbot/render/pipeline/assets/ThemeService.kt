@@ -4,6 +4,7 @@
 package me.regadpole.plumbot.render.pipeline.assets
 
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import me.regadpole.plumbot.api.platform.LogLevel
 import me.regadpole.plumbot.api.platform.PlatformContext
 import me.regadpole.plumbot.render.DEFAULT_RENDER_USER_AGENT
@@ -53,6 +54,9 @@ internal class ThemeService(
     /** `configure()` 记录的字体文件（供异步重建在锁外读取）。 */
     fun configuredFontFile(): File? = configuredFontFile
 
+    /** 已告警过的非法颜色值：配置每次渲染都会重新解析，不能每个请求刷一条 WARN。 */
+    private val warnedColors = ConcurrentHashMap.newKeySet<String>()
+
     /** 记录 `configure()` 注入的 TTF；真正读取与注入由 [applyRenderFont] 在异步线程完成。 */
     fun setConfiguredFont(file: File?) {
         configuredFontFile = file
@@ -92,10 +96,10 @@ internal class ThemeService(
         val fallback = TextToImg.Style.DEFAULT
         val base = AvatarComposer.parseColor(style.baseColor)
         val text = AvatarComposer.parseColor(style.textColor)
-        if (base == null) {
+        if (base == null && warnedColors.add("base:" + style.baseColor)) {
             context.log(LogLevel.WARN, "[PlumBot-Render] 非法底板色 '${style.baseColor}'，已回落默认值")
         }
-        if (text == null) {
+        if (text == null && warnedColors.add("text:" + style.textColor)) {
             context.log(LogLevel.WARN, "[PlumBot-Render] 非法文字色 '${style.textColor}'，已回落默认值")
         }
         return TextToImg.Style(

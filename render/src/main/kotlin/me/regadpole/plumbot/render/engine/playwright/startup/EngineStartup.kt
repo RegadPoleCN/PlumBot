@@ -29,8 +29,8 @@ internal class EngineStartup(
 
     /** 安装器只用于生成手动命令，不在这里执行下载。 */
     private val installer: PlaywrightInstaller by lazy {
-        PlaywrightInstaller(EngineStartup::class.java.classLoader) { message ->
-            context.log(LogLevel.INFO, "[PlumBot-Render] " + message)
+        PlaywrightInstaller(EngineStartup::class.java.classLoader) { level, message ->
+            context.log(level, "[PlumBot-Render] " + message)
         }
     }
 

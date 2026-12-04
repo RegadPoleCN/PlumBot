@@ -260,8 +260,8 @@ internal class ThemeManager(
         parent.mkdirs()
         val tempFile = newTemplateTempFile(destinationFile, parent)
 
-        // 开始 / 完成各一行 INFO；候选切换与逐跳明细一律 DEBUG。
-        context.log(LogLevel.INFO, "[PlumBot-Render] 开始下载模板（共 ${candidates.size} 个候选）：${candidates.first()}")
+        // 开始下载记 DEBUG、完成记 INFO；候选切换与逐跳明细一律 DEBUG。
+        context.log(LogLevel.DEBUG, "[PlumBot-Render] 开始下载模板（共 ${candidates.size} 个候选）：${candidates.first()}")
 
         val failures = mutableListOf<String>()
         candidates.forEachIndexed { index, rawUrl ->

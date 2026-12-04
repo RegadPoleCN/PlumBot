@@ -100,7 +100,7 @@ class HytalePlatformContext(
         val future = CompletableFuture<String>()
         val capturer = CapturingHytaleCommandSender()
         // 与 Bukkit / Velocity 侧同一份审计日志：远程控制台是高风险能力，执行前必须留痕。
-        log(LogLevel.WARN, RemoteConsoleAudit.describe(command, logCommandsEnabled()))
+        log(LogLevel.INFO, RemoteConsoleAudit.describe(command, logCommandsEnabled()))
         CommandManager.get().handleCommand(capturer, command).thenAccept {
             future.complete(capturer.getOutput())
         }.exceptionally { err ->
@@ -118,7 +118,7 @@ class HytalePlatformContext(
     override fun dispatchConsoleCommandEcho(command: String): CompletableFuture<EchoResult> {
         val startNanos = System.nanoTime()
         val capturer = CapturingHytaleCommandSender()
-        log(LogLevel.WARN, RemoteConsoleAudit.describe(command, logCommandsEnabled()))
+        log(LogLevel.INFO, RemoteConsoleAudit.describe(command, logCommandsEnabled()))
         // 平台 handleCommand 对未知指令同样"无异常完成"，无法区分"指令不存在"与"执行成功
         // 无输出"；借命令注册表（含别名）做存在性预检，未命中直接按 UNKNOWN_OR_REJECTED 返回。
         val rootName = command.trim().removePrefix("/").substringBefore(' ')

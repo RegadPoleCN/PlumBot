@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
 import kotlin.io.path.absolutePathString
 import me.regadpole.plumbot.api.PublicApi
+import me.regadpole.plumbot.api.platform.LogLevel
 import me.regadpole.plumbot.render.install.BrowserDecision
 import me.regadpole.plumbot.render.install.BrowserStrategy
 import me.regadpole.plumbot.render.pipeline.ImageRenderManager
@@ -171,8 +172,11 @@ public data class PlaywrightInstallResult(
 @PublicApi
 public class PlaywrightInstaller(
     private val classLoader: ClassLoader? = null,
-    private val log: (String) -> Unit = {}
+    private val log: (LogLevel, String) -> Unit = { _, _ -> }
 ) {
+
+    /** 兼容旧的一参日志回调（测试与外部脚本）；新代码应传级别，避免把安装细节打成 INFO。 */
+    public constructor(log: (String) -> Unit) : this(null, { _, message -> log(message) })
 
     /** 进程内互斥：同一 JVM 里并发的 install 调用只放行一个。 */
     private val installMutex = Object()
@@ -277,7 +281,8 @@ public class PlaywrightInstaller(
         } catch (e: IOException) {
             lockUnavailable = true
             log(
-                "[PlumBot-Render] 无法创建跨进程安装锁（" + lockFile.toString() + "）：" +
+                LogLevel.WARN,
+                "无法创建跨进程安装锁（" + lockFile.toString() + "）：" +
                     (e.message ?: e::class.java.simpleName) + "，退化为仅本进程互斥。"
             )
             null
@@ -366,8 +371,8 @@ public class PlaywrightInstaller(
             runCatching { node.toFile().setExecutable(true) }
 
             val invocation = buildInvocation(node.toFile(), cli.toFile(), options)
-            log("执行安装命令：${invocation.displayText}")
-            log("环境：${invocation.environment.entries.joinToString { "${it.key}=${it.value}" }}")
+            log(LogLevel.DEBUG, "执行安装命令：${invocation.displayText}")
+            log(LogLevel.DEBUG, "环境：${invocation.environment.entries.joinToString { "${it.key}=${it.value}" }}")
 
             val timeout = if (options.timeoutSeconds > 0) options.timeoutSeconds else PlaywrightInstallOptions.DEFAULT_TIMEOUT_SECONDS
             val process = try {

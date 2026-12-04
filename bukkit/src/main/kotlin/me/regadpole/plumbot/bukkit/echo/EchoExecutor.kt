@@ -176,7 +176,7 @@ internal class EchoExecutor(
         // 指令可能尚未提交，直接丢弃会让“超时=结果未知”的语义变成“静默不执行”。
         // finalize 会看到 future 已完成，只做日志源 detach，不再重复 complete。
         val session = EchoSession(System.currentTimeMillis(), settings.includeLogPrefix)
-        logger.log(LogLevel.WARN, RemoteConsoleAudit.describe(command, settings.logCommands))
+        logger.log(LogLevel.INFO, RemoteConsoleAudit.describe(command, settings.logCommands))
 
         val reasons = ArrayList<String>()
         val candidates = EchoChannelSelector.candidates(settings)

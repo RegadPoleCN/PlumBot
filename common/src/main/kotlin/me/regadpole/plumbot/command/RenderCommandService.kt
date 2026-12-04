@@ -148,6 +148,19 @@ class RenderCommandService(private val context: PlatformContext) {
         return diagnoseWithLibraryFailure(libraryFailure)
     }
 
+    /**
+     * 统一准备 Playwright 运行库：diagnose 与 install 共用同一条 INFO，避免两个入口各打一遍。
+     * 装载失败是管理员需要处理的问题，记 WARN；后续 install 失败再记 ERROR。
+     */
+    private fun preparePlaywrightLibrary(): String? {
+        context.log(LogLevel.INFO, "[PlumBot] 正在准备 Playwright 运行库（driver-bundle 约 190 MB，首次需下载）…")
+        val failure = ensurePlaywrightLibrary()
+        if (failure != null) {
+            context.log(LogLevel.WARN, "[PlumBot] Playwright 运行库尚未就绪：" + failure)
+        }
+        return failure
+    }
+
     private fun diagnoseWithLibraryFailure(libraryFailure: String?): PlaywrightDiagnosis {
         val diagnosis = ops().diagnose(options())
         if (libraryFailure == null) return diagnosis
@@ -170,8 +183,7 @@ class RenderCommandService(private val context: PlatformContext) {
     fun diagnoseAsync(onDone: (PlaywrightDiagnosis) -> Unit, onError: (Throwable) -> Unit) {
         try {
             context.scheduler.runAsync {
-                context.log(LogLevel.INFO, "[PlumBot] 正在准备 Playwright 运行库（driver-bundle 约 190 MB，首次需下载）…")
-                runCatching { diagnoseWithLibraryFailure(ensurePlaywrightLibrary()) }
+                runCatching { diagnoseWithLibraryFailure(preparePlaywrightLibrary()) }
                     .onSuccess { diagnosis -> context.scheduler.runSync { onDone(diagnosis) } }
                     .onFailure { error -> context.scheduler.runSync { onError(error) } }
             }
@@ -189,8 +201,7 @@ class RenderCommandService(private val context: PlatformContext) {
         val startMessage = "已开始准备 Playwright 运行库并安装 Chromium（driver-bundle 约 190 MB，首次需下载）；过程日志写入控制台，完成后在这里汇报结果。";
         try {
             context.scheduler.runAsync {
-                context.log(LogLevel.INFO, "[PlumBot] 正在准备 Playwright 运行库（driver-bundle 约 190 MB，首次需下载）…")
-                val libraryFailure = ensurePlaywrightLibrary()
+                val libraryFailure = preparePlaywrightLibrary()
                 val result = if (libraryFailure != null) {
                     installFailure(
                         "Playwright 运行库未就绪：$libraryFailure",
@@ -202,6 +213,9 @@ class RenderCommandService(private val context: PlatformContext) {
                     } catch (t: Throwable) {
                         installFailure("安装器异常：${t.message ?: t.javaClass.simpleName}")
                     }
+                }
+                if (!result.success) {
+                    context.log(LogLevel.ERROR, "[PlumBot] Playwright 安装失败：" + result.message)
                 }
                 context.scheduler.runSync { onDone(result) }
             }

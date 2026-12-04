@@ -46,36 +46,44 @@ interface PlumBot {
 
     fun enable() {
         loadConfig()
-        log(LogLevel.INFO, "Config loaded!")
+        log(LogLevel.DEBUG, "Config loaded!")
         debugProvider.load()
-        log(LogLevel.INFO, "Debugging loaded!")
+        log(LogLevel.DEBUG, "Debugging loaded!")
         // 装配渲染门户（唯一实例 + 唯一生命周期），并把字体与下载 UA 作为配置注入，
         // 取代旧形态：四个模块各自去写渲染引擎的全局可变状态。
         applyRenderConfig()
         loadDatabase()
-        log(LogLevel.INFO, "Database initialized!")
+        log(LogLevel.DEBUG, "Database initialized!")
         loadBot()
-        log(LogLevel.INFO, "Bot started!")
+        log(LogLevel.DEBUG, "Bot started!")
+        val databaseMode = config.getString("database", "mode") ?: "sqlite"
+        val botType = config.getString("bot", "type") ?: "none"
+        val renderEngine = config.getString("render", "engine") ?: "auto"
+        log(
+            LogLevel.INFO,
+            "PlumBot enabled: platform=" + platform.platformType.name.lowercase() +
+                " database=" + databaseMode + " bot=" + botType + " render=" + renderEngine
+        )
     }
 
     fun disable() {
         BotProvider.unloadBot(platform)
-        log(LogLevel.INFO, "Bot stopped!")
+        log(LogLevel.DEBUG, "Bot stopped!")
         // 停服路径必须**等待**引擎拆除：shutdown() 是 fire-and-forget，若 disable() 立刻返回，
         // 平台随即关闭插件类加载器，而回收线程仍在执行 PlaywrightImpl.close() —— 线上实测抛
         // "The plugin classloader for PlumBot has thrown a zip file error."。
         val drained = RenderProvider.shutdownAndAwait()
         if (drained) {
-            log(LogLevel.INFO, "Render portal shutdown!")
+            log(LogLevel.DEBUG, "Render portal shutdown!")
         } else {
             log(LogLevel.WARN, "Render portal shutdown timed out; Chromium driver will be reaped with the JVM.")
         }
         DatabaseProvider.shutdown()
-        log(LogLevel.INFO, "Database closed!")
+        log(LogLevel.DEBUG, "Database closed!")
         TaskProviderImpl.shutdown()
-        log(LogLevel.INFO, "TaskProvider shutdown!")
+        log(LogLevel.DEBUG, "TaskProvider shutdown!")
         debugProvider.unload()
-        log(LogLevel.INFO, "Debugging unloaded!")
+        log(LogLevel.DEBUG, "Debugging unloaded!")
 
         // 兜底：关闭所有自行登记的资源（消息广播、词库重载等作用域）。
         // 放在最后执行，确保即使上面某一环提前失败，这些作用域也不会随 reload 泄漏。
@@ -83,6 +91,7 @@ interface PlumBot {
         if (failed > 0) {
             log(LogLevel.WARN, "有 $failed 个组件释放失败，详见控制台日志。")
         }
+        log(LogLevel.INFO, "PlumBot disabled.")
     }
 
     fun loadBot() {

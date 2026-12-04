@@ -58,7 +58,7 @@ internal class PagePool(private val context: PlatformContext) {
         repeat(PAGE_POOL_SIZE) {
             val page = browserContext.newPage()
             if (pages.trySend(PooledPage(page, 0)).isFailure) {
-                context.log(LogLevel.WARN, "[PlumBot-Render] 页面池已满，关闭多余页面以避免泄漏。")
+                context.log(LogLevel.DEBUG, "[PlumBot-Render] 页面池已满，关闭多余页面以避免泄漏。")
                 runCatching { page.close() }
             }
         }

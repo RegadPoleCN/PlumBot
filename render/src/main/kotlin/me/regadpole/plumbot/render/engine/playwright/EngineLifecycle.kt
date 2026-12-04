@@ -185,10 +185,6 @@ internal class EngineLifecycle(
         val options = startup.installOptions()
         val decision = EngineStartup.resolveBrowserDecision(options)
         val env = EngineStartup.playwrightEnvironment(options)
-        context.log(
-            LogLevel.INFO,
-            "[PlumBot-Render] 启用 Playwright 引擎，浏览器来源：" + EngineStartup.describeDecision(decision)
-        )
 
         val pw = createDriver(env)
 
@@ -235,7 +231,11 @@ internal class EngineLifecycle(
             // 新引擎就绪：复位"主动关闭"标记，让后续真实断连仍然报警。
             closingInternally = false
             state = EngineState.STARTED
-            context.log(LogLevel.INFO, "[PlumBot-Render] Playwright 高清渲染引擎就绪！")
+            context.log(
+                LogLevel.INFO,
+                "[PlumBot-Render] Playwright 高清渲染引擎就绪（浏览器来源：" +
+                    EngineStartup.describeDecision(decision) + "）"
+            )
         } catch (e: Throwable) {
             runCatching { createdContext?.close() }
             runCatching { launchedBrowser?.close() }
@@ -274,12 +274,12 @@ internal class EngineLifecycle(
         when (decision) {
             is BrowserDecision.Executable -> {
                 launchOptions.setExecutablePath(Path.of(decision.path))
-                context.log(LogLevel.INFO, "[PlumBot-Render] 使用浏览器可执行文件（" + decision.source + "）：" + decision.path)
+                context.log(LogLevel.DEBUG, "[PlumBot-Render] 使用浏览器可执行文件（" + decision.source + "）：" + decision.path)
             }
 
             is BrowserDecision.Channel -> {
                 launchOptions.setChannel(decision.channel)
-                context.log(LogLevel.INFO, "[PlumBot-Render] 使用浏览器品牌通道：" + decision.channel)
+                context.log(LogLevel.DEBUG, "[PlumBot-Render] 使用浏览器品牌通道：" + decision.channel)
             }
 
             is BrowserDecision.InvalidConfig -> failureMapper.configFailure(decision.detail)
@@ -398,7 +398,7 @@ internal class EngineLifecycle(
             fontPrewarmCss = css
             fontPrewarmActive = true
             context.log(
-                LogLevel.INFO,
+                LogLevel.DEBUG,
                 "[PlumBot-Render] 已启用页面字体预热（每个新文档随模板一起加载字体）。"
             )
             context.log(
@@ -449,7 +449,7 @@ internal class EngineLifecycle(
         // - 非 STARTED：资源已由 shutdown()/releaseAll() 回收，这里不再重复回收。
         if (state != EngineState.STARTED) {
             if (closingInternally) {
-                context.log(LogLevel.INFO, "[PlumBot-Render] Chromium 已按请求关闭（主动释放资源）。")
+                context.log(LogLevel.DEBUG, "[PlumBot-Render] Chromium 已按请求关闭（主动释放资源）。")
             }
             return
         }
