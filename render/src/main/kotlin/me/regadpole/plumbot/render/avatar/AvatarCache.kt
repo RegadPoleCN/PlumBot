@@ -148,7 +148,14 @@ internal class AvatarFetcher(
     private val cache: AvatarCache,
     private val allowedHosts: Set<String>,
     private val maxBytes: Int,
-    private val userAgent: String
+    private val userAgent: String,
+    /**
+     * 连接工厂 —— **仅供测试注入**（默认走真实网络）。
+     *
+     * 与 [SafeHttp.openValidated] 的注入点同源：本模块只允许 https，本地测试服务器
+     * （`http://127.0.0.1:port`）在建连前就会被拒，只能替换连接建立这一步。
+     */
+    private val connectionFactory: (URI) -> HttpURLConnection = { it.toURL().openConnection() as HttpURLConnection }
 ) {
 
     /** 逐玩家失败只让**第一次**以 WARN 出现，其余走 DEBUG。 */
@@ -163,7 +170,9 @@ internal class AvatarFetcher(
 
     /**
      * 取原始字节（不做 data URL 编码）：皮肤漏斗需要原始 PNG 去裁头，不能复用 [fetchAsDataUrl]。
-     * [cacheKey] 为空则不读写缓存（用于会话服务那类一次性、非图片的响应）。
+     * [cacheKey] 为空则不读写缓存。
+     *
+     * **内容必须是图片**：会话服务那类返回 JSON 的地址请走 [fetchText]。
      */
     suspend fun fetchBytes(cacheKey: String?, url: String): ByteArray? {
         if (cacheKey != null) cache.read(cacheKey)?.let { return it }
@@ -172,13 +181,35 @@ internal class AvatarFetcher(
         return bytes
     }
 
+    /**
+     * 取文本响应，**不做图片内容校验**。
+     *
+     * 正版皮肤链路的第一跳是 `sessionserver.mojang.com/.../<uuid>`，它返回 JSON 而非图片：
+     * 沿用 [fetchBytes] 会让 [SafeHttp.looksLikeImage] 必然判定"不是图片"并丢弃响应，
+     * premium 级因此永远拿不到纹理属性。这里只放宽**内容类型**，出口白名单、体积上限、
+     * 逐跳校验全部照旧。
+     */
+    suspend fun fetchText(url: String): String? =
+        download(url, requireImage = false, accepted = "application/json")
+            ?.toString(Charsets.UTF_8)
+
     /** 只读缓存：漏斗把**已裁切**的头像也存在这里，命中时连抓取与裁切都省掉。 */
     fun readCached(cacheKey: String): ByteArray? = cache.read(cacheKey)
 
     /** 写入缓存。 */
     fun writeCache(cacheKey: String, bytes: ByteArray) = cache.write(cacheKey, bytes)
 
-    private suspend fun download(url: String): ByteArray? = withContext(Dispatchers.IO) {
+    /**
+     * 下载并做体积校验。
+     *
+     * @param requireImage 是否要求内容能被识别为图片（[fetchText] 传 false）
+     * @param accepted 随请求发送的 `Accept` 头，null 表示不发
+     */
+    private suspend fun download(
+        url: String,
+        requireImage: Boolean = true,
+        accepted: String? = null
+    ): ByteArray? = withContext(Dispatchers.IO) {
         // 逐跳校验的重定向跟随：自动跳转会让白名单只作用于初始 URL，被放行的主机
         // 再 302 到内网地址即可绕过（SSRF）。
         val conn = SafeHttp.openValidated(
@@ -187,7 +218,9 @@ internal class AvatarFetcher(
             userAgent = userAgent,
             connectTimeoutMs = CONNECT_TIMEOUT_MS,
             readTimeoutMs = READ_TIMEOUT_MS,
-            log = { level, message -> context.log(level, message) }
+            accepted = accepted,
+            log = { level, message -> context.log(level, message) },
+            connectionFactory = connectionFactory
         ) ?: return@withContext null
 
         try {
@@ -210,8 +243,8 @@ internal class AvatarFetcher(
             val bytes = buffer.toByteArray()
             if (bytes.isEmpty()) return@withContext null
             // 内容校验：200 也可能是 HTML 错误页/占位页，必须拒绝 —— 否则坏内容会以 PNG
-            // 名义写进缓存并被浏览器当作图片使用。
-            if (!SafeHttp.looksLikeImage(bytes)) {
+            // 名义写进缓存并被浏览器当作图片使用。文本通道（会话服务 JSON）不适用。
+            if (requireImage && !SafeHttp.looksLikeImage(bytes)) {
                 failures.report("[PlumBot-Render] 响应内容不是图片，已拒绝：$url")
                 return@withContext null
             }

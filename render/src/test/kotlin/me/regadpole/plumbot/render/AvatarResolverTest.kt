@@ -78,6 +78,27 @@ class AvatarResolverTest {
     }
 
     @Test
+    fun `从会话服务 JSON 里按属性名取出纹理属性`() {
+        val body = """{"id":"1f09","name":"RegadPole","properties":[{"name":"textures","value":"abc"}]}"""
+        assertEquals("abc", AvatarResolver.textureValueFromProfileJson(body))
+    }
+
+    @Test
+    fun `会话服务的属性顺序变化时仍取 textures`() {
+        // 顺序没有契约保证：写死 properties[0].value 会取到签名属性
+        val body = """{"properties":[{"name":"signature","value":"sig"},{"name":"textures","value":"abc"}]}"""
+        assertEquals("abc", AvatarResolver.textureValueFromProfileJson(body))
+    }
+
+    @Test
+    fun `会话服务响应异常时返回 null 而不是抛异常`() {
+        assertNull(AvatarResolver.textureValueFromProfileJson(""))
+        assertNull(AvatarResolver.textureValueFromProfileJson("not json"))
+        assertNull(AvatarResolver.textureValueFromProfileJson("""{"properties":[]}"""))
+        assertNull(AvatarResolver.textureValueFromProfileJson("""{"error":"No profile"}"""))
+    }
+
+    @Test
     fun `逐级超时必须小于总预算`() {
         assertTrue(
             AvatarResolver.LEVEL_TIMEOUT_MS < AvatarResolver.TOTAL_BUDGET_MS,

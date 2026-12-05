@@ -112,18 +112,18 @@ internal class AvatarResolver(
             ?.takeIf { it.isNotBlank() }
             ?: return@level null
 
-        val body = fetcher.fetchBytes(null, "${sessionServer()}/$uuid")?.decodeToString()
+        // 会话服务返回的是 **JSON**，不是图片：必须走文本通道，否则内容嗅探会把响应当坏图丢掉。
+        val body = fetcher.fetchText("${sessionServer()}/$uuid")
             ?: return@level null
-        val profile = runCatching { JsonParser.parse(body) }.getOrNull() ?: return@level null
-        JsonParser.path(profile, "properties", 0, "value") as? String
+        textureValueFromProfileJson(body)
     }
 
-    /** 会话服务地址可配（国内镜像 / 自建反代）。 */
+    /** 会话服务地址可配（国内镜像 / 自建反代）；统一去掉尾斜杠，拼 UUID 时不会再出现 `//`。 */
     private fun sessionServer(): String =
-        context.config.getString("render", "avatar", "session_server")
+        (context.config.getString("render", "avatar", "session_server")
             ?.trim()
             ?.takeIf { it.startsWith("https://", ignoreCase = true) }
-            ?: DEFAULT_SESSION_SERVER
+            ?: DEFAULT_SESSION_SERVER).trimEnd('/')
 
     /**
      * 执行一级：取纹理属性 → 解析出 SKIN.url → 抓取 → 裁头；[propertyProvider] 返回 base64
@@ -170,6 +170,23 @@ internal class AvatarResolver(
 
         /** 漏斗全灭后的默认冷却（10 分钟）。 */
         const val DEFAULT_COOLDOWN_MS = 10 * 60_000L
+
+        /**
+         * 会话服务响应 → base64 纹理属性（纯函数，便于单测）。
+         *
+         * 按属性**名**取 `textures`：Mojang 返回的属性顺序没有契约保证，写死
+         * `properties[0].value` 在有签名属性或顺序变化时会取到错误的值。找不到
+         * `textures` 时退回第一项，兼容镜像站裁剪掉 name 字段的情形。
+         */
+        internal fun textureValueFromProfileJson(body: String): String? {
+            val profile = runCatching { JsonParser.parse(body) }.getOrNull() ?: return null
+            val properties = JsonParser.path(profile, "properties") as? List<*> ?: return null
+            val entries = properties.filterIsInstance<Map<*, *>>()
+            val textures = entries.firstOrNull {
+                (it["name"] as? String)?.equals("textures", ignoreCase = true) == true
+            } ?: entries.firstOrNull()
+            return textures?.get("value") as? String
+        }
 
         /** base64 纹理属性 → 皮肤 URL（纯函数，便于单测）。 */
         internal fun companionSkinUrl(property: String): String? {
