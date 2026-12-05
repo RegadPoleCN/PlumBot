@@ -13,12 +13,18 @@
 - 修复限流日志仍然逐条落盘：被 `logRateLimited` 抑制的条目此前以 DEBUG 写出，默认 `logging.file.level: DEBUG` 下等于每条失败都进 `plumbot.log`（100 次失败 = 1 条 WARN 摘要 + 99 行明细）。现在被抑制条目完全不进入日志管线，文件与控制台看到同一个结论；代价是窗口末尾若再无同类调用，该窗口剩余抑制条数不会被汇总输出。
 - 修复日志限流器桶表无界增长：`LogRateLimiter` 的桶以 `module|event|target` 为 key，此前只判过期从不删除，历史上出现过的每个群号/用户号都留下一个空桶。现在按窗口惰性清理过期桶（清理放在 `compute` 之后，避免把窗口边界那条抑制摘要一起删掉），并加 `MAX_BUCKETS = 4096` 硬上限兜底（超限清空，代价仅是当前窗口的抑制摘要丢失）。
 - 删除 `HytaleLogLine.appendToDebugFile` 死字段：该字段只被测试读取，`HytalePlatformLogger` 实际用 `logging.file.level` 决定是否写 `debug.log`。留着会让人误以为「写不写文件由它决定」，接上去用则会在 `file.level: INFO` 时反而不写 INFO，与配置冲突。
+- 修复正版头像（premium 级）永远失败：会话服务 `sessionserver.mojang.com/session/minecraft/profile/<uuid>` 返回的是 **JSON**，而抓取器只有"必须是图片"一条通道，响应被 `looksLikeImage` 判为非图片后当场丢弃，日志即 `响应内容不是图片，已拒绝`。新增不校验内容类型的 `AvatarFetcher#fetchText`，premium 级改走该通道再解析 `properties[name=textures].value`；出口白名单、体积上限、逐跳校验对两条通道一视同仁。
+- 修复 Bukkit / Paper / Leaf 上头像 profile 级永远取不到皮肤：`PlayerProfile` 只有无参 `getProperties()`，旧实现按 `getProperties(String)` 反射，`NoSuchMethodException` 被 `runCatching` 静默吞掉。改为取无参属性集合后按属性名（忽略大小写）匹配 `textures`，无名命中时回落首个属性。
+- 修复头像白名单与自定义会话服务冲突：`render.avatar.session_server` 指向镜像 / 反代时其主机不在 `domains` 里，premium 第一跳会被建连前拒掉；`domains` 非空时内置清单又被整体替换，连默认 sessionserver 一起丢失。新增 `RenderSecurity.avatarHostsFrom`，在 `allowedHostsFrom` 之上并入会话服务主机（仅接受 https 且可解析）。
+- 修复头像缓存键缺少裁切尺寸：`head_size` 不进键，改配置后旧尺寸成品仍命中，表现为"改了配置没生效，要等 `cache_ttl_hours` 过期"。键改为 `skin:<来源>:h<尺寸>:<玩家名>`。
+- 修复超时被计成下载失败：单级超时与总预算到点都表现为 `CancellationException`，此前被 `catch (Exception)` 吞掉并记一条 `头像下载失败`、同时喂进熔断。现在取消原样抛出。
 
 ### Changed
 - Playwright 引擎改为**字体预热**：浏览器上下文创建时注册 init script 注入字体样式，字体加载与模板加载并行；字体变更后本次会话停止预热并回落逐页注入，避免追加第二份几十 MB 脚本。
 - 页面稳定化（settle）只看几何，不再把 `document.fonts.status === 'loaded'` 写进判据；字体就绪改由渲染侧单独等待（`font_wait_ms`），超时摘掉注入的样式节点，让截图不再被 Playwright 内部的字体等待阻塞。
 - 截图保留固定预算（`RenderBudget.RESERVED_SHOT_MS = 600` ms），稳定化与字体等待只能花「剩余额度减去保底」的部分；出图日志新增分阶段耗时（`page= / font= / settle= / shot=`）。
 - `render.playwright.render_timeout_ms` 默认值由 3500 调整为 4000，新增 `font_prewarm`（默认 `true`）与 `font_wait_ms`（默认 `2000`）。
+- `render.avatar.level_timeout_ms` 默认值由 800 调整为 1200：一级内可能串行发两次请求（会话服务取纹理属性 → 纹理服务器取 PNG），800ms 在跨境链路上会把本来能成的请求掐断，表现为"头像随机缺失"。
 - 渲染日志分级：每图只保留一行 INFO（`出图完成（WxH，字体 ready）`），分阶段耗时（`page= / font= / settle= / shot= / total=`）与字体预热注册明细（样式 KB / 注册耗时）改为 DEBUG，避免逐图刷屏。
 - **破坏性变更：标识类型 String 化**——公开 API（`PlumBotAPI` / `BotEvents` / `IBot` / `IDatabase`）的群号与账号 ID 由 `Long` 改为 `String`；`PlatformConfig.getLongList` 由 `getId` / `getIdList` 取代，新增 `BotIds.normalize` 与 128 字符上限。
 - **配置升级到 `config_version: 3`**——`groups` / `admins` / `feature.remote_console.groups` / `bot.miraimc.botId` 统一写成字符串，旧配置在启动时自动迁移一次。

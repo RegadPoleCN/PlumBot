@@ -39,6 +39,25 @@ internal object RenderSecurity {
         return if (configured.isEmpty()) DEFAULT_AVATAR_HOSTS else configured.toSet()
     }
 
+    /**
+     * 头像抓取实际使用的白名单：在 [allowedHostsFrom] 之上**并入自定义会话服务的主机**。
+     *
+     * `render.avatar.session_server` 指向国内镜像 / 自建反代时，该主机名通常不在
+     * `domains` 里；不并进去，premium 级的第一跳会在建连前被白名单拒掉，
+     * 且 `domains` 非空时内置清单已被**整体替换**，连默认的 sessionserver 也一起没了。
+     *
+     * 只接受能解析出主机名的地址；`domains` 的语义（非空则替换内置清单）保持不变。
+     */
+    internal fun avatarHostsFrom(config: me.regadpole.plumbot.api.platform.PlatformConfig): Set<String> {
+        val hosts = allowedHostsFrom(config).toMutableSet()
+        config.getString("render", "avatar", "session_server")
+            ?.trim()
+            ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+            ?.let { hostOf(it) }
+            ?.let { hosts += it }
+        return hosts
+    }
+
     /** 生成浏览器可用的 `file:///` URL（百分号编码，兼容空格 / 中文 / UNC）。 */
     internal fun File.toBrowserSafeUrl(): String {
         val encoded = this.absoluteFile.normalize().toURI().toASCIIString()

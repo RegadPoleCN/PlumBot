@@ -80,6 +80,25 @@ class BundledConfigDefaultsTest {
     }
 
     /**
+     * 头像单级超时不得低于 1000ms。
+     *
+     * 一级内可能串行发两次请求（会话服务取纹理属性 → 纹理服务器取 PNG），跨境链路下
+     * 800ms 会把本来能成的请求掐断，而表现为"头像随机缺失"——只在日志里留下超时，
+     * 看不出是配置太紧。
+     */
+    @Test
+    fun `头像单级超时不低于一秒`() {
+        val root = load("/config.yml")
+        val timeout = root.node("render", "avatar", "level_timeout_ms").int
+
+        assertTrue(timeout >= 1_000, "level_timeout_ms 过小会让跨境链路随机失败：$timeout")
+        assertTrue(
+            timeout < root.node("render", "avatar", "total_budget_ms").int,
+            "单级超时必须小于总预算，否则第一级就会吃满预算"
+        )
+    }
+
+    /**
      * 出图开关集中且只保留在 `render.outputs.<功能>`，旧结构不得回流：旧版
      * `feature.<功能>.pic` 与 `feature.img.views.<route>.pic` 并存且后者覆盖前者，排查时极易误判。
      */

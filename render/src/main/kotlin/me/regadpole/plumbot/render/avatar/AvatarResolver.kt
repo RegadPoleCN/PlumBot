@@ -25,8 +25,8 @@ import me.regadpole.plumbot.render.support.JsonParser
  * 每一级有**独立超时**（[LEVEL_TIMEOUT_MS]），整条漏斗另有**总预算**（[TOTAL_BUDGET_MS]）：
  * 某一级卡住只拖慢该级，任何一级失败都静默进入下一级；头像解析与卡片渲染是两套独立预算。
  *
- * 产物是**已裁切的头部 PNG**（裁切在服务端完成），缓存按**来源**分键
- * （`skin:<source>:<玩家名>`），换源后不会脏读到上一级的皮肤。
+ * 产物是**已裁切的头部 PNG**（裁切在服务端完成），缓存按**来源 + 裁切尺寸**分键
+ * （`skin:<source>:h<尺寸>:<玩家名>`）：换源不会脏读到上一级的皮肤，改 `head_size` 也不会。
  */
 internal class AvatarResolver(
     private val context: PlatformContext,
@@ -134,7 +134,7 @@ internal class AvatarResolver(
         playerName: String,
         propertyProvider: suspend () -> String?
     ): Resolution.Found? {
-        val cacheKey = "skin:${source.key}:$playerName"
+        val cacheKey = skinCacheKey(source, headSize, playerName)
         fetcher.readCached(cacheKey)?.let { return Resolution.Found(it, source) }
 
         val png = withTimeoutOrNull(levelTimeoutMs()) {
@@ -158,8 +158,13 @@ internal class AvatarResolver(
     }
 
     companion object {
-        /** 单级超时：某一级卡住不应拖垮整条漏斗。 */
-        const val LEVEL_TIMEOUT_MS = 800L
+        /**
+         * 单级超时：某一级卡住不应拖垮整条漏斗。
+         *
+         * 一级内可能串行发两次请求（会话服务取纹理属性 → 纹理服务器取 PNG），
+         * 各 3 秒的连接/读取超时之下，800ms 对跨境链路偏紧，会稳定地卡在第二次请求上。
+         */
+        const val LEVEL_TIMEOUT_MS = 1_200L
 
         /** 整条漏斗的总预算。 */
         const val TOTAL_BUDGET_MS = 3_000L
@@ -170,6 +175,15 @@ internal class AvatarResolver(
 
         /** 漏斗全灭后的默认冷却（10 分钟）。 */
         const val DEFAULT_COOLDOWN_MS = 10 * 60_000L
+
+        /**
+         * 皮肤缓存键：来源 + 裁切尺寸 + 玩家名（纯函数，便于单测）。
+         *
+         * 键里必须带 `head_size`：裁切尺寸变了，旧尺寸的成品不能命中 —— 否则改配置不生效，
+         * 还要等缓存自然过期。来源分键的作用是换源后不脏读上一级的皮肤。
+         */
+        internal fun skinCacheKey(source: Source, headSize: Int, playerName: String): String =
+            "skin:${source.key}:h$headSize:$playerName"
 
         /**
          * 会话服务响应 → base64 纹理属性（纯函数，便于单测）。

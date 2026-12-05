@@ -108,7 +108,7 @@ internal class AvatarService(
         return AvatarFetcher(
             context = context,
             cache = avatarCache(),
-            allowedHosts = RenderSecurity.allowedHostsFrom(config),
+            allowedHosts = RenderSecurity.avatarHostsFrom(config),
             maxBytes = RenderLimits.limit(config, "per_layer_max", RenderLimits.DEFAULT_PER_LAYER_MAX),
             userAgent = userAgentOf() ?: DEFAULT_RENDER_USER_AGENT
         )

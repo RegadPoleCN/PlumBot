@@ -249,6 +249,10 @@ internal class AvatarFetcher(
                 return@withContext null
             }
             bytes
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // 协程取消（单级超时 / 总预算到点）不是"下载失败"：必须原样抛出，
+            // 否则会被记成一次失败日志，熔断也会被无关的超时污染。
+            throw e
         } catch (e: Exception) {
             failures.report("[PlumBot-Render] 头像下载失败 ($url): ${e.message}")
             null

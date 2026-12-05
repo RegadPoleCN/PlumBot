@@ -10,6 +10,7 @@ import java.net.URL
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -99,6 +100,48 @@ class AvatarFetcherTest {
 
         assertNull(text, "文本通道不能绕开体积上限")
         assertTrue(logs.any { it.second.contains("超过上限") }, "超限必须留日志：$logs")
+    }
+
+    /**
+     * 超时/取消不得被当成下载失败。
+     *
+     * 单级超时与总预算到点都表现为 `CancellationException`；若被 `catch (Exception)`
+     * 吞掉，每次超时都会记一条"头像下载失败"并喂进熔断，把真正的网络故障淹没掉。
+     */
+    @Test
+    fun `cancellation is rethrown instead of being reported as a failure`() = runBlocking<Unit> {
+        val logs = mutableListOf<Pair<LogLevel, String>>()
+        val dir = Files.createTempDirectory("plumbot-fetcher-cancel")
+        val fetcher = AvatarFetcher(
+            context = TestContext(logs),
+            cache = AvatarCache(dir.toFile(), 0L),
+            allowedHosts = setOf("sessionserver.mojang.com"),
+            maxBytes = 256 * 1024,
+            userAgent = "PlumBot-test",
+        ) { uri -> ThrowingConnection(uri, kotlinx.coroutines.CancellationException("单级超时")) }
+
+        val error = assertFailsWith<kotlinx.coroutines.CancellationException> {
+            fetcher.fetchBytes(null, "https://sessionserver.mojang.com/session/minecraft/profile/x")
+        }
+
+        assertEquals("单级超时", error.message, "取消必须原样抛出，不能被改写成 null")
+        assertTrue(
+            logs.none { it.second.contains("头像下载失败") },
+            "取消不是失败，不得留下载失败日志：$logs",
+        )
+    }
+
+    private class ThrowingConnection(
+        uri: URI,
+        private val error: Throwable,
+    ) : HttpURLConnection(URL(uri.toString())) {
+        override fun connect() = Unit
+        override fun disconnect() = Unit
+        override fun usingProxy(): Boolean = false
+        override fun getResponseCode(): Int = 200
+        override fun getHeaderField(name: String?): String? = null
+        override fun getContentLengthLong(): Long = 16L
+        override fun getInputStream(): java.io.InputStream = throw error
     }
 
     @Test

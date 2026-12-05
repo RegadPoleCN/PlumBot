@@ -224,7 +224,8 @@ render:
         cache_dir: "%plugin_folder%/cache/avatars"
         cache_ttl_hours: 168
         head_size: 128
-        level_timeout_ms: 800
+        # 单级超时（毫秒）：一级内可能串行发两次请求，跨境链路下不宜低于 1000
+        level_timeout_ms: 1200
         total_budget_ms: 3000
         # 正版皮肤档案查询地址
         session_server: "https://sessionserver.mojang.com/session/minecraft/profile"
