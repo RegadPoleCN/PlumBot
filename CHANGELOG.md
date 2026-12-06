@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Added
+- 新增面向服主的 `docs/` 文档（12 篇）：平台安装（Paper/Spigot、Velocity、Hytale）、接入与基础配置、指令手册、白名单与账号绑定、消息转发与事件广播、图片渲染、远程控制台、配置项参考、排障。根 README 的文档表与指令段同步指向新文档。
+
 ### Fixed
 - 修复 Playwright 渲染在注入大字体后出图超时（线上表现为 `Timeout 1ms / 68ms exceeded`）：`@font-face` 的 `format` 按真实文件类型输出（此前 `.woff` / `.woff2` 一律声明成 `truetype`，换字体格式必然加载失败），`font-display` 由 `block` 改为 `swap`（block 期间文字不可见，最长约 3 秒）。
 - 字体就绪判定补上 `document.fonts.check()`：`document.fonts.status === 'loaded'` 只说明没有 pending 加载，已声明却从未被触发的 `@font-face` 同样满足它，据此截图会静默回退到系统字体。现在必须字族真的可用才继续，否则按超时路径摘样式出图；判定通过后会记录样式来源（`prewarm` / `installed` / `missing`）与 check 结果，供排查。

@@ -91,16 +91,16 @@ admins: ["10001"]         # 可执行管理指令的账号
 
 ## 指令
 
-### 群内指令
+前缀默认为 `/`，触发词可在 `command.prefix` 与 `command.keys` 中修改。完整用法、参数规则与平台差异见 [docs/commands.md](docs/commands.md)。
 
-前缀默认为 `/`，触发词可在 `command.prefix` 与 `command.keys` 中修改。
+### 群内指令
 
 | 指令 | 作用 |
 |---|---|
 | `/在线人数` | 查询当前在线玩家 |
-| `/申请白名单 <玩家名>` | 申请绑定白名单；管理员可 `user:<账号> <玩家名>` 代绑 |
-| `/查询白名单` | 查询自己的绑定；管理员可用 `id:<玩家名>`、`user:<账号>` |
-| `/删除白名单 <玩家名>` | 删除自己的绑定；管理员可用 `id:<玩家名>`、`user:<账号> <玩家名>` |
+| `/申请白名单 <玩家名>` | 申请绑定白名单 |
+| `/查询白名单` | 查询自己的绑定 |
+| `/删除白名单 <玩家名>` | 删除自己的绑定 |
 | `/status`、`/tps`、`/状态` | TPS、MSPT、内存与运行状态 |
 | `/cmd <指令>`、`/console`、`/执行` | 管理员远程执行服务器指令 |
 | `/avatar <玩家名>`、`/头像 <玩家名>` | 查询玩家头像 |
@@ -113,12 +113,8 @@ admins: ["10001"]         # 可执行管理指令的账号
 |---|---|
 | `/plumbot reload` | 热重载配置、字体资源与敏感词库 |
 | `/plumbot status` | 查看 Bot 与数据库状态 |
-| `/plumbot bind query <玩家名\|user:账号>` | 查询绑定（游戏内支持直接填玩家名） |
-| `/plumbot bind add <账号> <玩家名>` | 强制绑定 |
-| `/plumbot bind remove <玩家名>` | 解绑并移出白名单 |
-| `/plumbot render doctor` | 诊断渲染环境与 `PW_` 错误码 |
-| `/plumbot render install [--force]` | 下载并安装 Chromium |
-| `/plumbot render stats` / `reset` | 查看 / 清零渲染计数 |
+| `/plumbot bind query\|add\|remove` | 查询 / 新增 / 删除绑定 |
+| `/plumbot render doctor\|install\|stats\|reset` | 渲染环境诊断、安装 Chromium、计数查看与清零 |
 | `/plumbot doctor echo` | 诊断远程控制台回显通道 |
 
 ## 配置
@@ -210,6 +206,7 @@ admins: ["10001"]         # 可执行管理指令的账号
 
 | 文档 | 内容 |
 |---|---|
+| [服主文档](docs/README.md) | **面向服主与管理员**：安装、配置、指令、白名单、渲染、排障 |
 | [文档索引](coding-docs/README.md) | 全部开发文档的导航 |
 | [architecture.md](coding-docs/architecture.md) | 模块分层、启动时序、消息流与渲染管线 |
 | [render.md](coding-docs/render.md) | 渲染门户、路由、模板协议与配置 |
