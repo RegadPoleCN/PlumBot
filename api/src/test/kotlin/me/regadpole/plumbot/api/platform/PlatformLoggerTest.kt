@@ -69,7 +69,10 @@ class PlatformLoggerTest {
             assertFalse(LogRateLimiter.tryAcquireAt(key, 2_000L).allowed)
             assertFalse(LogRateLimiter.tryAcquireAt(key, 3_000L).allowed)
 
-            // 真实时钟与 1_000 相差远超窗口长度，这次调用会切窗口并顺带输出上窗口摘要。
+            // 必须注入时钟：LogRateLimiter 用的是单调时钟（System.nanoTime()），其起点是
+            // **机器启动时刻**而非纪元。若这里读真实时钟，它与 1_000L 的差值在开机不足一个
+            // 窗口的机器上小于 300 秒，窗口不会切换、摘要不会输出，测试在 CI 冷启动时必挂。
+            LogRateLimiter.clock = { 302_000L }
             logger.logRateLimited(LogLevel.WARN, "adapter", "send_fail", target, "boom after window")
 
             assertEquals(

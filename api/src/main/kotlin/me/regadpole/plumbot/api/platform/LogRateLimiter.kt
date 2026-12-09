@@ -53,13 +53,24 @@ object LogRateLimiter {
     private var lastSweepMillis: Long = 0L
 
     /**
+     * 单调时钟（毫秒）。刻意不用 [System.currentTimeMillis]：系统时间被 NTP 或手工回拨时，
+     * 墙钟会倒退，窗口判定 `now - windowStart >= windowMillis` 可能长时间不成立，
+     * 限流会卡死在一个永不过期的窗口里；单调时钟不会倒退。
+     *
+     * 起点是**机器启动时刻**而非纪元，因此它的绝对值没有意义，只有差值有意义 ——
+     * 测试若想跨窗口，必须注入时钟或直接调 [tryAcquireAt]，不能拿它与 `1_000L` 这类
+     * 字面时间戳比较（那样在开机不足一个窗口的机器上必然失败）。
+     */
+    internal var clock: () -> Long = { System.nanoTime() / 1_000_000L }
+
+    /**
      * 尝试获取一次输出许可。
      *
      * @return 是否放行；[RateLimitResult.suppressed] 为**上一个窗口**被抑制的条数，
      *         调用方可在窗口边界输出一条摘要。
      */
     fun tryAcquire(key: String): RateLimitResult =
-        tryAcquireAt(key, System.nanoTime() / 1_000_000L)
+        tryAcquireAt(key, clock())
 
     /** 测试用：显式注入当前毫秒时间，避免 sleep。 */
     internal fun tryAcquireAt(key: String, nowMillis: Long): RateLimitResult {
@@ -138,10 +149,11 @@ object LogRateLimiter {
     /** 当前窗口已抑制的条数（测试/诊断用）。 */
     fun suppressed(key: String): Int = buckets[key]?.suppressed ?: 0
 
-    /** reload 时清空所有窗口，避免旧计数影响新配置。 */
+    /** reload 时清空所有窗口，避免旧计数影响新配置；顺带把注入的时钟还原，避免测试间串味。 */
     fun reset() {
         buckets.clear()
         lastSweepMillis = 0L
+        clock = { System.nanoTime() / 1_000_000L }
     }
 }
 
