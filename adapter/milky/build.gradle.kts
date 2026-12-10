@@ -22,5 +22,8 @@ dependencies {
     testImplementation(libs.aedile)
     // 解析与段构造的用例要直接构造 Saltify 的模型类；运行期这些类由 Libby 提供。
     testImplementation(libs.saltifyCore)
+    // 发送失败路径的用例要真正构造 SaltifyApplication：它的构造器按 ServiceLoader 找 HTTP 引擎，
+    // 没有引擎会在构造期抛 "Failed to find HTTP client engine implementation"，与待验证逻辑无关。
     testImplementation(libs.ktorClientCore)
+    testImplementation(libs.ktorClientCio)
 }

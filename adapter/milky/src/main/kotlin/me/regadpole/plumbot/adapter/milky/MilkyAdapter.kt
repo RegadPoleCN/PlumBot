@@ -35,6 +35,7 @@ import org.ntqqrev.saltify.sendGroupMessage
 import org.ntqqrev.saltify.sendPrivateMessage
 import java.io.File
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -263,16 +264,33 @@ internal class MilkyAdapter(
 
     // ---------------------------------------------------------------- 发送
 
-    /** suspend → 阻塞桥接：与 OneBot 的同步发送语义对齐，失败返回 default 而不是抛。 */
-    private fun <T> call(default: T, block: suspend CoroutineScope.() -> T): T =
-        awaitWithTimeout(TaskProviderImpl.launchFuture(block), default)
+    /**
+     * suspend → 阻塞的发送桥接，返回 true 表示已交给协议层。
+     *
+     * 不直接用 [awaitWithTimeout]：它走 `future.get(...)` 的 catch-all，异常细节被吞成默认值，
+     * 只剩"没发出去"这一个事实。OneBot 适配器在这里会打出具体原因（连接断、API 报错、
+     * 被风控），Milky 沿用同一可见性，否则用户只能看到消息凭空消失。
+     */
+    private fun send(key: String, block: suspend CoroutineScope.() -> Unit): Boolean = try {
+        TaskProviderImpl.launchFuture(block).get(DEFAULT_ADAPTER_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        true
+    } catch (t: Throwable) {
+        val cause = t.cause ?: t
+        context.logRateLimited(
+            LogLevel.WARN, "adapter", "send_fail", key,
+            "[Milky] 消息发送失败（" + key + "）：" + (cause.message ?: cause.javaClass.simpleName)
+        )
+        false
+    }
 
     override fun sendGroupMsg(targetId: String, message: String) {
         val gid = targetId.toLegacyLongOrNull() ?: run {
             log(LogLevel.DEBUG, "[Milky] 群号不是数字，消息未发送：" + targetId)
             return
         }
-        call(Unit) { app.sendGroupMessage(gid, listOf(MilkySegmentBuilder.text(message))) }
+        send("milky:group:" + targetId + ":text") {
+            app.sendGroupMessage(gid, listOf(MilkySegmentBuilder.text(message)))
+        }
     }
 
     override fun sendUserMsg(targetId: String, message: String) {
@@ -280,7 +298,9 @@ internal class MilkyAdapter(
             log(LogLevel.DEBUG, "[Milky] 用户号不是数字，消息未发送：" + targetId)
             return
         }
-        call(Unit) { app.sendPrivateMessage(uid, listOf(MilkySegmentBuilder.text(message))) }
+        send("milky:user:" + targetId + ":text") {
+            app.sendPrivateMessage(uid, listOf(MilkySegmentBuilder.text(message)))
+        }
     }
 
     override fun sendGroupMsgAt(targetId: String, userId: String, message: String) {
@@ -294,7 +314,9 @@ internal class MilkyAdapter(
             sendGroupMsg(targetId, "@" + userId + " " + message)
             return
         }
-        call(Unit) { app.sendGroupMessage(gid, MilkySegmentBuilder.at(uid, message)) }
+        send("milky:group:" + targetId + ":at") {
+            app.sendGroupMessage(gid, MilkySegmentBuilder.at(uid, message))
+        }
     }
 
     override fun sendGroupMsgAtAll(targetId: String, message: String) {
@@ -302,7 +324,9 @@ internal class MilkyAdapter(
             log(LogLevel.DEBUG, "[Milky] 群号不是数字，@全体消息未发送：" + targetId)
             return
         }
-        call(Unit) { app.sendGroupMessage(gid, MilkySegmentBuilder.atAll(message)) }
+        send("milky:group:" + targetId + ":at_all") {
+            app.sendGroupMessage(gid, MilkySegmentBuilder.atAll(message))
+        }
     }
 
     override fun sendGroupImage(targetId: String, imageFile: File): Boolean =
@@ -338,7 +362,7 @@ internal class MilkyAdapter(
             return false
         }
         val subType = imageSubTypeOf(imageFile.name)
-        // file 传输需要让文件在"发送期间"真实存在，因此落盘与清理必须包住整个 call()。
+        // file 传输需要让文件在"发送期间"真实存在，因此落盘与清理必须包住整个 send()。
         val staged: java.nio.file.Path? = if (config.imageTransport.equals("file", ignoreCase = true)) {
             runCatching { stageImageFile(imageFile) }.getOrElse {
                 context.logRateLimited(LogLevel.WARN, "adapter", "send_fail", key, "[Milky] 图片落盘失败：" + it.message)
@@ -353,24 +377,10 @@ internal class MilkyAdapter(
             } else {
                 MilkySegmentBuilder.imageBase64(bytes, subType)
             }
-            var detail: String? = null
-            val ok = runCatching {
-                call(false) {
-                    if (isGroup) app.sendGroupMessage(target, listOf(segment))
-                    else app.sendPrivateMessage(target, listOf(segment))
-                    true
-                }
-            }.getOrElse {
-                detail = it.message ?: it.javaClass.simpleName
-                false
+            return send(key) {
+                if (isGroup) app.sendGroupMessage(target, listOf(segment))
+                else app.sendPrivateMessage(target, listOf(segment))
             }
-            if (!ok) {
-                context.logRateLimited(
-                    LogLevel.WARN, "adapter", "send_fail", key,
-                    "[Milky] 图片发送失败（" + targetId + "）：" + (detail ?: "API 未返回成功")
-                )
-            }
-            return ok
         } finally {
             staged?.let { runCatching { java.nio.file.Files.deleteIfExists(it) } }
         }
