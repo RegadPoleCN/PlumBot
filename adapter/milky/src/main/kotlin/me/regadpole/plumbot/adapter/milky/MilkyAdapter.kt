@@ -152,6 +152,9 @@ internal class MilkyAdapter(
     }
 
     override fun onReconnecting() {
+        // 与 OneBot 的断线语义对齐：重连成功后要重新预热一次成员缓存，
+        // 否则掉线期间换过的名片/退群成员会一直留在缓存里。
+        isPreloaded.set(false)
         markRetrying("Milky 事件连接重连中")
         HealthCounters.increment(HealthCounters.Key.BOT_RECONNECTS)
         context.logRateLimited(
@@ -161,6 +164,7 @@ internal class MilkyAdapter(
     }
 
     override fun onDisconnected() {
+        isPreloaded.set(false)
         if (isRunning.get()) {
             markRetrying("Milky 事件连接已断开")
         } else {
@@ -169,6 +173,8 @@ internal class MilkyAdapter(
     }
 
     override fun onBotOffline(reason: String) {
+        // 下线后再上线等同一次重连：成员缓存需要重新预热。
+        isPreloaded.set(false)
         markRetrying("Milky 报告机器人下线：" + reason)
         context.logRateLimited(
             LogLevel.WARN, "adapter", "bot_offline", "milky",
