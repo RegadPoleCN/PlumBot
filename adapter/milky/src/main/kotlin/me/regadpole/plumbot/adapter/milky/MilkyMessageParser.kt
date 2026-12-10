@@ -24,6 +24,10 @@ object MilkyMessageParser {
     fun parse(segments: List<IncomingSegment>, cardResolver: (Long) -> String): String =
         segments.joinToString("") { render(it, cardResolver) }
 
+    // else 分支在当前 SDK 版本下不可达（IncomingSegment 是密封类，编译器已判穷尽），
+    // 保留它是为了协议端升级后 SDK 跟进新增段时不至于把整条消息吞掉：
+    // 那时多出来的类型会落到 "[未知消息]"，而不是让 parse 抛异常、消息凭空消失。
+    @Suppress("REDUNDANT_ELSE_IN_WHEN")
     private fun render(segment: IncomingSegment, cardResolver: (Long) -> String): String = when (segment) {
         is IncomingSegment.Text -> segment.data.text
         is IncomingSegment.Image -> "[图片]"
