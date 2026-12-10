@@ -3,10 +3,12 @@
 
 package me.regadpole.plumbot.adapter.milky
 
+import me.regadpole.plumbot.api.bot.BotState
 import org.ntqqrev.saltify.SaltifyApplication
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -38,8 +40,12 @@ class MilkyAdapterLifecycleTest {
         return MilkyAdapter(context, app, MilkyConfig.from(context.config), MilkyFactory.metadata)
     }
 
-    private fun preloadedOf(adapter: MilkyAdapter): AtomicBoolean =
-        MilkyAdapter::class.java.getDeclaredField("isPreloaded").apply { isAccessible = true }.get(adapter) as AtomicBoolean
+    private fun preloadedOf(adapter: MilkyAdapter): AtomicBoolean = field(adapter, "isPreloaded")
+
+    private fun runningOf(adapter: MilkyAdapter): AtomicBoolean = field(adapter, "isRunning")
+
+    private fun field(adapter: MilkyAdapter, name: String): AtomicBoolean =
+        MilkyAdapter::class.java.getDeclaredField(name).apply { isAccessible = true }.get(adapter) as AtomicBoolean
 
     @Test
     fun reconnectingResetsPreloadFlag() {
@@ -69,6 +75,29 @@ class MilkyAdapterLifecycleTest {
         adapter.onBotOffline("被踢下线")
 
         assertFalse(preloadedOf(adapter).get(), "协议端下线后必须允许重新预热成员缓存")
+    }
+
+    @Test
+    fun initialDisconnectedSnapshotDoesNotLookLikeAnOutage() {
+        // eventConnectionStateFlow 是 StateFlow，订阅立刻回放当前值 Disconnected(null)，
+        // 而 SDK 的初始值就是它。若把它当成掉线，每次启动都会先报一次 RETRYING。
+        val adapter = adapter(MilkyRecordingContext())
+        runningOf(adapter).set(true)
+
+        adapter.onDisconnected()
+
+        assertEquals(BotState.INIT, adapter.state, "从未连上过就收到 Disconnected，不应迁移到 RETRYING")
+    }
+
+    @Test
+    fun realOutageAfterConnectingIsReportedAsRetrying() {
+        val adapter = adapter(MilkyRecordingContext())
+        runningOf(adapter).set(true)
+        adapter.onConnected()
+
+        adapter.onDisconnected()
+
+        assertEquals(BotState.RETRYING, adapter.state, "真的连上过之后再断开，必须报 RETRYING")
     }
 
     @Test

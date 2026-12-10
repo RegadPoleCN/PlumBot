@@ -62,6 +62,9 @@ internal class MilkyAdapter(
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val isRunning = AtomicBoolean(false)
     private val isPreloaded = AtomicBoolean(false)
+
+    /** 是否已经成功连上过：用于区分"初始的 Disconnected 快照"与"真的掉线"。 */
+    private val hasConnected = AtomicBoolean(false)
     private val bridge = MilkyEventBridge(this)
 
     // ---------------------------------------------------------------- 生命周期
@@ -85,6 +88,7 @@ internal class MilkyAdapter(
     override fun doStart() {
         isRunning.set(true)
         isPreloaded.set(false)
+        hasConnected.set(false)
         scope.launch {
             try {
                 val started = app.start()
@@ -144,6 +148,7 @@ internal class MilkyAdapter(
     }
 
     override fun onConnected() {
+        hasConnected.set(true)
         markOnline()
         if (isPreloaded.compareAndSet(false, true)) {
             log(LogLevel.INFO, "[Milky] 事件通道已连接，开始预热群成员缓存")
@@ -165,10 +170,16 @@ internal class MilkyAdapter(
 
     override fun onDisconnected() {
         isPreloaded.set(false)
-        if (isRunning.get()) {
-            markRetrying("Milky 事件连接已断开")
-        } else {
+        if (!isRunning.get()) {
             transitionTo(BotState.STOPPING)
+            return
+        }
+        // eventConnectionStateFlow 是 StateFlow（replay=1），初始值就是 Disconnected(null)。
+        // 订阅即收到一次"断开"，此时根本没连过 —— 若照单全收，每次启动都会先打一条
+        // "CONNECTING → RETRYING（事件连接已断开）"，看起来像启动失败。
+        // 只有真的连上过再断开才算掉线。
+        if (hasConnected.get()) {
+            markRetrying("Milky 事件连接已断开")
         }
     }
 
