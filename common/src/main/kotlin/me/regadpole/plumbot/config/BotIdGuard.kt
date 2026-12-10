@@ -47,5 +47,23 @@ object BotIdGuard {
         if (!botId.isNullOrBlank() && botId.toLegacyLongOrNull() == null) {
             warn("[PlumBot-Config] bot.miraimc.botId「" + botId + "」无法解析为数字，MiraiMC 机器人将保持离线。")
         }
+
+        // Milky 的三条：都是"能连上但一定出问题"的配置，启动期提示一次比运行期逐条报错更省控制台。
+        // 与其他体检一样只告警不阻断——协议端没起来不该让整个插件加载失败。
+        val baseUrl = config.getString("bot", "milky", "base_url")
+        if (!baseUrl.isNullOrBlank() && !baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) {
+            warn("[PlumBot-Config] bot.milky.base_url「" + baseUrl + "」缺少 http:// 或 https:// 前缀，Milky 连接必然失败。")
+        }
+
+        val accessToken = config.getString("bot", "milky", "access_token")
+        if (!accessToken.isNullOrBlank() && accessToken.any { it.isWhitespace() }) {
+            warn("[PlumBot-Config] bot.milky.access_token 含空白字符，多半是从文档复制时带进了换行，鉴权会失败。")
+        }
+
+        val imageMaxBytes = config.getString("bot", "milky", "image_max_bytes")
+        val imageMaxBytesValue = imageMaxBytes?.trim()?.toLongOrNull()
+        if (imageMaxBytesValue != null && imageMaxBytesValue <= 0L) {
+            warn("[PlumBot-Config] bot.milky.image_max_bytes 为 " + imageMaxBytesValue + "，所有图片都会被判超限并回落纯文本。")
+        }
     }
 }

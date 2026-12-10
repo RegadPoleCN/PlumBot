@@ -66,6 +66,7 @@ class LoggingConfigTest {
         assertEquals("adapter", logging.moduleOf("[PlumBot-Adapter] send"))
         assertEquals("adapter", logging.moduleOf("[OneBot] connect"))
         assertEquals("adapter", logging.moduleOf("[MiraiMC] start"))
+        assertEquals("adapter", logging.moduleOf("[Milky] connect"))
         assertEquals("filter", logging.moduleOf("[PlumBot-Filter] reject"))
         assertEquals("database", logging.moduleOf("[PlumBot-DB] index"))
         assertEquals("bind", logging.moduleOf("[PlumBot-Bind] bind"))

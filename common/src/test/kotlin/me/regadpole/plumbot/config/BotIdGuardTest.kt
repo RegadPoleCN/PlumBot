@@ -62,6 +62,38 @@ class BotIdGuardTest {
     }
 
     @Test
+    fun `milky base url without scheme is warned`() {
+        val warnings = warningsOf("bot:\n    milky:\n        base_url: \"127.0.0.1:3010\"\n")
+        assertEquals(1, warnings.size, "缺少 scheme 应恰好告警一次，实际：" + warnings)
+        val text = warnings.single()
+        assertTrue(text.contains("bot.milky.base_url"), "告警必须指明配置路径，实际：" + text)
+        assertTrue(text.contains("http://"), "告警必须说明修法，实际：" + text)
+    }
+
+    @Test
+    fun `milky access token with whitespace is warned`() {
+        val warnings = warningsOf("bot:\n    milky:\n        access_token: \"abc def\"\n")
+        assertEquals(1, warnings.size, "含空白的 token 应恰好告警一次，实际：" + warnings)
+        assertTrue(warnings.single().contains("access_token"), "告警必须指明配置路径，实际：" + warnings)
+    }
+
+    @Test
+    fun `milky non positive image max bytes is warned`() {
+        val warnings = warningsOf("bot:\n    milky:\n        image_max_bytes: \"0\"\n")
+        assertEquals(1, warnings.size, "0 上限应恰好告警一次，实际：" + warnings)
+        assertTrue(warnings.single().contains("image_max_bytes"), "告警必须指明配置路径，实际：" + warnings)
+    }
+
+    @Test
+    fun `well formed milky config produces no warnings`() {
+        val warnings = warningsOf(
+            "bot:\n    milky:\n        base_url: \"https://milky.example.com\"\n" +
+                "        access_token: \"token\"\n        image_max_bytes: \"2097152\"\n"
+        )
+        assertTrue(warnings.isEmpty(), "合法 milky 配置不应产生告警，实际：" + warnings)
+    }
+
+    @Test
     fun `blank and oversized items keep their existing messages`() {
         val tooLong = "1".repeat(BotIds.MAX_ID_LENGTH + 1)
         val warnings = warningsOf(

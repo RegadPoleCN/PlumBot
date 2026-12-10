@@ -11,7 +11,7 @@ import me.regadpole.plumbot.bot.BotProvider
  * bStats 只能说明装了多少台服务器，说明不了**用户在用哪种接入方式**（OneBot 正向 vs MiraiMC
  * 桥接），而后者直接决定适配器层的维护优先级。
  *
- * 只上报**类别名**（`onebot` / `miraimc` / `unknown`），不含群号、账号、服务器名等任何标识信息。
+ * 只上报**类别名**（`onebot` / `miraimc` / `milky` / `unknown`），不含群号、账号、服务器名等任何标识信息。
  */
 object AdapterTelemetry {
 

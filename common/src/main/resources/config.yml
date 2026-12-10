@@ -11,7 +11,7 @@ server:
 
 # 机器人接入
 bot:
-    # onebot（OneBot 11 实现）或 miraimc（MiraiMC）
+    # onebot（OneBot 11 实现）、miraimc（MiraiMC）或 milky（Milky）
     type: "onebot"
     onebot:
         # OneBot 11 WebSocket 地址（host:port 或 ws://host:port）
@@ -20,6 +20,23 @@ bot:
         token: ""
     miraimc:
         botId: "10000"
+    # type 为 milky 时生效。首次启用会在 plugins/PlumBot/libs/ 下载约 5.4 MB 运行期依赖；
+    # 离线环境可预置 jar（已存在即复用，不重下不校验摘要）。
+    milky:
+        # Milky 协议端 HTTP 地址，必须带 http:// 或 https://
+        base_url: "http://127.0.0.1:3010"
+        # 访问令牌，留空表示不鉴权
+        access_token: ""
+        # 事件通道：websocket 或 sse
+        event: "websocket"
+        # 断线自动重连（内部为无限次）
+        auto_reconnect: true
+        # 单次 API 调用超时（毫秒）
+        request_timeout_ms: 15000
+        # 图片传输：base64（默认，内联发送）或 file（落盘后以 file:// 发送）
+        image_transport: "base64"
+        # base64 直发的图片上限（字节），超限回落纯文本
+        image_max_bytes: 2097152
 
 # groups（机器人响应的群 / 频道 ID）:
 groups:

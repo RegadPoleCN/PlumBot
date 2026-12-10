@@ -85,6 +85,7 @@ data class LoggingConfig(
             "[plumbot-adapter]" to "adapter",
             "[onebot]" to "adapter",
             "[miraimc]" to "adapter",
+            "[milky]" to "adapter",
             "[plumbot-filter]" to "filter",
             "[plumbot-db]" to "database",
             "[plumbot-bind]" to "bind",
