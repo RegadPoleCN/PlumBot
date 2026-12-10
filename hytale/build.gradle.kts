@@ -11,6 +11,8 @@ dependencies {
     // 显式依赖：平台层需要装配渲染门户（RenderProvider）并实现 RenderLibraryLoader SPI
     implementation(project(":render"))
     implementation(project(":adapter:onebot"))
+    // Milky 适配器：与 OneBot 同构，Saltify/Ktor 走 compileOnly + 运行期 Libby 装载
+    implementation(project(":adapter:milky"))
     testImplementation(kotlin("test"))
 
     compileOnly("com.hypixel.hytale:Server:+")

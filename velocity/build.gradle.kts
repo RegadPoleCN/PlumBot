@@ -16,6 +16,8 @@ dependencies {
     implementation(project(":render"))
     implementation(project(":adapter:onebot"))
     implementation(project(":adapter:miraimc"))
+    // Milky 适配器：与 OneBot 同构，Saltify/Ktor 走 compileOnly + 运行期 Libby 装载
+    implementation(project(":adapter:milky"))
 
     compileOnly(libs.velocityApi)
     // Adventure 不再由 :api 传递暴露；Velocity 宿主自带 kyori，这里只编译期可见

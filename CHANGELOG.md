@@ -5,6 +5,10 @@
 ## [Unreleased]
 
 ### Added
+- 新增 **Milky 适配器**（`bot.type: milky`）：通过 [Saltify](https://saltify.ntqqrev.org) SDK 对接 [Milky](https://github.com/SaltifyDev/saltify) 协议端，支持群消息收发、@ / @全体成员、图片直发、群成员查询与成员进退群事件。Bukkit / Velocity / Hytale 三端并列注册，与 OneBot 同构、单类型生效，不并行运行。
+  - Saltify 与 Ktor 运行时（26 条）**不随产物打包**：`compileOnly` 编译，首次建连时由 Libby 按 sha256 校验下载到 `plugins/PlumBot/libs/`。不启用 `milky` 就永远不会触发下载，产物体积不变。
+  - 新增配置段 `bot.milky`（`base_url` / `access_token` / `event` / `auto_reconnect` / `request_timeout_ms` / `image_transport` / `image_max_bytes`），启动期由 `BotIdGuard` 做三项体检。
+  - 图片默认走 base64（`image_transport: base64`），可切 `file` 由协议端读本地文件；超过 `image_max_bytes`（默认 2 MB）的图直接放弃并计数，不做降采样。
 - 新增面向服主的 `docs/` 文档（12 篇）：平台安装（Paper/Spigot、Velocity、Hytale）、接入与基础配置、指令手册、白名单与账号绑定、消息转发与事件广播、图片渲染、远程控制台、配置项参考、排障。根 README 的文档表与指令段同步指向新文档。
 
 ### Fixed

@@ -12,6 +12,8 @@ dependencies {
     implementation(project(":render"))
     implementation(project(":adapter:onebot"))
     implementation(project(":adapter:miraimc"))
+    // Milky 适配器：与 OneBot 同构，Saltify/Ktor 走 compileOnly + 运行期 Libby 装载
+    implementation(project(":adapter:milky"))
     testImplementation(kotlin("test"))
     // 单测在无服务端 JVM 中运行，需要 Adventure 运行时类（生产仍由宿主/Libby 提供）
     testImplementation(libs.adventureApi)

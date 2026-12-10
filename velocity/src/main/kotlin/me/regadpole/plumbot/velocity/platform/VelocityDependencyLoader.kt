@@ -69,6 +69,53 @@ class VelocityDependencyLoader(
 
     override fun lastFailure(): String? = playwrightFailure
 
+    @Volatile
+    private var milkyReady = false
+
+    /** 最近一次 Milky 装载失败的原因；成功后清空。失败不置成功标志，下次调用可重试。 */
+    @Volatile
+    private var milkyFailure: String? = null
+
+    /**
+     * 按需下载并装载 Milky 适配器的运行时（Saltify + Ktor + kotlinx，
+     * 26 条清单见 [RuntimeLibraries.MILKY]）。
+     *
+     * 与 [ensurePlaywright] 同构：单飞、失败不置成功标志、失败原因留给 [lastMilkyFailure]。
+     * 两条差异：
+     * - **不 relocate**：这些类不进 dist 产物（compileOnly + 运行期下载），产物里没有
+     *   指向它们的引用可供改写；强行 relocate 会让 META-INF/services 与 @Serializable
+     *   生成的序列化器对不上。
+     * - 26 条是**原子组**：任一条失败就让整体判失败。部分装载的后果是
+     *   "Saltify 可见但 Ktor 引擎缺失"，建连时才炸，比直接说不可用难排查得多。
+     */
+    fun ensureMilky(): Boolean {
+        if (milkyReady) return true
+        // 与 ensurePlaywright 一致：Velocity 没有主线程 tick 概念，不需要守卫。
+        return synchronized(this) {
+            if (milkyReady) return true
+            var failure: String? = null
+            val ok = RuntimeLibraries.MILKY.all { spec ->
+                runCatching {
+                    val builder = Library.builder()
+                        .groupId(spec.groupId)
+                        .artifactId(spec.artifactId)
+                        .version(spec.version)
+                        .resolveTransitiveDependencies(spec.transitive)
+                    // 清单钉定的 SHA-256：Libby 下载后自动比对，不匹配即拒绝装载
+                    spec.sha256?.let { builder.checksum(it) }
+                    libraryManager.loadLibrary(builder.build())
+                }.onFailure {
+                    failure = "${spec.artifactId}: ${it.message ?: it.javaClass.simpleName}"
+                }.isSuccess
+            }
+            milkyReady = ok
+            milkyFailure = if (ok) null else failure ?: "未知原因（Libby 未返回异常）"
+            ok
+        }
+    }
+
+    fun lastMilkyFailure(): String? = milkyFailure
+
     fun loadDependencies() {
         val config = configProvider()
 

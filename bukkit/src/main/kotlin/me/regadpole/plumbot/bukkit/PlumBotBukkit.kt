@@ -5,6 +5,8 @@ package me.regadpole.plumbot.bukkit
 
 import me.regadpole.plumbot.DebugProvider
 import me.regadpole.plumbot.PlumBot
+import me.regadpole.plumbot.adapter.milky.MilkyFactory
+import me.regadpole.plumbot.adapter.milky.MilkyLibraryLoader
 import me.regadpole.plumbot.adapter.miraimc.MiraiMCFactory
 import me.regadpole.plumbot.adapter.onebot.OneBotFactory
 import me.regadpole.plumbot.api.PlumBotAPI
@@ -96,6 +98,9 @@ class PlumBotBukkit: JavaPlugin(), PlumBot{
             }
         }
         BotProvider.registerFactory(OneBotFactory)
+        // Milky 与 OneBot 并列注册、单类型生效：bot.type 不是 milky 时工厂永远不会被
+        // create()，也就不会触发 Saltify 的下载。两者的支持面互斥，不并行运行。
+        BotProvider.registerFactory(MilkyFactory)
 
 
         val apiImpl = me.regadpole.plumbot.internal.createPlumBotApi(this)
@@ -181,11 +186,17 @@ class PlumBotBukkit: JavaPlugin(), PlumBot{
 
     override fun loadDependencies() {
         dependencyLoader.loadDependencies()
+        // Milky 的运行时（Saltify + Ktor + kotlinx，26 条）不进产物，由工厂在首次建连时
+        // 按需拉取。这里只把装载器接线：不配置 bot.type=milky 就永远不会触发下载。
+        MilkyLibraryLoader.register(
+            loader = { dependencyLoader.ensureMilky() },
+            failure = { dependencyLoader.lastMilkyFailure() }
+        )
     }
 }
 
 /**
- * 注册 bStats「适配器类别」chart：只上报类别名（onebot / miraimc / unknown），
+ * 注册 bStats「适配器类别」chart：只上报类别名（onebot / miraimc / milky / unknown），
  * 不含任何标识信息；配置未就绪时回退到当前已加载适配器的类型。
  */
 private fun registerAdapterChart(metrics: org.bstats.bukkit.Metrics) {
