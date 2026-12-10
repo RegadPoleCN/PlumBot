@@ -1,0 +1,390 @@
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package me.regadpole.plumbot.adapter.milky
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import me.regadpole.plumbot.api.BotIds
+import me.regadpole.plumbot.api.bot.BotAdapterMetadata
+import me.regadpole.plumbot.api.bot.BotState
+import me.regadpole.plumbot.api.bot.IBot
+import me.regadpole.plumbot.api.bot.MemberInfo
+import me.regadpole.plumbot.api.platform.PlatformContext
+import me.regadpole.plumbot.api.platform.logRateLimited
+import me.regadpole.plumbot.api.toLegacyLongOrNull
+import me.regadpole.plumbot.bot.AbstractBotAdapter
+import me.regadpole.plumbot.bot.BotEventDispatcher
+import me.regadpole.plumbot.config.getGroups
+import me.regadpole.plumbot.config.isInteropGroup
+import me.regadpole.plumbot.internal.HealthCounters
+import me.regadpole.plumbot.internal.LogLevel
+import me.regadpole.plumbot.listener.DefaultBotHandler
+import me.regadpole.plumbot.task.TaskProviderImpl
+import org.ntqqrev.milky.IncomingSegment
+import org.ntqqrev.saltify.SaltifyApplication
+import org.ntqqrev.saltify.getGroupInfo
+import org.ntqqrev.saltify.getGroupMemberInfo
+import org.ntqqrev.saltify.getGroupMemberList
+import org.ntqqrev.saltify.sendGroupMessage
+import org.ntqqrev.saltify.sendPrivateMessage
+import java.io.File
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Milky 协议适配器（Saltify SDK）。
+ *
+ * 与 OneBotAdapter 同构：整体覆盖 start()/doStart()/doShutdown()，因为事件通道是**异步**建立的
+ * —— 此刻调用 announceLoaded() 会因连接未就绪而失败（OneBot 2026-10-18 实测同一问题）。
+ *
+ * 生命周期由 Saltify 的 EventConnectionState 驱动：Connecting → CONNECTING、
+ * Connected → ONLINE（首次补发 load 广播）、Reconnecting → RETRYING、Disconnected → 判定
+ * 是"运行中被断开"还是"正在关闭"。**不自己写重连循环**：SDK 的 EventConnectionConfig
+ * 已内置指数退避（base 500ms / max 10s），工厂把 maxReconnectionAttempts 设为 Int.MAX_VALUE
+ * 让它无限重试。
+ */
+internal class MilkyAdapter(
+    override val context: PlatformContext,
+    private val app: SaltifyApplication,
+    private val config: MilkyConfig,
+    override val metadata: BotAdapterMetadata
+) : AbstractBotAdapter(), MilkyEventSink {
+
+    private fun log(level: LogLevel, message: String) = context.log(level, message)
+
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val isRunning = AtomicBoolean(false)
+    private val isPreloaded = AtomicBoolean(false)
+    private val bridge = MilkyEventBridge(this)
+
+    // ---------------------------------------------------------------- 生命周期
+
+    /**
+     * 覆盖基类：事件通道异步建立，此处不能 announceLoaded()/preloadGroupCaches()，
+     * 否则会在未连接时发消息并抛异常。改为在首次 Connected 时由 markOnline() 补发。
+     */
+    override fun start(): IBot {
+        transitionTo(BotState.CONNECTING)
+        handler = DefaultBotHandler(context, this)
+        try {
+            doStart()
+        } catch (t: Throwable) {
+            transitionTo(BotState.FAILED, "启动失败：" + t.message)
+            throw t
+        }
+        return this
+    }
+
+    override fun doStart() {
+        isRunning.set(true)
+        isPreloaded.set(false)
+        scope.launch {
+            try {
+                val started = app.start()
+                // 顺序不可颠倒：eventFlow 是 replay=0 的 SharedFlow，先订阅再连接，
+                // 否则首批事件直接丢失。
+                launchEventCollectors(started)
+                started.connectEvent()
+            } catch (t: Throwable) {
+                if (isRunning.get()) {
+                    markFailed("Milky 启动失败：" + (t.message ?: t.javaClass.simpleName))
+                }
+                context.logRateLimited(
+                    LogLevel.WARN, "adapter", "milky_start_fail", "milky",
+                    "[Milky] 启动失败：" + (t.message ?: t.javaClass.simpleName)
+                )
+            }
+        }
+    }
+
+    private fun launchEventCollectors(started: SaltifyApplication) {
+        scope.launch {
+            started.eventFlow.collect { event ->
+                runCatching { bridge.handleEvent(event) }
+                    .onFailure { log(LogLevel.DEBUG, "[Milky] 事件处理异常：" + it.message) }
+            }
+        }
+        scope.launch {
+            started.eventConnectionStateFlow.collect { state ->
+                runCatching { bridge.handleState(state) }
+                    .onFailure { log(LogLevel.DEBUG, "[Milky] 连接状态处理异常：" + it.message) }
+            }
+        }
+        scope.launch {
+            started.exceptionFlow.collect { (_, throwable) ->
+                context.logRateLimited(
+                    LogLevel.WARN, "adapter", "milky_error", "milky",
+                    "[Milky] 协议端异常：" + (throwable.message ?: throwable.javaClass.simpleName)
+                )
+            }
+        }
+    }
+
+    override fun doShutdown() {
+        isRunning.set(false)
+        runBlocking(Dispatchers.IO) {
+            withTimeoutOrNull(3_000L) { runCatching { app.disconnectEvent() } }
+            runCatching { app.close() }
+        }
+        scope.cancel()
+    }
+
+    // ---------------------------------------------------------------- 事件映射
+
+    override fun onConnecting() {
+        // start() 已置 CONNECTING；SDK 每次重连都会再报一次，不必重复迁移。
+        log(LogLevel.DEBUG, "[Milky] 事件通道连接中")
+    }
+
+    override fun onConnected() {
+        markOnline()
+        if (isPreloaded.compareAndSet(false, true)) {
+            log(LogLevel.INFO, "[Milky] 事件通道已连接，开始预热群成员缓存")
+            preloadGroupCaches()
+        }
+    }
+
+    override fun onReconnecting() {
+        markRetrying("Milky 事件连接重连中")
+        HealthCounters.increment(HealthCounters.Key.BOT_RECONNECTS)
+        context.logRateLimited(
+            LogLevel.WARN, "adapter", "reconnect", "milky",
+            "[Milky] 事件通道断开，SDK 正在自动重连..."
+        )
+    }
+
+    override fun onDisconnected() {
+        if (isRunning.get()) {
+            markRetrying("Milky 事件连接已断开")
+        } else {
+            transitionTo(BotState.STOPPING)
+        }
+    }
+
+    override fun onBotOffline(reason: String) {
+        markRetrying("Milky 报告机器人下线：" + reason)
+        context.logRateLimited(
+            LogLevel.WARN, "adapter", "bot_offline", "milky",
+            "[Milky] 协议端报告机器人下线：" + reason
+        )
+    }
+
+    override fun onGroupMessage(groupId: String, senderId: String, segments: List<IncomingSegment>) {
+        val gid = BotIds.normalize(groupId) ?: return
+        if (!context.config.isInteropGroup(gid)) return
+        val uid = BotIds.normalize(senderId) ?: return
+        TaskProviderImpl.submitAsync {
+            val text = runCatching {
+                MilkyMessageParser.parse(segments) { target ->
+                    getGroupUserCard(gid, target.toString())
+                }
+            }.getOrElse {
+                log(LogLevel.WARN, "[Milky] 消息解析失败，已跳过：" + it.message)
+                return@submitAsync
+            }
+            BotEventDispatcher.dispatchGroupMessage(text, gid, uid)
+        }
+    }
+
+    override fun onUserDecrease(groupId: String, userId: String) {
+        val gid = BotIds.normalize(groupId) ?: return
+        if (!context.config.isInteropGroup(gid)) return
+        val uid = BotIds.normalize(userId) ?: return
+        TaskProviderImpl.submitAsync { BotEventDispatcher.dispatchUserDecrease(gid, uid) }
+    }
+
+    override fun onUserIncrease(groupId: String, userId: String) {
+        val gid = BotIds.normalize(groupId) ?: return
+        if (!context.config.isInteropGroup(gid)) return
+        val uid = BotIds.normalize(userId) ?: return
+        TaskProviderImpl.submitAsync { BotEventDispatcher.dispatchUserIncrease(gid, uid) }
+    }
+
+    // ---------------------------------------------------------------- 缓存回源
+
+    override fun preloadGroupCaches() {
+        context.config.getGroups().forEach { rawId ->
+            val gid = rawId.toLegacyLongOrNull() ?: run {
+                log(LogLevel.DEBUG, "[Milky] 群号不是数字，跳过成员缓存预热：" + rawId)
+                return@forEach
+            }
+            scope.launch {
+                runCatching { app.getGroupMemberList(gid, false).members }
+                    .onSuccess { members ->
+                        // 用归一化后的群号做缓存键：与 dispatchGroupMessage 的路径一致，
+                        // 否则配置里带前导零时预热结果查不到。
+                        members.forEach { primeGroupMember(gid.toString(), it.toMemberInfo()) }
+                    }
+                    .onFailure {
+                        context.logRateLimited(
+                            LogLevel.WARN, "adapter", "preload_fail", "milky:group:" + rawId,
+                            "[Milky] 群成员缓存预热失败 (" + rawId + ")：" + it.message
+                        )
+                    }
+            }
+        }
+    }
+
+    override fun fetchMember(groupId: String, userId: String): CompletableFuture<MemberInfo?> {
+        val gid = groupId.toLegacyLongOrNull()
+        val uid = userId.toLegacyLongOrNull()
+        if (gid == null || uid == null) {
+            val failed = CompletableFuture<MemberInfo?>()
+            failed.completeExceptionally(
+                IllegalArgumentException("群号或用户号不是数字：" + groupId + " / " + userId)
+            )
+            return failed
+        }
+        // 不在群 / 查询失败一律以 null **正常完成**：以异常完成会让缓存层打印
+        // "Exception thrown during asynchronous load"（OneBot 同类问题）。
+        return TaskProviderImpl.launchFuture {
+            runCatching { app.getGroupMemberInfo(gid, uid, false).member.toMemberInfo() }.getOrNull()
+        }
+    }
+
+    override fun loadGroupName(groupId: String): CompletableFuture<String> {
+        val gid = groupId.toLegacyLongOrNull()
+        if (gid == null) {
+            val failed = CompletableFuture<String>()
+            failed.completeExceptionally(IllegalArgumentException("群号不是数字：" + groupId))
+            return failed
+        }
+        return TaskProviderImpl.launchFuture {
+            val group = app.getGroupInfo(gid, false).group
+            group.groupName.ifBlank { groupId }
+        }
+    }
+
+    // ---------------------------------------------------------------- 发送
+
+    /** suspend → 阻塞桥接：与 OneBot 的同步发送语义对齐，失败返回 default 而不是抛。 */
+    private fun <T> call(default: T, block: suspend CoroutineScope.() -> T): T =
+        awaitWithTimeout(TaskProviderImpl.launchFuture(block), default)
+
+    override fun sendGroupMsg(targetId: String, message: String) {
+        val gid = targetId.toLegacyLongOrNull() ?: run {
+            log(LogLevel.DEBUG, "[Milky] 群号不是数字，消息未发送：" + targetId)
+            return
+        }
+        call(Unit) { app.sendGroupMessage(gid, listOf(MilkySegmentBuilder.text(message))) }
+    }
+
+    override fun sendUserMsg(targetId: String, message: String) {
+        val uid = targetId.toLegacyLongOrNull() ?: run {
+            log(LogLevel.DEBUG, "[Milky] 用户号不是数字，消息未发送：" + targetId)
+            return
+        }
+        call(Unit) { app.sendPrivateMessage(uid, listOf(MilkySegmentBuilder.text(message))) }
+    }
+
+    override fun sendGroupMsgAt(targetId: String, userId: String, message: String) {
+        val gid = targetId.toLegacyLongOrNull() ?: run {
+            log(LogLevel.DEBUG, "[Milky] 群号不是数字，@消息未发送：" + targetId)
+            return
+        }
+        val uid = userId.toLegacyLongOrNull()
+        if (uid == null) {
+            // 非数字 ID 无法构造 Mention 段，退回纯文本 @，避免整条消息丢失。
+            sendGroupMsg(targetId, "@" + userId + " " + message)
+            return
+        }
+        call(Unit) { app.sendGroupMessage(gid, MilkySegmentBuilder.at(uid, message)) }
+    }
+
+    override fun sendGroupMsgAtAll(targetId: String, message: String) {
+        val gid = targetId.toLegacyLongOrNull() ?: run {
+            log(LogLevel.DEBUG, "[Milky] 群号不是数字，@全体消息未发送：" + targetId)
+            return
+        }
+        call(Unit) { app.sendGroupMessage(gid, MilkySegmentBuilder.atAll(message)) }
+    }
+
+    override fun sendGroupImage(targetId: String, imageFile: File): Boolean =
+        sendImage(targetId, imageFile, isGroup = true)
+
+    override fun sendUserImage(targetId: String, imageFile: File): Boolean =
+        sendImage(targetId, imageFile, isGroup = false)
+
+    /**
+     * 图片直发。返回 true 表示已交给协议层；false 表示**明确失败**（由基类回落纯文本）。
+     *
+     * 三条约束（方案 §10）：
+     * 1. 超过 bot.milky.image_max_bytes 直接判失败并计入 RENDER_SEND_FAILED，**不做降采样**；
+     * 2. image_transport = file 时落盘到 dataDirectory/milky-tmp，用 file:// 发送，发后即删；
+     * 3. 不做 http(s):// 直链（协议端不一定能访问 PlumBot 所在主机）。
+     */
+    private fun sendImage(targetId: String, imageFile: File, isGroup: Boolean): Boolean {
+        val target = targetId.toLegacyLongOrNull() ?: run {
+            log(LogLevel.DEBUG, "[Milky] 目标号不是数字，图片未发送：" + targetId)
+            return false
+        }
+        val key = "milky:" + (if (isGroup) "group:" else "user:") + targetId + ":image"
+        val bytes = runCatching { imageFile.readBytes() }.getOrElse {
+            context.logRateLimited(LogLevel.WARN, "adapter", "send_fail", key, "[Milky] 读取图片失败：" + it.message)
+            return false
+        }
+        if (bytes.size > config.imageMaxBytes) {
+            HealthCounters.increment(HealthCounters.Key.RENDER_SEND_FAILED)
+            context.logRateLimited(
+                LogLevel.WARN, "adapter", "send_fail", key,
+                "[Milky] 图片 " + bytes.size + " 字节超过上限 " + config.imageMaxBytes + "，已回落纯文本"
+            )
+            return false
+        }
+        val subType = imageSubTypeOf(imageFile.name)
+        // file 传输需要让文件在"发送期间"真实存在，因此落盘与清理必须包住整个 call()。
+        val staged: java.nio.file.Path? = if (config.imageTransport.equals("file", ignoreCase = true)) {
+            runCatching { stageImageFile(imageFile) }.getOrElse {
+                context.logRateLimited(LogLevel.WARN, "adapter", "send_fail", key, "[Milky] 图片落盘失败：" + it.message)
+                return false
+            }
+        } else {
+            null
+        }
+        try {
+            val segment = if (staged != null) {
+                MilkySegmentBuilder.imageFile(staged.toAbsolutePath().toString(), subType)
+            } else {
+                MilkySegmentBuilder.imageBase64(bytes, subType)
+            }
+            var detail: String? = null
+            val ok = runCatching {
+                call(false) {
+                    if (isGroup) app.sendGroupMessage(target, listOf(segment))
+                    else app.sendPrivateMessage(target, listOf(segment))
+                    true
+                }
+            }.getOrElse {
+                detail = it.message ?: it.javaClass.simpleName
+                false
+            }
+            if (!ok) {
+                context.logRateLimited(
+                    LogLevel.WARN, "adapter", "send_fail", key,
+                    "[Milky] 图片发送失败（" + targetId + "）：" + (detail ?: "API 未返回成功")
+                )
+            }
+            return ok
+        } finally {
+            staged?.let { runCatching { java.nio.file.Files.deleteIfExists(it) } }
+        }
+    }
+
+    /** 把待发图片复制到 dataDirectory/milky-tmp，返回落盘路径；调用方负责在发送后删除。 */
+    private fun stageImageFile(source: File): java.nio.file.Path {
+        val dir = context.dataDirectory.resolve("milky-tmp")
+        java.nio.file.Files.createDirectories(dir)
+        val staged = dir.resolve("plumbot_milky_" + System.nanoTime() + "_" + source.name)
+        java.nio.file.Files.copy(
+            source.toPath(), staged,
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING
+        )
+        return staged
+    }
+}
