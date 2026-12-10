@@ -16,6 +16,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -95,9 +96,11 @@ class MilkyProtocolRoundTripTest {
         }
 
         assertEquals(42L, output.messageSeq)
-        val sent = requests.firstOrNull { it.first == "/api/send_group_message" }
-        assertTrue(sent != null, "必须真的打到 /api/send_group_message，实际：" + requests)
-        assertTrue(sent!!.second.contains("你好"), "请求体必须带出文本段，实际：" + sent.second)
+        val sent = assertNotNull(
+            requests.firstOrNull { it.first == "/api/send_group_message" },
+            "必须真的打到 /api/send_group_message，实际：" + requests
+        )
+        assertTrue(sent.second.contains("你好"), "请求体必须带出文本段，实际：" + sent.second)
         assertTrue(sent.second.contains("1001"), "请求体必须带出群号，实际：" + sent.second)
     }
 }
