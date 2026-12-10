@@ -66,11 +66,12 @@ plugins/PlumBot/
 
 ## 4. 可选依赖：MiraiMC
 
-**只有用 Mirai 机器人时才需要。** 用 OneBot（推荐）完全不用装。
+**只有用 Mirai 机器人时才需要。** 用 OneBot（推荐）或 Milky 完全不用装。
 
 | 场景 | 要不要装 MiraiMC |
 |---|---|
 | `bot.type: onebot` | 不需要 |
+| `bot.type: milky` | 不需要（协议端独立部署，插件侧无额外插件依赖） |
 | `bot.type: miraimc` | **需要**，且必须装在本服务端 |
 
 `plugin.yml` 里 MiraiMC 是 `softdepend`，所以不装也能启动；但把 `bot.type` 设成 `miraimc` 而 MiraiMC 没启用时，控制台会打印：
@@ -138,6 +139,7 @@ admins:
 |---|---|
 | `bot.type` | 机器人连接在启动时建立 |
 | `bot.onebot.address` / `token` | 同上 |
+| `bot.milky.base_url` / `access_token` / `event` | 同上 |
 | `database.mode`（sqlite ↔ mysql） | 数据库连接池在启动时初始化 |
 
 其余配置项都可以热重载。

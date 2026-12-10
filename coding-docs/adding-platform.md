@@ -8,7 +8,7 @@
 
 动手写代码前，先把模块挂进构建。以下每一项都以仓库现有文件为准。
 
-1. **注册模块**：在 `settings.gradle.kts`（现有 `include(":api")`、`":render"`、`":common"`、`":bukkit"`、`":velocity"`、`":hytale"`、`":adapter:onebot"`、`":adapter:miraimc"`）里加一行 `include(":myplatform")`，目录 `myplatform/` 下放 `build.gradle.kts` 与源码。
+1. **注册模块**：在 `settings.gradle.kts`（现有 `include(":api")`、`":render"`、`":common"`、`":bukkit"`、`":velocity"`、`":hytale"`、`":adapter:onebot"`、`":adapter:miraimc"`、`":adapter:milky"`）里加一行 `include(":myplatform")`，目录 `myplatform/` 下放 `build.gradle.kts` 与源码。
 2. **选约定插件**：`buildSrc` 只有两个约定插件。`buildsrc.convention.kotlin-jvm`（`jvmToolchain(25)`、可选生成 `BuildConstants`）给库模块用；平台模块用 `buildsrc.convention.platform-distribution`，它在 `kotlin-jvm` 之上加 Shadow 打包、统一重定位（`me.regadpole.plumbot.lib`）、`assemble` 依赖 `shadowJar`。
 3. **`build.gradle.kts` 骨架**：
 
@@ -25,6 +25,7 @@ dependencies {
     implementation(project(":common"))
     implementation(project(":render"))          // 渲染门户，平台层负责装配
     implementation(project(":adapter:onebot"))
+    implementation(project(":adapter:milky"))   // 不需要 Milky 协议时可不加
     compileOnly("your.host:api:1.0")            // 宿主 API：有 libs 别名就用别名，没有写字面坐标
     implementation(libs.libbyBukkit)            // Libby：按平台换成 libbyVelocity / libbyHytale
     implementation(libs.bstatsBukkit)           // bStats：bstatsVelocity / bstatsHytale
@@ -98,9 +99,9 @@ tasks { shadowJar { archiveBaseName.set("PlumBot-MyPlatform"); archiveVersion.se
 
 **以 `bukkit/src/main/kotlin/me/regadpole/plumbot/bukkit/PlumBotBukkit.kt` 的 `onEnable()` 为准**（本文是唯一真源，`internal-dev.md` 不再重复此时序）：
 
-1. `loadDependencies()` 装运行期库；`RenderProvider.registerLibraryLoader(dependencyLoader)` 登记加载器。
+1. `loadDependencies()` 装运行期库；`RenderProvider.registerLibraryLoader(dependencyLoader)` 登记加载器；若本端装配 `:adapter:milky`，还要 `MilkyLibraryLoader.register(loader = { dependencyLoader.ensureMilky() }, failure = { dependencyLoader.lastMilkyFailure() })`，否则 `bot.type=milky` 会在创建工厂时抛「Milky 运行期装载器未注册（平台未接线）」。**这一步必须走 `PlumBot` 接口的 `loadDependencies()` override，不要直接调 `dependencyLoader.loadDependencies()`**，否则接线被绕过。
 2. 落地 `dataDirectory`，复制 `datasource.yml`、`config.yml` 默认文件。
-3. `BotProvider.clearFactories()`，再 `BotProvider.registerFactory(...)` 注册本端支持的适配器（Bukkit 是 `OneBotFactory`、`MiraiMCFactory`）。
+3. `BotProvider.clearFactories()`，再 `BotProvider.registerFactory(...)` 注册本端支持的适配器（Bukkit 是 `OneBotFactory`、`MiraiMCFactory`、`MilkyFactory`）。工厂是并列注册的，`bot.type` 决定实例化哪一个，未配置的类型不会被触碰、也不会触发依赖下载。
 4. 创建平台上下文与 `PlumBot` 实现，`PlumBotApiProvider.register(apiImpl)` 公开 API，`BotEventDispatcher.attachedPlugin = this`。
 5. 向宿主注册服务（Bukkit 用 `servicesManager.register(...)` 暴露 `BotProvider`、`DatabaseProvider`、`PlumBotAPI`），然后 `enable()`：它依次加载配置、渲染配置、数据库与 Bot 客户端。
 6. 异步 `platformContext.warmUpEcho()`；创建 `FilterThesaurusManager(platformContext)` 挂到 `FilterManagerHolder.manager` 并 `reloadAsync()`。

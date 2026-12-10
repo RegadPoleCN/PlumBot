@@ -14,6 +14,7 @@
 |---|---|---|---|
 | `onebot` | OneBot 11（WebSocket） | 不需要 | ⭐ 推荐 |
 | `miraimc` | MiraiMC | 需要 MiraiMC | 已有 Mirai 生态时用 |
+| `milky` | Milky | 不需要 | 协议端用 Milky 时 |
 
 ### 1.1 OneBot（推荐）
 
@@ -64,13 +65,37 @@ MiraiMC 必须**与 PlumBot 装在同一端**：
 
 未安装或未启用时的报错见各平台安装文档。
 
-### 1.3 怎么选
+### 1.3 Milky
+
+```yaml
+bot:
+    type: "milky"
+    milky:
+        base_url: "http://127.0.0.1:3010"   # ← 协议端 HTTP 地址，必须带 http://
+        access_token: ""                     # 与协议端配置一致，留空表示不鉴权
+```
+
+插件通过 [Saltify](https://saltify.ntqqrev.org) SDK 对接 Milky 协议端：HTTP 调用 API，WebSocket（或 SSE）接收事件。协议端与插件**可以不在同一台机器**，填对 `base_url` 即可。
+
+| 键 | 说明 |
+|---|---|
+| `base_url` | 协议端的 HTTP 地址，**必须带 `http://` 或 `https://`**；只写 `host:port` 会被启动期体检拦下并提示 |
+| `access_token` | 与协议端配置的令牌一致；留空表示不鉴权。**不能含空白字符** |
+| `event` | 事件通道，默认 `websocket`；协议端只开了 SSE 时改 `sse` |
+| `image_transport` | 图片怎么发：默认 `base64` 内联，或 `file` 落盘后让协议端按路径读（同机部署时更省带宽） |
+
+首次启用会下载约 5.4 MB 运行期依赖到 `plugins/PlumBot/libs/`，**不启用 `milky` 就永远不会下载**。下载失败时日志会给出具体是哪个 jar、什么原因；离线环境可以把 jar 预置进该目录（已存在即复用）。
+
+> Milky 与 OneBot 是**并列注册、单类型生效**：`bot.type` 只能选一个，两者不并行运行。切换类型需要重启，`/plumbot reload` 不会热切。
+
+### 1.4 怎么选
 
 | 你的情况 | 建议 |
 |---|---|
 | 从零开始 | OneBot，生态更活跃、配置更简单 |
 | 已有 MiraiMC 在跑 | MiraiMC，避免再起一个协议端 |
-| Hytale | 只能 OneBot |
+| 协议端已经是 Milky | Milky，不用再套一层 OneBot 桥接 |
+| Hytale | OneBot 或 Milky（`miraimc` 不支持） |
 
 ---
 

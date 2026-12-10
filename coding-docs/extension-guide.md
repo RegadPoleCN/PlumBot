@@ -109,7 +109,7 @@ object MyBotFactory : BotFactory {
 
 能力位枚举名是 `GROUP_MESSAGE_SEND`、`USER_MESSAGE_SEND`、`IMAGE_SEND`、`GROUP_MEMBER_QUERY`、`GROUP_MEMBER_CHECK`、`GROUP_MESSAGE_RECEIVE`、`GROUP_MEMBER_DECREASE_RECEIVE`，没有 `SEND_GROUP_MSG` / `SEND_IMAGE`。`BotAdapterMetadata` 另有 `supportedPlatforms` 与 `requiredPlugins`（都默认空集），`BotProvider.loadBot` 会按这两项校验。
 
-**3. 注册**：`val ok = api.extensionRegistry.registerExternalFactory(MyBotFactory, pluginHandle)`。成功返回 `true`；type 与已注册者（含内置的 `onebot`、`miraimc`）冲突时**抛 `AdapterRegistrationException`**，不是返回 `false`，用 `runCatching` 包住。注册后把 `config.yml` 的 `bot.type` 改成 `my-bot`，重启或 `/plumbot reload` 生效。
+**3. 注册**：`val ok = api.extensionRegistry.registerExternalFactory(MyBotFactory, pluginHandle)`。成功返回 `true`；type 与已注册者（含内置的 `onebot`、`miraimc`、`milky`）冲突时**抛 `AdapterRegistrationException`**，不是返回 `false`，用 `runCatching` 包住。注册后把 `config.yml` 的 `bot.type` 改成 `my-bot`，重启或 `/plumbot reload` 生效。
 
 ## 六、单元测试
 

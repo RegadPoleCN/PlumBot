@@ -49,16 +49,19 @@ Hytale 的插件**不是**放在 `plugins/`，而是放在 `mods/`：
 
 ---
 
-## 4. 只有 OneBot
+## 4. 可用适配器：OneBot 与 Milky
 
-Hytale 端**只装配 OneBot 适配器**，没有 MiraiMC 适配器。
+Hytale 端装配 **OneBot 与 Milky** 两个适配器，**没有 MiraiMC 适配器**。
 
 | 配置 | 结果 |
 |---|---|
 | `bot.type: onebot` | ✅ 正常工作 |
+| `bot.type: milky` | ✅ 正常工作，首次启用会下载约 5.4 MB 运行期依赖 |
 | `bot.type: miraimc` | ❌ 不可用，没有对应适配器 |
 
 所以 Hytale 上不用装 MiraiMC，装了也不起作用。
+
+Milky 的依赖落在 `mods/RegadPole_PlumBot/libs/` 下，**不配置 `milky` 就永远不会下载**。若下载失败，日志会指明是哪个 jar、什么原因；离线环境可以把 jar 预置进该目录，已存在即复用。
 
 ---
 
@@ -113,7 +116,7 @@ admins:
 | 死亡 / 成就广播 | **不支持** |
 | 切服广播 | **不支持**（没有代理层概念） |
 | TPS / MSPT | **支持** |
-| 机器人适配器 | 仅 OneBot |
+| 机器人适配器 | OneBot / Milky |
 | 头像覆盖 | `mods/RegadPole_PlumBot/assets/characters/` |
 
 ### 群体广播不进宿主控制台
@@ -142,7 +145,7 @@ logging:
 
 `/plumbot reload` 只重载配置项、字体、渲染引擎、敏感词库。
 
-**必须重启服务端**才生效：`bot.type`、`bot.onebot.address` / `token`、`database.mode`。
+**必须重启服务端**才生效：`bot.type`、`bot.onebot.address` / `token`、`bot.milky.base_url` / `access_token` / `event`、`database.mode`。
 
 ---
 
@@ -160,7 +163,7 @@ logging:
 在 `mods/RegadPole_PlumBot/` 里，不是 `plugins/`，也不是 `mods/PlumBot/`。
 
 **`bot.type` 写成 miraimc 没反应**
-Hytale 只有 OneBot 适配器，改成 `onebot`。
+Hytale 只有 OneBot 与 Milky 适配器，改成 `onebot` 或 `milky`。
 
 **群里发的消息在控制台看不到**
 Hytale 群体广播不进宿主控制台，这是平台行为。需要可见就开 `feature.message.console_echo`。

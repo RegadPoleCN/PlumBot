@@ -85,6 +85,7 @@ plugins/plumbot/
 | 场景 | 要不要装 MiraiMC |
 |---|---|
 | `bot.type: onebot` | 不需要 |
+| `bot.type: milky` | 不需要（协议端独立部署，插件侧无额外插件依赖） |
 | `bot.type: miraimc` | **需要**，装在本 Velocity 代理上 |
 
 PlumBot 在 `@Plugin` 里把 MiraiMC 声明为可选依赖（`optional = true`），不装不影响加载。但如果 `bot.type: miraimc` 而代理端没加载 MiraiMC，控制台会打印：
@@ -163,6 +164,7 @@ feature:
 
 - `bot.type`
 - `bot.onebot.address` / `token`
+- `bot.milky.base_url` / `access_token` / `event`
 - `database.mode`
 
 > 用 `/velocity reload` 之类的方式重载整个代理，等同于重启 PlumBot。

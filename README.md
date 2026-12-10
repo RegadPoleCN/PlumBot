@@ -31,7 +31,7 @@
 | Velocity | `PlumBot-Velocity.jar` | Velocity 3.5+ |
 | Hytale | `PlumBot-Hytale.jar` | 服务端 0.5.3+ |
 
-聊天平台通过 **OneBot v11（正向 WebSocket）** 或 **MiraiMC** 接入；使用 MiraiMC 时需先安装并启用 MiraiMC。
+聊天平台通过 **OneBot v11（正向 WebSocket）**、**MiraiMC** 或 **Milky** 接入；使用 MiraiMC 时需先安装并启用 MiraiMC，使用 Milky 时需自备 Milky 协议端。
 
 ## 功能
 
@@ -42,7 +42,7 @@
 - **事件通知**：进服、退服、换服、死亡、成就、踢出与机器人上下线。
 - **图片卡片**：AWT 或 Playwright 渲染，统一 17 条路由、13 个出图开关；渲染失败自动降级 AWT / 纯文本，不丢消息。
 - **敏感词过滤**：多模式匹配（Aho-Corasick），支持云端词库与本地快照回退。
-- **可扩展**：`:api` 公开契约、OneBot / MiraiMC 适配层，三个宿主共享同一套业务核心与渲染门户。
+- **可扩展**：`:api` 公开契约、OneBot / MiraiMC / Milky 适配层，三个宿主共享同一套业务核心与渲染门户。
 - **持久化**：SQLite 开箱即用，MySQL 可选。
 
 ## 快速开始
@@ -67,7 +67,7 @@
 
 ```yaml
 bot:
-  type: "onebot"          # onebot 或 miraimc
+  type: "onebot"          # onebot / miraimc / milky
   onebot:
     address: "127.0.0.1:8080"   # OneBot v11 正向 WebSocket 地址
     token: ""                   # 访问令牌，留空表示不鉴权
@@ -79,6 +79,7 @@ admins: ["10001"]         # 可执行管理指令的账号
 - `address` 填 OneBot 实现的 WebSocket 服务地址，支持 `host:port` 或 `ws://host:port`。
 - `groups` 与 `admins` 必填；未列出的群不会收到任何消息。
 - 使用 MiraiMC 时改 `bot.type: "miraimc"`，并配置 `bot.miraimc.botId`。
+- 使用 Milky 时改 `bot.type: "milky"`，并配置 `bot.milky.base_url`（**必须带 `http://`**）与 `bot.milky.access_token`。首次启用会下载约 5.4 MB 运行期依赖到 `plugins/PlumBot/libs/`，不启用就永远不会下载。
 
 ### 4. 重载并验证
 
@@ -132,7 +133,7 @@ admins: ["10001"]         # 可执行管理指令的账号
 | 段 | 作用 |
 |---|---|
 | `server.name` | 状态卡片与跨服消息中显示的服务器名 |
-| `bot.type` | `onebot` 或 `miraimc`，对应 `bot.onebot.*` / `bot.miraimc.*` |
+| `bot.type` | `onebot` / `miraimc` / `milky`，对应 `bot.onebot.*` / `bot.miraimc.*` / `bot.milky.*` |
 | `groups` / `admins` / `command.*` | 响应的群、管理员账号、指令前缀与触发词 |
 | `feature.*` | 功能开关：消息转发、白名单、进退服通知、状态、远程控制台 |
 | `render.*` | 出图开关 `render.outputs.<功能>`、引擎、文本样式、头像缓存 |

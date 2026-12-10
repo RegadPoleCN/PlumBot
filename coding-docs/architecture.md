@@ -1,6 +1,6 @@
 # 架构概览
 
-PlumBot 把 Minecraft 服务端与 QQ 群双向打通：一套面向第三方的公开契约、一份平台无关的业务核心、一个独立渲染门户，加上多端宿主装配和两种 Bot 协议适配。本文按当前代码描述结构，不描述规划。
+PlumBot 把 Minecraft 服务端与 QQ 群双向打通：一套面向第三方的公开契约、一份平台无关的业务核心、一个独立渲染门户，加上多端宿主装配和三种 Bot 协议适配。本文按当前代码描述结构，不描述规划。
 
 相关文档：[渲染子系统](render.md)、[内部核心开发](internal-dev.md)、[构建与发布](build-and-release.md)、[新平台接入](adding-platform.md)、[附属插件开发](extension-guide.md)。
 
@@ -15,6 +15,7 @@ graph LR
   common["common<br/>业务核心"]
   onebot["adapter:onebot"]
   miraimc["adapter:miraimc"]
+  milky["adapter:milky"]
   bukkit["bukkit"]
   velocity["velocity"]
   hytale["hytale"]
@@ -24,33 +25,37 @@ graph LR
   common -.->|implementation| render
   onebot --> common
   miraimc --> common
+  milky --> common
   bukkit --> common
   bukkit --> render
   bukkit --> onebot
   bukkit --> miraimc
+  bukkit --> milky
   velocity --> common
   velocity --> onebot
   velocity --> miraimc
+  velocity --> milky
   hytale --> common
   hytale --> render
   hytale --> onebot
+  hytale --> milky
 ```
 
 - `api`：对外契约与模型（`PlumBotAPI`、`IBot`/`BotFactory`、`PlatformContext`、`IDatabase`、事件类型）。只 `compileOnly` Adventure，运行期用 kotlinx 协程与 datetime，不依赖任何实现模块。
 - `render`：渲染门户。根包只放对外契约（`RenderProvider`、`RenderPortal`、`RenderRoute`、`RenderCard`、`RenderResult`、`AvatarLayer`、`RenderHealth`、`PlaywrightInstaller`，全部带公开 API 注解），实现按职责下沉到六个子域：`pipeline/`（门面、主流程、容量、路由、引擎注册、载荷治理）、`engine/`（AWT 与 Playwright 渲染器）、`install/`（浏览器策略与装载门）、`avatar/`、`theme/`、`support/`（JSON、HTTP、安全与限额常量）。依赖方向单向：根包契约 ← `support` ← `theme` ← `avatar` ← `install` ← `engine` ← `pipeline`，反向禁止。实现类全部 `internal`；Playwright 仅 `compileOnly`，运行期按需装载。
 - `common`：生命周期、命令服务、事件桥、数据库、词库、缓存与 Bot 抽象（`AbstractBotAdapter` 也在这里）。它以 `implementation(project(":render"))` 引用渲染，因此适配层与第三方插件都看不到渲染内部类型。
-- `adapter:onebot` / `adapter:miraimc`：只依赖 `common`，负责协议收发与能力声明，不做业务判断，也不接触渲染。
-- `bukkit` / `velocity` / `hytale`：唯一的装配层，依赖 `common`、`render` 和所需适配器（Hytale 只带 OneBot），承担平台线程、命令注册、事件监听与资源归属。
+- `adapter:onebot` / `adapter:miraimc` / `adapter:milky`：只依赖 `common`，负责协议收发与能力声明，不做业务判断，也不接触渲染。三者的第三方 SDK 都是 `compileOnly`：OneBot 的 AOneBot 与 Milky 的 Saltify/Ktor 由宿主 classloader 在运行期装载，因此适配模块自身不进产物依赖树。
+- `bukkit` / `velocity` / `hytale`：唯一的装配层，依赖 `common`、`render` 和所需适配器（Hytale 不带 MiraiMC），承担平台线程、命令注册、事件监听与资源归属。
 
-同一套代码在三端的差异只在装配细节：`bukkit` 以 Spigot API 1.13 为编译基线以覆盖较老服务端，`velocity` 编译基线为 Velocity 3.5.1 并声明对 MiraiMC 的可选依赖，`hytale` 使用动态版本编译且只装配 OneBot。平台调度器、玩家服务、日志等能力统一由 `PlatformContext` 抽象提供，`common` 中不出现条件编译。前端模板已迁至独立仓库，本仓库不含页面代码。
+同一套代码在三端的差异只在装配细节：`bukkit` 以 Spigot API 1.13 为编译基线以覆盖较老服务端，`velocity` 编译基线为 Velocity 3.5.1 并声明对 MiraiMC 的可选依赖，`hytale` 使用动态版本编译且只装配 OneBot 与 Milky（没有 MiraiMC）。平台调度器、玩家服务、日志等能力统一由 `PlatformContext` 抽象提供，`common` 中不出现条件编译。前端模板已迁至独立仓库，本仓库不含页面代码。
 
 ## 启动与关停时序
 
 宿主入口只做平台相关的事，共享顺序在各端一致：
 
-1. 装载运行库并注册 `RenderLibraryLoader`，让渲染门户在需要时触发 Playwright 下载，而不是在启动期同步落盘。
+1. 装载运行库并注册 `RenderLibraryLoader`，让渲染门户在需要时触发 Playwright 下载，而不是在启动期同步落盘。同一处还会把 `MilkyLibraryLoader` 接到平台装载器上（`register(loader, failure)`），使 Milky 的 26 条依赖同样按需下载——只有 `bot.type=milky` 且工厂真正被调用时才会落盘。
 2. 读配置：`ConfigMigrator.completeMissingDefaults` 先补齐缺失键，再由 `YamlConfigurator` 载入 config / datasource / messages，最后 `MessagesBinder` 绑定消息模板。
-3. 注册 Bot 工厂（`bot.type=miraimc` 且 MiraiMC 已启用时用 MiraiMC，否则 OneBot）、发布 `PlumBotAPI`、把 `BotEventDispatcher` 挂到当前插件。
+3. 注册 Bot 工厂（OneBot 与 Milky 无条件注册，MiraiMC 仅在已启用时注册；`bot.type` 决定实例化哪一个，其余只是并列待命）、发布 `PlumBotAPI`、把 `BotEventDispatcher` 挂到当前插件。
 4. 进入共享的 `PlumBot.enable()`：`loadConfig` → 调试设施 → `applyRenderConfig` → `loadDatabase` → 异步 `loadBot`。
 5. 装配词库并异步预热，注册平台监听器与 `/plumbot` 命令。
 
@@ -174,7 +179,7 @@ QQ 侧到游戏侧的路径：
 - `checkRenderBoundaries`：扫描源码，禁止适配层与宿主引用渲染内部类型；内部类型清单 = 9 个硬编码核心类型 + 从源码派生的 `internal` 顶层声明。
 - `checkRenderLayout`：单文件代码行 ≤600、单包源文件 ≤8、根包文件必须带公开 API 注解，防结构回退成单包或千行文件。
 - `checkRenderProtocol`：`render-protocol.json`、`RenderRoute` 枚举、`config.yml` 的 `render.outputs` 与 text 样式四方一致。
-- `checkRuntimeLibraries`：`compileOnly` 声明必须能在 `RuntimeLibraries` 装载清单里找到，反之亦然；宿主提供的库与按需装载的 Playwright 在豁免表内。
+- `checkRuntimeLibraries`：`compileOnly` 声明必须能在 `RuntimeLibraries` 装载清单里找到，反之亦然；宿主提供的库与按需装载的 Playwright、Saltify/Ktor 在豁免表内。
 - `checkSingleDefinitions`：玩家名规则只允许一处定义，防止各服务各写一份正则。
 - `checkChangelog`：`CHANGELOG.md` 最新已发布段必须与 `gradle.properties` 的 `version` 逐字符一致，避免发版时 Release 正文为空。
 

@@ -141,6 +141,18 @@ bot:
         token: ""
 ```
 
+#### Milky
+
+| 检查 | 说明 |
+|---|---|
+| 协议端在跑吗 | Milky 协议端是否已启动并登录 |
+| 地址对吗 | `bot.milky.base_url` **必须带 `http://` 或 `https://`**，只写 `host:port` 会被启动期体检拦下 |
+| 端口通吗 | `curl http://127.0.0.1:3010` 应能连上 |
+| token 一致吗 | 协议端配了 token，这边 `bot.milky.access_token` 必须一样 |
+| 事件通道对吗 | 协议端只开了 SSE 时把 `bot.milky.event` 改成 `sse` |
+
+依赖没下来时会抛「Milky 运行期依赖装载失败：<artifactId>: <原因>」或「Milky 运行期装载器未注册（平台未接线）」——前者看网络与镜像，后者说明平台装配漏了接线，属于 bug。
+
 #### MiraiMC
 
 日志会直接告诉你缺什么：
@@ -158,7 +170,7 @@ bot:
 [PlumBot-Config] bot.miraimc.botId「xxx」无法解析为数字，MiraiMC 机器人将保持离线。
 ```
 
-> Hytale **不支持 MiraiMC**，只有 OneBot。见 [install-hytale.md](install-hytale.md#4-只有-onebot)。
+> Hytale **不支持 MiraiMC**，只有 OneBot 与 Milky。见 [install-hytale.md](install-hytale.md#4-可用适配器onebot-与-milky)。
 
 ### 2.2 连上了但群里没反应
 

@@ -31,24 +31,53 @@
 
 ```yaml
 bot:
-    type: "onebot"          # onebot | miraimc
+    type: "onebot"          # onebot | miraimc | milky
     onebot:
         address: "localhost:8080"
         token: ""
     miraimc:
         botId: "10000"
+    milky:
+        base_url: "http://127.0.0.1:3010"
+        access_token: ""
+        event: "websocket"
+        auto_reconnect: true
+        request_timeout_ms: 15000
+        image_transport: "base64"
+        image_max_bytes: 2097152
 ```
 
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `type` | `onebot` | 用哪个适配器 |
+| `type` | `onebot` | 用哪个适配器：`onebot` / `miraimc` / `milky` |
 | `onebot.address` | `localhost:8080` | OneBot 11 WebSocket 地址，`host:port` 或 `ws://host:port` |
 | `onebot.token` | `""` | 访问令牌，留空不鉴权 |
 | `miraimc.botId` | `10000` | MiraiMC 的机器人账号 |
 
 `type` 选哪个、怎么接协议端，见 [setup.md](setup.md#1-机器人接入)。
 
-> Hytale **只支持 OneBot**，写 `miraimc` 不生效。
+> 三端都支持 `onebot` 与 `milky`；`miraimc` 仅 Paper/Spigot 与 Velocity 支持，Hytale 写 `miraimc` 不生效。
+
+### bot.milky
+
+`type: "milky"` 时才读。协议端是 [Milky](https://github.com/SaltifyDev/saltify)，插件通过 Saltify SDK 以 HTTP + 事件通道对接。
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `base_url` | `http://127.0.0.1:3010` | 协议端 HTTP 地址，**必须带 `http://` 或 `https://`**，只写 `host:port` 会被启动期体检拦下 |
+| `access_token` | `""` | 访问令牌，留空不鉴权；**不能含空白字符** |
+| `event` | `websocket` | 事件通道：`websocket` 或 `sse`。填其他值按 `websocket` 处理 |
+| `auto_reconnect` | `true` | 事件通道断线自动重连；插件侧固定为无限次，退避 0.5s 起、上限 10s |
+| `request_timeout_ms` | `15000` | 单次 API 调用超时（毫秒），必须为正 |
+| `image_transport` | `base64` | 图片传输方式：`base64` 内联进请求体，`file` 落盘后以 `file://` 让协议端读 |
+| `image_max_bytes` | `2097152` | base64 直发的图片上限（字节，默认 2 MB），必须为正 |
+
+首次启用会从 Maven 仓库下载约 5.4 MB 运行期依赖（Saltify + Ktor + kotlinx 共 26 个 jar）到 `plugins/PlumBot/libs/`，**不启用 `milky` 就永远不会下载**，产物体积不受影响。离线环境可把 jar 预置进该目录——Libby 发现文件已存在即复用，不重下也不再校验摘要。
+
+两处容易踩的边界：
+
+- **图片超限直接放弃**，不降采样：超过 `image_max_bytes` 的图记一次 `RENDER_SEND_FAILED` 并回落纯文本，不会为了塞进去而重编码。
+- **只处理群消息**：好友私聊与临时会话事件一律忽略，与 OneBot 适配器行为一致。
 
 ---
 

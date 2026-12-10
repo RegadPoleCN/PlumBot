@@ -10,7 +10,7 @@ PlumBot 把 Minecraft 服务器和 QQ / IM 群连起来：群消息进游戏、�
 
 1. **选平台**：Paper/Spigot、Velocity 代理端、Hytale，三选一
 2. **装 jar**：下载对应平台的 jar 放进插件目录（[Paper/Spigot](install-bukkit.md) / [Velocity](install-velocity.md) / [Hytale](install-hytale.md)）
-3. **填 4 个必填项**：`bot.type`、OneBot 地址、`groups`、`admins`（[接入与基础配置](setup.md)）
+3. **填 4 个必填项**：`bot.type`、协议端地址（`bot.onebot.address` 或 `bot.milky.base_url`）、`groups`、`admins`（[接入与基础配置](setup.md)）
 4. **重载**：控制台执行 `/plumbot reload`
 5. **验证**：在群里发 `/在线人数`，能收到回复就通了
 
@@ -42,7 +42,7 @@ PlumBot 把 Minecraft 服务器和 QQ / IM 群连起来：群消息进游戏、�
 | 死亡 / 成就广播 | ✅ | ❌ | ❌ |
 | TPS / MSPT 状态卡片 | ✅ | ❌ 返回「不支持」 | ✅ |
 | 远程控制台 | ✅ | ✅ | ✅ |
-| 机器人适配器 | OneBot / MiraiMC | OneBot / MiraiMC | **仅 OneBot** |
+| 机器人适配器 | OneBot / MiraiMC / Milky | OneBot / MiraiMC / Milky | OneBot / Milky |
 | 管理指令 | `/plumbot` | `/plumbot` | `/plumbot`（别名 `/pb`） |
 
 标 ❌ 的能力开着也不会生效，不会有报错——这是设计，不是故障。
