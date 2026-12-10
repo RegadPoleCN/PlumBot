@@ -276,6 +276,183 @@ object RuntimeLibraries {
         ),
     )
 
+/**
+     * **Milky（Saltify）适配器专用的运行期类库**，只在 `bot.type == "milky"` 时装载。
+     *
+     * 为什么不进 [ALL]：26 条合计 5.66 MB，OneBot / MiraiMC 用户不该为别人的适配器付首次
+     * 启动的下载成本；与 [PLAYWRIGHT] 的惰性装载同构。
+     *
+     * 为什么这些坐标**必须全部显式列出**：Saltify 的 POM 声明了 ktor 与 kotlinx 的
+     * `runtime` 依赖，而本清单一律 `transitive = false`（Libby 的传递解析不区分
+     * `<optional>`，会带进无关构件）。少一条就是运行期 `NoClassDefFoundError`。
+     *
+     * 为什么**不重定位**：这些类不进 dist 产物（`compileOnly` + 运行期下载），产物里没有
+     * 任何指向它们的引用可供改写；重定位反而会让 `META-INF/services` 与 `@Serializable`
+     * 生成的序列化器对不上。故所有 `relocates` 必须为空。
+     *
+     * 顺序 = 装载顺序：ktor 基础设施 → 引擎 → 序列化 → Saltify 本体。`ktor-client-cio-jvm`
+     * 内含 `META-INF/services/io.ktor.client.HttpClientEngineContainer`，缺它时 Saltify
+     * 会在建连阶段抛 `Failed to find HTTP client engine implementation`。
+     */
+    val MILKY: List<Spec> = listOf(
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-client-cio-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "e1f83c046233d17864503fe7dd931f8608fd7c26000b2212285d5302e948eb51",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-client-content-negotiation-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "487c7727c3f5bf6d23fc7ae61598d9deaa146b02b856458c28cdadb449451c31",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-client-core-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "7d68a97ecc883e93f1d61a74107e44ecf63a5ffbcbab5dc01773e6d88427e859",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-client-json-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "e7f9bd53b3a3a55b77c2901a9f192109027954fb68b12637f4312fc334ebb52e",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-client-serialization-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "e519a2f65cad41bf5d7de0d57ae6f29a877e1f697c86bc93aea1293cdfa1eac1",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-client-websockets-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "54390bd85e3a9a2c37e01eefbcc026b0054d4d9cfcea2c80151266898a0ce4b2",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-events-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "652ce716196b635e7d2988e324cdb06f649b02e526f88680c5c2511e3964bd93",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-http-cio-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "c635b73b050ba842f138c19a46a758d094c7ba6f949d74a0e4d14c78b5fd7e64",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-http-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "0ba1aad28ec212e54f1a1358510d415259efa483075436375ee48d25f8b6bcf8",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-io-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "9c43ed3370e04428b6f3e113fe53c56881459329c18f2ffea2a11008fd096dcf",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-network-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "7c972c97aecc9b27db8377e3347e6f66fad4b524112c073bef2d6150d1194492",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-network-tls-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "7a642815c111be7ea322a7c269d32528b276204253231aa54b0be94c41899188",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-serialization-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "1d9ee9d0a2d489e8e592552da577cf1dd2d13ce97ab1387c864813381309574a",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-serialization-kotlinx-json-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "68b907facba9caedac5bcfbd6ce3123920fd7606673267ce12d53a8c9a6aa3c3",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-serialization-kotlinx-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "148cd52661c2e4cbb1c88ca4ce3e6622335b4339a3b369054139d0d11a70f630",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-sse-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "0fd6b6dcaded1679a7a55067e8b1de982ed964d4c102637b88ef092913144c39",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-utils-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "daccfd4e43039bec119976cb785356b4cebac927155f501132fb3be83125fa87",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-websocket-serialization-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "d2743212e59ae113d0f0bcbd1320e6bd8212013c48ca2ba52b2631035f622f1c",
+        ),
+        Spec(
+            groupId = "io{}ktor",
+            artifactId = "ktor-websockets-jvm",
+            version = RuntimeLibraryVersions.KTOR,
+            sha256 = "4d3f2e13068f2b6441ed2b29a3f0c5b796dce4a55e0958efd354839bd444e07f",
+        ),
+        Spec(
+            groupId = "org{}ntqqrev",
+            artifactId = "saltify-core-jvm",
+            version = RuntimeLibraryVersions.SALTIFY_CORE,
+            sha256 = "34fb1cf1f96406c39cabd988cdb9a693069b3677cc2ac4188d6cdfd6bce4ee2e",
+        ),
+        Spec(
+            groupId = "org{}jetbrains{}kotlinx",
+            artifactId = "kotlinx-serialization-core-jvm",
+            version = RuntimeLibraryVersions.KOTLINX_SERIALIZATION_JSON,
+            sha256 = "f4a801c647d4351327cd9e1ac4113e2be9ea37a64ab0abae269c25a52e28f35d",
+        ),
+        Spec(
+            groupId = "org{}jetbrains{}kotlinx",
+            artifactId = "kotlinx-serialization-json-jvm",
+            version = RuntimeLibraryVersions.KOTLINX_SERIALIZATION_JSON,
+            sha256 = "563a25b4eb5c9128ae9c2479f3d1a5c44dcd176112b91cf03682e906eba5c935",
+        ),
+        Spec(
+            groupId = "org{}jetbrains{}kotlinx",
+            artifactId = "kotlinx-serialization-json-io-jvm",
+            version = RuntimeLibraryVersions.KOTLINX_SERIALIZATION_JSON,
+            sha256 = "bbf3005522426ac4ba2acd6dc38f47ea5a3274ee82b932b8841835c7eaddab74",
+        ),
+        Spec(
+            groupId = "org{}jetbrains{}kotlinx",
+            artifactId = "kotlinx-io-core-jvm",
+            version = RuntimeLibraryVersions.KOTLINX_IO,
+            sha256 = "338872148faa4a44acc9bfa91343813d51784e8d47f005ad4406647297f85041",
+        ),
+        Spec(
+            groupId = "org{}jetbrains{}kotlinx",
+            artifactId = "kotlinx-io-bytestring-jvm",
+            version = RuntimeLibraryVersions.KOTLINX_IO,
+            sha256 = "43a8c9d7c5460622c4ffe7e7c9443736af1a69183316b532de78a9aafa86b636",
+        ),
+        Spec(
+            groupId = "org{}jetbrains{}kotlinx",
+            artifactId = "kotlinx-coroutines-slf4j",
+            version = RuntimeLibraryVersions.KOTLINX_COROUTINES,
+            sha256 = "1043471e7d5f99680df3a056cf766276e0fe339e48030dea503fc1c94c33743e",
+        ),
+    )
+
     /** 需要重定位的包名清单（测试与排查用）。 */
     val RELOCATED_PACKAGES: Set<String> = ALL.flatMap { it.relocates }.map { it.from }.toSet()
 }

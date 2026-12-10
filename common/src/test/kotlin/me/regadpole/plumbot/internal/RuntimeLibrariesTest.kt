@@ -22,6 +22,9 @@ class RuntimeLibrariesTest {
 
     private val specs = RuntimeLibraries.ALL
 
+    /** 惰性装载的清单：不进 [RuntimeLibraries.ALL]，但同样受本文件的两条护栏约束。 */
+    private val lazySpecs = RuntimeLibraries.MILKY
+
     @Test
     fun `manifest covers every compile-only runtime dependency`() {
         val expected = setOf(
@@ -42,6 +45,67 @@ class RuntimeLibrariesTest {
             "com{}google{}code{}gson:gson:${RuntimeLibraryVersions.GSON}",
         )
         assertEquals(expected, specs.map { it.coordinate }.toSet(), "清单不得悄悄增删条目")
+    }
+
+    @Test
+    fun `milky manifest lists all twenty-six jars and stays out of ALL`() {
+        // 26 条一个不能少：清单关闭了传递解析，漏一条就是运行期 NoClassDefFoundError。
+        // 同时钉住"不进 ALL"——进 ALL 会让 OneBot/MiraiMC 用户为别人的适配器多下 5.4 MB。
+        val ktor = RuntimeLibraryVersions.KTOR
+        val expectedKtor = setOf(
+            "ktor-client-cio-jvm",
+            "ktor-client-content-negotiation-jvm",
+            "ktor-client-core-jvm",
+            "ktor-client-json-jvm",
+            "ktor-client-serialization-jvm",
+            "ktor-client-websockets-jvm",
+            "ktor-events-jvm",
+            "ktor-http-cio-jvm",
+            "ktor-http-jvm",
+            "ktor-io-jvm",
+            "ktor-network-jvm",
+            "ktor-network-tls-jvm",
+            "ktor-serialization-jvm",
+            "ktor-serialization-kotlinx-json-jvm",
+            "ktor-serialization-kotlinx-jvm",
+            "ktor-sse-jvm",
+            "ktor-utils-jvm",
+            "ktor-websocket-serialization-jvm",
+            "ktor-websockets-jvm",
+        ).map { "io{}ktor:$it:$ktor" }.toSet()
+
+        val expectedOthers = setOf(
+            "org{}ntqqrev:saltify-core-jvm:${RuntimeLibraryVersions.SALTIFY_CORE}",
+            "org{}jetbrains{}kotlinx:kotlinx-serialization-core-jvm:${RuntimeLibraryVersions.KOTLINX_SERIALIZATION_JSON}",
+            "org{}jetbrains{}kotlinx:kotlinx-serialization-json-jvm:${RuntimeLibraryVersions.KOTLINX_SERIALIZATION_JSON}",
+            "org{}jetbrains{}kotlinx:kotlinx-serialization-json-io-jvm:${RuntimeLibraryVersions.KOTLINX_SERIALIZATION_JSON}",
+            "org{}jetbrains{}kotlinx:kotlinx-io-core-jvm:${RuntimeLibraryVersions.KOTLINX_IO}",
+            "org{}jetbrains{}kotlinx:kotlinx-io-bytestring-jvm:${RuntimeLibraryVersions.KOTLINX_IO}",
+            "org{}jetbrains{}kotlinx:kotlinx-coroutines-slf4j:${RuntimeLibraryVersions.KOTLINX_COROUTINES}",
+        )
+
+        assertEquals(
+            expectedKtor + expectedOthers,
+            lazySpecs.map { it.coordinate }.toSet(),
+            "milky 清单不得悄悄增删条目",
+        )
+        assertEquals(26, lazySpecs.size, "milky 清单必须是 26 条")
+        assertTrue(
+            RuntimeLibraries.ALL.none { it.coordinate in lazySpecs.map { spec -> spec.coordinate } },
+            "milky 的坐标不得出现在常驻清单 ALL 里（惰性装载）",
+        )
+    }
+
+    @Test
+    fun `milky specs are never relocated`() {
+        // B 路线的前提就是不重定位：这些类不进产物，产物里没有指向它们的引用可供改写；
+        // 强行 relocate 会让 META-INF/services 与 @Serializable 生成的序列化器对不上。
+        lazySpecs.forEach { spec ->
+            assertTrue(
+                spec.relocates.isEmpty(),
+                "${spec.artifactId} 不得重定位：运行期下载的库不经过 shadow，重定位只会割裂类身份",
+            )
+        }
     }
 
     @Test
@@ -211,7 +275,8 @@ class RuntimeLibrariesTest {
         // 其余构件都来自 Maven Central，必须全部钉定（Libby 下载后自动比对）。
         val unpinned = setOf("taboolib-database", "AOneBot")
         val digest = Regex("^[0-9a-f]{64}$")
-        (RuntimeLibraries.ALL + RuntimeLibraries.HYTALE_ONLY + RuntimeLibraries.KYORI_FALLBACK + RuntimeLibraries.PLAYWRIGHT)
+        (RuntimeLibraries.ALL + RuntimeLibraries.HYTALE_ONLY + RuntimeLibraries.KYORI_FALLBACK +
+            RuntimeLibraries.PLAYWRIGHT + RuntimeLibraries.MILKY)
             .forEach { spec ->
                 if (spec.artifactId in unpinned) {
                     assertTrue(spec.sha256 == null, "${spec.artifactId} 是 JitPack 构件，不得钉定摘要")

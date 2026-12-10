@@ -947,6 +947,11 @@ val runtimeLibraryVersionMappings = mapOf(
     "ADVENTURE" to "adventureVersion",
     "AEDILE" to "aedileVersion",
     "PLAYWRIGHT" to "playwrightVersion",
+    "SALTIFY_CORE" to "saltifyCore",
+    "KTOR" to "ktor",
+    "KOTLINX_IO" to "kotlinxIo",
+    "KOTLINX_SERIALIZATION_JSON" to "kotlinxSerializationJSON",
+    "KOTLINX_COROUTINES" to "kotlinxCoroutines",
     // 不映射：EXAMINATION_API（catalog 无别名）；CAFFEINE（版本由 aedile 的 POM 决定，
     // 无 catalog 来源，目前靠 KDoc 注释 + 人工核对；RuntimeLibraries 的 sha256 在加载时校验字节）。
 )

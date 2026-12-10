@@ -27,6 +27,9 @@ shadowVersion = "9.6.1"
 velocityVersion = "3.5.1"
 bstatsVersion = "3.2.1"
 playwrightVersion = "1.49.0"
+saltifyCore = "1.2.2.1"
+ktor = "3.5.1"
+kotlinxIo = "0.9.0"
 
 [libraries]
 kotlinGradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -57,6 +60,11 @@ shadowGradlePlugin = { module = "com.gradleup.shadow:shadow-gradle-plugin", vers
 bstatsHytale = { module = "org.bstats:bstats-hytale", version.ref = "bstatsVersion"}
 bstatsBukkit = { module = "org.bstats:bstats-bukkit", version.ref = "bstatsVersion"}
 bstatsVelocity = { module = "org.bstats:bstats-velocity", version.ref = "bstatsVersion"}
+# Milky（Saltify）适配器：运行期由 Libby 装载，故只 compileOnly。
+# 必须写 -jvm 坐标：checkRuntimeLibraries 用 group:name 做差集，无后缀的坐标与清单对不上。
+saltifyCore = { module = "org.ntqqrev:saltify-core-jvm", version.ref = "saltifyCore" }
+ktorClientCore = { module = "io.ktor:ktor-client-core-jvm", version.ref = "ktor" }
+ktorClientCio = { module = "io.ktor:ktor-client-cio-jvm", version.ref = "ktor" }
 
 # Libraries can be bundled together for easier import
 [bundles]

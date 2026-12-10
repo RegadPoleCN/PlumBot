@@ -49,4 +49,18 @@ object RuntimeLibraryVersions {
      * 零下载、零装载、类不加载。
      */
     const val PLAYWRIGHT = "1.49.0"
+
+    /**
+     * Milky（Saltify）适配器：**仅在 `bot.type == "milky"` 时**由三端 `*DependencyLoader`
+     * 的 `ensureMilky()` 下载装载（清单见 [RuntimeLibraries.MILKY]）。
+     *
+     * [KTOR] / [KOTLINX_IO] / [KOTLINX_SERIALIZATION_JSON] / [KOTLINX_COROUTINES] 是 Saltify
+     * 在 POM 里声明的 **runtime** 依赖。本清单关闭了传递解析，所以这四个版本必须在这里各写
+     * 一份：否则 Libby 只会装 saltify 本体，运行期在建连阶段炸 NoClassDefFoundError。
+     */
+    const val SALTIFY_CORE = "1.2.2.1"
+    const val KTOR = "3.5.1"
+    const val KOTLINX_IO = "0.9.0"
+    const val KOTLINX_SERIALIZATION_JSON = "1.11.0"
+    const val KOTLINX_COROUTINES = "1.11.0"
 }
