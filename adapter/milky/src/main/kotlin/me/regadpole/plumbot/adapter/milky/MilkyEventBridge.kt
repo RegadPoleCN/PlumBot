@@ -32,6 +32,10 @@ internal interface MilkyEventSink {
  * 处理既无业务意义，也会让协议端新增事件时被迫改动适配器。
  *
  * **Friend 与 Temp 都必须忽略**：两者都是私聊，PlumBot 只处理群消息（与 OneBot 一致）。
+ *
+ * 事件反序列化由 Saltify 的 `milkyJsonModule` 负责：SDK 1.2.2.1 实测
+ * `ignoreUnknownKeys = true` / `explicitNulls = false`，协议端新增字段不会让整条事件解析失败；
+ * 该契约由 `MilkySerializationContractTest` 固化，防止升级 SDK 时静默退回严格模式。
  */
 internal class MilkyEventBridge(private val sink: MilkyEventSink) {
 
