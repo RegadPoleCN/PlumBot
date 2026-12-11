@@ -79,7 +79,7 @@ admins: ["10001"]         # 可执行管理指令的账号
 - `address` 填 OneBot 实现的 WebSocket 服务地址，支持 `host:port` 或 `ws://host:port`。
 - `groups` 与 `admins` 必填；未列出的群不会收到任何消息。
 - 使用 MiraiMC 时改 `bot.type: "miraimc"`，并配置 `bot.miraimc.botId`。
-- 使用 Milky 时改 `bot.type: "milky"`，并配置 `bot.milky.base_url`（**必须带 `http://`**）与 `bot.milky.access_token`。首次启用会下载约 5.4 MB 运行期依赖到 `plugins/PlumBot/libs/`，不启用就永远不会下载。
+- 使用 Milky 时改 `bot.type: "milky"`，并配置 `bot.milky.base_url`（支持 `host:port` 或完整的 `http://` / `https://` URL）与 `bot.milky.access_token`。首次启用会下载约 5.4 MB 运行期依赖到 `plugins/PlumBot/libs/`，不启用就永远不会下载。
 
 ### 4. 重载并验证
 

@@ -71,7 +71,7 @@ MiraiMC 必须**与 PlumBot 装在同一端**：
 bot:
     type: "milky"
     milky:
-        base_url: "http://127.0.0.1:3010"   # ← 协议端 HTTP 地址，必须带 http://
+        base_url: "http://127.0.0.1:3010"   # ← 协议端 HTTP 地址，host:port 会自动补 http://
         access_token: ""                     # 与协议端配置一致，留空表示不鉴权
 ```
 
@@ -79,7 +79,7 @@ bot:
 
 | 键 | 说明 |
 |---|---|
-| `base_url` | 协议端的 HTTP 地址，**必须带 `http://` 或 `https://`**；只写 `host:port` 会被启动期体检拦下并提示 |
+| `base_url` | 协议端的 HTTP 地址，支持 `host:port`（自动补 `http://`）或完整的 `http://` / `https://` URL；显式写非 http/https 协议会告警 |
 | `access_token` | 与协议端配置的令牌一致；留空表示不鉴权。**不能含空白字符** |
 | `event` | 事件通道，默认 `websocket`；协议端只开了 SSE 时改 `sse` |
 | `image_transport` | 图片怎么发：默认 `base64` 内联，或 `file` 落盘后让协议端按路径读（同机部署时更省带宽） |

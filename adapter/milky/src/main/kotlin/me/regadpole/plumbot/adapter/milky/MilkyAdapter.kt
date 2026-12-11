@@ -6,6 +6,8 @@ package me.regadpole.plumbot.adapter.milky
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -81,7 +83,10 @@ internal class MilkyAdapter(
         try {
             doStart()
         } catch (t: Throwable) {
-            transitionTo(BotState.FAILED, "启动失败：" + t.message)
+            transitionTo(
+                BotState.FAILED,
+                "启动失败：" + (t.message ?: t.javaClass.simpleName) + "\n" + t.stackTraceToString()
+            )
             throw t
         }
         return this
@@ -99,13 +104,14 @@ internal class MilkyAdapter(
                 launchEventCollectors(started)
                 started.connectEvent()
             } catch (t: Throwable) {
+                // FAILED 是终态：BotProvider 此时已返回，这里必须留下 ERROR（含堆栈），且不能只打限流 WARN。
+                val reason = "Milky 启动失败：" + (t.message ?: t.javaClass.simpleName) +
+                    "\n" + t.stackTraceToString()
                 if (isRunning.get()) {
-                    markFailed("Milky 启动失败：" + (t.message ?: t.javaClass.simpleName))
+                    markFailed(reason)
+                } else {
+                    log(LogLevel.ERROR, reason)
                 }
-                context.logRateLimited(
-                    LogLevel.WARN, "adapter", "milky_start_fail", "milky",
-                    "[Milky] 启动失败：" + (t.message ?: t.javaClass.simpleName)
-                )
             }
         }
     }
@@ -114,13 +120,25 @@ internal class MilkyAdapter(
         scope.launch {
             started.eventFlow.collect { event ->
                 runCatching { bridge.handleEvent(event) }
-                    .onFailure { log(LogLevel.DEBUG, "[Milky] 事件处理异常：" + it.message) }
+                    .onFailure { t ->
+                        context.logRateLimited(
+                            LogLevel.WARN, "adapter", "event_fail", "milky",
+                            "[Milky] 事件处理异常：" + (t.message ?: t.javaClass.simpleName)
+                        )
+                        log(LogLevel.DEBUG, "[Milky] 事件处理异常堆栈：\n" + t.stackTraceToString())
+                    }
             }
         }
         scope.launch {
             started.eventConnectionStateFlow.collect { state ->
                 runCatching { bridge.handleState(state) }
-                    .onFailure { log(LogLevel.DEBUG, "[Milky] 连接状态处理异常：" + it.message) }
+                    .onFailure { t ->
+                        context.logRateLimited(
+                            LogLevel.WARN, "adapter", "state_fail", "milky",
+                            "[Milky] 连接状态处理异常：" + (t.message ?: t.javaClass.simpleName)
+                        )
+                        log(LogLevel.DEBUG, "[Milky] 连接状态处理异常堆栈：\n" + t.stackTraceToString())
+                    }
             }
         }
         scope.launch {
@@ -153,7 +171,8 @@ internal class MilkyAdapter(
         hasConnected.set(true)
         markOnline()
         if (isPreloaded.compareAndSet(false, true)) {
-            log(LogLevel.INFO, "[Milky] 事件通道已连接，开始预热群成员缓存")
+            // 重连也会走到这里；markOnline() 的 ONLINE INFO 已足够，预热细节降 DEBUG。
+            log(LogLevel.DEBUG, "[Milky] 事件通道已连接，开始预热群成员缓存")
             preloadGroupCaches()
         }
     }
@@ -204,8 +223,12 @@ internal class MilkyAdapter(
                 MilkyMessageParser.parse(segments) { target ->
                     getGroupUserCard(gid, target.toString())
                 }
-            }.getOrElse {
-                log(LogLevel.WARN, "[Milky] 消息解析失败，已跳过：" + it.message)
+            }.getOrElse { t ->
+                context.logRateLimited(
+                    LogLevel.WARN, "adapter", "parse_fail", "milky",
+                    "[Milky] 消息解析失败，已跳过：" + (t.message ?: t.javaClass.simpleName)
+                )
+                log(LogLevel.DEBUG, "[Milky] 消息解析失败堆栈：\n" + t.stackTraceToString())
                 return@submitAsync
             }
             BotEventDispatcher.dispatchGroupMessage(text, gid, uid)
@@ -229,24 +252,43 @@ internal class MilkyAdapter(
     // ---------------------------------------------------------------- 缓存回源
 
     override fun preloadGroupCaches() {
-        context.config.getGroups().forEach { rawId ->
+        val groups = context.config.getGroups().mapNotNull { rawId ->
             val gid = rawId.toLegacyLongOrNull() ?: run {
                 log(LogLevel.DEBUG, "[Milky] 群号不是数字，跳过成员缓存预热：" + rawId)
-                return@forEach
+                null
             }
-            scope.launch {
-                runCatching { app.getGroupMemberList(gid, false).members }
-                    .onSuccess { members ->
-                        // 用归一化后的群号做缓存键：与 dispatchGroupMessage 的路径一致，
-                        // 否则配置里带前导零时预热结果查不到。
-                        members.forEach { primeGroupMember(gid.toString(), it.toMemberInfo()) }
-                    }
-                    .onFailure {
-                        context.logRateLimited(
-                            LogLevel.WARN, "adapter", "preload_fail", "milky:group:" + rawId,
-                            "[Milky] 群成员缓存预热失败 (" + rawId + ")：" + it.message
-                        )
-                    }
+            gid?.let { rawId to it }
+        }
+        if (groups.isEmpty()) return
+        scope.launch {
+            val failures = groups.map { (rawId, gid) ->
+                async {
+                    runCatching { app.getGroupMemberList(gid, false).members }
+                        .onSuccess { members ->
+                            // 用归一化后的群号做缓存键：与 dispatchGroupMessage 的路径一致，
+                            // 否则配置里带前导零时预热结果查不到。
+                            members.forEach { primeGroupMember(gid.toString(), it.toMemberInfo()) }
+                        }
+                        .exceptionOrNull()
+                        ?.let { rawId to it }
+                }
+            }.awaitAll().filterNotNull()
+            if (failures.isNotEmpty()) {
+                // 预热是 best-effort：多群同时失败只汇总一条 WARN，避免 N 个群刷 N 行。
+                val first = failures.first()
+                context.logRateLimited(
+                    LogLevel.WARN, "adapter", "preload_fail", "milky",
+                    "[Milky] 群成员缓存预热失败 " + failures.size + "/" + groups.size +
+                        " 个群，首个 (" + first.first + ")：" +
+                        (first.second.message ?: first.second.javaClass.simpleName)
+                )
+                failures.forEach { (rawId, error) ->
+                    log(
+                        LogLevel.DEBUG,
+                        "[Milky] 群成员缓存预热失败 (" + rawId + ")：" +
+                            (error.message ?: error.javaClass.simpleName)
+                    )
+                }
             }
         }
     }
@@ -374,8 +416,9 @@ internal class MilkyAdapter(
         }
         if (bytes.size > config.imageMaxBytes) {
             HealthCounters.increment(HealthCounters.Key.RENDER_SEND_FAILED)
-            context.logRateLimited(
-                LogLevel.WARN, "adapter", "send_fail", key,
+            // 预期降级：RENDER_SEND_FAILED 已计数，控制台不再每条图片留 WARN。
+            log(
+                LogLevel.DEBUG,
                 "[Milky] 图片 " + bytes.size + " 字节超过上限 " + config.imageMaxBytes + "，已回落纯文本"
             )
             return false

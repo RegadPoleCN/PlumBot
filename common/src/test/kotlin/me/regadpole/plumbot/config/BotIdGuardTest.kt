@@ -62,12 +62,19 @@ class BotIdGuardTest {
     }
 
     @Test
-    fun `milky base url without scheme is warned`() {
+    fun `milky base url without scheme is accepted`() {
+        // MilkyConfig.normalizeBaseUrl() 会自动补 http://，裸 host:port 是合法写法。
         val warnings = warningsOf("bot:\n    milky:\n        base_url: \"127.0.0.1:3010\"\n")
-        assertEquals(1, warnings.size, "缺少 scheme 应恰好告警一次，实际：" + warnings)
+        assertTrue(warnings.isEmpty(), "裸 host:port 不应告警，实际：" + warnings)
+    }
+
+    @Test
+    fun `milky base url with non http scheme is warned`() {
+        val warnings = warningsOf("bot:\n    milky:\n        base_url: \"ws://127.0.0.1:3010\"\n")
+        assertEquals(1, warnings.size, "非 http/https 协议应恰好告警一次，实际：" + warnings)
         val text = warnings.single()
         assertTrue(text.contains("bot.milky.base_url"), "告警必须指明配置路径，实际：" + text)
-        assertTrue(text.contains("http://"), "告警必须说明修法，实际：" + text)
+        assertTrue(text.contains("http/https"), "告警必须说明合法协议，实际：" + text)
     }
 
     @Test
@@ -81,7 +88,9 @@ class BotIdGuardTest {
     fun `milky non positive image max bytes is warned`() {
         val warnings = warningsOf("bot:\n    milky:\n        image_max_bytes: \"0\"\n")
         assertEquals(1, warnings.size, "0 上限应恰好告警一次，实际：" + warnings)
-        assertTrue(warnings.single().contains("image_max_bytes"), "告警必须指明配置路径，实际：" + warnings)
+        val text = warnings.single()
+        assertTrue(text.contains("image_max_bytes"), "告警必须指明配置路径，实际：" + text)
+        assertTrue(text.contains("默认值"), "告警必须说明会回落默认值，而不是误报全部图片超限，实际：" + text)
     }
 
     @Test

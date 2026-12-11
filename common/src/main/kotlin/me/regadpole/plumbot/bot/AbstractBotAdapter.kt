@@ -385,6 +385,7 @@ abstract class AbstractBotAdapter : IBot {
                 val level = when (next) {
                     BotState.RETRYING -> LogLevel.DEBUG
                     BotState.CONNECTING -> if (previous == BotState.INIT) LogLevel.INFO else LogLevel.DEBUG
+                    BotState.FAILED -> LogLevel.ERROR
                     else -> LogLevel.INFO
                 }
                 context.log(level, "[PlumBot] Bot 状态：$previous → $next$suffix")

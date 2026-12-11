@@ -23,7 +23,7 @@ bot:
     # type 为 milky 时生效。首次启用会在 plugins/PlumBot/libs/ 下载约 5.4 MB 运行期依赖；
     # 离线环境可预置 jar（已存在即复用，不重下不校验摘要）。
     milky:
-        # Milky 协议端 HTTP 地址，必须带 http:// 或 https://
+        # Milky 协议端 HTTP 地址，支持 host:port（自动补 http://）或完整 http(s):// URL
         base_url: "http://127.0.0.1:3010"
         # 访问令牌，留空表示不鉴权
         access_token: ""

@@ -64,13 +64,13 @@ bot:
 
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `base_url` | `http://127.0.0.1:3010` | 协议端 HTTP 地址，**必须带 `http://` 或 `https://`**，只写 `host:port` 会被启动期体检拦下 |
+| `base_url` | `http://127.0.0.1:3010` | 协议端 HTTP 地址，支持 `host:port`（自动补 `http://`）或完整的 `http://` / `https://` URL；显式写非 http/https 协议会告警 |
 | `access_token` | `""` | 访问令牌，留空不鉴权；**不能含空白字符** |
 | `event` | `websocket` | 事件通道：`websocket` 或 `sse`。填其他值按 `websocket` 处理 |
 | `auto_reconnect` | `true` | 事件通道断线自动重连；插件侧固定为无限次，退避 0.5s 起、上限 10s |
 | `request_timeout_ms` | `15000` | 单次 API 调用超时（毫秒），必须为正 |
 | `image_transport` | `base64` | 图片传输方式：`base64` 内联进请求体，`file` 落盘后以 `file://` 让协议端读 |
-| `image_max_bytes` | `2097152` | base64 直发的图片上限（字节，默认 2 MB），必须为正 |
+| `image_max_bytes` | `2097152` | base64 直发的图片上限（字节，默认 2 MB）；非正数回落默认值 2 MB |
 
 首次启用会从 Maven 仓库下载约 5.4 MB 运行期依赖（Saltify + Ktor + kotlinx 共 26 个 jar）到 `plugins/PlumBot/libs/`，**不启用 `milky` 就永远不会下载**，产物体积不受影响。离线环境可把 jar 预置进该目录——Libby 发现文件已存在即复用，不重下也不再校验摘要。
 

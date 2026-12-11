@@ -65,6 +65,9 @@ internal class MilkyRecordingContext(private val values: Map<String, Any> = empt
     }
 
     fun messages(): List<String> = logs.map { it.second }
+
+    fun entries(): List<Pair<LogLevel, String>> = logs.toList()
+
     override fun sendMessage(message: Component) {}
     override fun isPluginAvailable(name: String): Boolean = false
 }
@@ -143,6 +146,50 @@ class MilkyFactoryConfigTest {
     @Test
     fun blankBaseUrlFallsBackToDefault() {
         assertEquals(MilkyConfig.DEFAULT_BASE_URL, cfg("bot.milky.base_url" to "   ").baseUrl)
+    }
+
+    @Test
+    fun redactedBaseUrlDropsCredentialsQueryAndFragment() {
+        val config = cfg("bot.milky.base_url" to "http://user:secret@example.com:3010/api?token=abc#frag")
+        assertEquals("http://***@example.com:3010/api", config.redactedBaseUrl)
+        assertEquals("https://example.com", MilkyConfig.redactBaseUrl("https://example.com"))
+    }
+
+    /**
+     * P0-1 / P0-2 的回归：工厂启动诊断必须是 DEBUG，连接日志必须是脱敏后的地址。
+     * 这里注册一个总会成功的装载器，让 create() 走到真正的日志分支（不调用 start()）。
+     */
+    @Test
+    fun factoryRedactsConnectionTargetAndKeepsKtorProbeAtDebug() {
+        MilkyLibraryLoader.register({ true }, { null })
+        try {
+            val context = MilkyRecordingContext(
+                mapOf("bot.milky.base_url" to "http://user:secret@example.com:3010/api?token=abc#frag")
+            )
+            MilkyFactory.create(context)
+            val entries = context.entries()
+            assertTrue(
+                entries.any {
+                    it.first == LogLevel.INFO &&
+                        it.second.contains("[Milky] 连接 http://***@example.com:3010/api（")
+                },
+                "连接日志必须脱敏，实际：" + entries
+            )
+            assertFalse(
+                entries.any { it.second.contains("secret") || it.second.contains("token=abc") },
+                "连接日志不得泄漏 userInfo/query，实际：" + entries
+            )
+            assertTrue(
+                entries.none { it.first == LogLevel.INFO && it.second.contains("Ktor 运行期校验通过") },
+                "Ktor 校验不得再以 INFO 输出，实际：" + entries
+            )
+            assertTrue(
+                entries.any { it.first == LogLevel.DEBUG && it.second.contains("Ktor 运行期校验通过") },
+                "Ktor 校验应保留 DEBUG 留痕，实际：" + entries
+            )
+        } finally {
+            MilkyLibraryLoader.clear()
+        }
     }
 
     @Test

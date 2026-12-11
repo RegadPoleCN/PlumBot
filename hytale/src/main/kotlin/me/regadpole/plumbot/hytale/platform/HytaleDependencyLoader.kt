@@ -91,6 +91,8 @@ class HytaleDependencyLoader(
         // 主线程守卫：Hytale 的 tick 线程由 HytalePlatformScheduler 登记，命中说明会卡住世界 tick。
         if (HytaleTickThreads.isOnGameThread()) {
             milkyFailure = "ensureMilky() 在世界 tick 线程被调用，已拒绝下载（会卡住世界 tick）；请由异步泳道触发"
+            // 与 BukkitDependencyLoader 的主线程守卫一致：拒绝后必须立刻可见，不能只等调用方读 lastMilkyFailure()。
+            plugin.logger.atWarning().log("[PlumBot] $milkyFailure")
             return false
         }
         return synchronized(this) {

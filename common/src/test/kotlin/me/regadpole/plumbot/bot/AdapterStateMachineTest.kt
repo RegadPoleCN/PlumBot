@@ -56,7 +56,8 @@ class AdapterStateMachineTest {
 
     @Test
     fun `a failed start ends in FAILED and does not swallow the error`() {
-        val bot = FakeBot(FakePlatformContext()).apply {
+        val context = FakePlatformContext()
+        val bot = FakeBot(context).apply {
             failOnStart = IllegalStateException("凭据无效")
         }
 
@@ -64,6 +65,10 @@ class AdapterStateMachineTest {
 
         assertEquals(BotState.FAILED, bot.state, "启动失败不得停在 CONNECTING")
         assertTrue(bot.state.isTerminal)
+        assertTrue(
+            context.logs.any { it.startsWith("ERROR ") && it.contains("FAILED") },
+            "不可恢复的 FAILED 必须以 ERROR 落日志，实际：" + context.logs
+        )
     }
 
     @Test

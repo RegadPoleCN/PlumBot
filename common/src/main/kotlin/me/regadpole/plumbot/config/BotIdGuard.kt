@@ -50,9 +50,17 @@ object BotIdGuard {
 
         // Milky 的三条：都是"能连上但一定出问题"的配置，启动期提示一次比运行期逐条报错更省控制台。
         // 与其他体检一样只告警不阻断——协议端没起来不该让整个插件加载失败。
-        val baseUrl = config.getString("bot", "milky", "base_url")
-        if (!baseUrl.isNullOrBlank() && !baseUrl.startsWith("http://") && !baseUrl.startsWith("https://")) {
-            warn("[PlumBot-Config] bot.milky.base_url「" + baseUrl + "」缺少 http:// 或 https:// 前缀，Milky 连接必然失败。")
+        val baseUrl = config.getString("bot", "milky", "base_url").orEmpty().trim()
+        if (baseUrl.contains("://")) {
+            // 裸 host:port 是合法的：MilkyConfig.normalizeBaseUrl() 会自动补 http://。
+            // 只有显式写了非 http/https 协议（ws://、ftp:// 等）才必然连不上。
+            val scheme = baseUrl.substringBefore("://")
+            if (!scheme.equals("http", ignoreCase = true) && !scheme.equals("https", ignoreCase = true)) {
+                warn(
+                    "[PlumBot-Config] bot.milky.base_url「" + baseUrl + "」协议「" +
+                        scheme.ifBlank { "未知" } + "」不是 http/https，Milky 将无法连接。"
+                )
+            }
         }
 
         val accessToken = config.getString("bot", "milky", "access_token")
@@ -63,7 +71,10 @@ object BotIdGuard {
         val imageMaxBytes = config.getString("bot", "milky", "image_max_bytes")
         val imageMaxBytesValue = imageMaxBytes?.trim()?.toLongOrNull()
         if (imageMaxBytesValue != null && imageMaxBytesValue <= 0L) {
-            warn("[PlumBot-Config] bot.milky.image_max_bytes 为 " + imageMaxBytesValue + "，所有图片都会被判超限并回落纯文本。")
+            warn(
+                "[PlumBot-Config] bot.milky.image_max_bytes 为 " + imageMaxBytesValue +
+                    "，不是正数，Milky 将回落默认值 2 MB（2097152 字节）。"
+            )
         }
     }
 }

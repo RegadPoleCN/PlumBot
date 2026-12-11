@@ -44,12 +44,12 @@ object MilkyFactory : BotFactory {
     override fun create(context: PlatformContext): IBot {
         // 依赖未就绪时抛 IllegalStateException（不是 Error），BotProvider 会记录原因并回落 bot = null。
         MilkyLibraryLoader.ensure()
-        context.log(LogLevel.INFO, "[Milky] Ktor 运行期校验通过：" + MilkyLibraryLoader.describeRuntime())
+        context.log(LogLevel.DEBUG, "[Milky] Ktor 运行期校验通过：" + MilkyLibraryLoader.describeRuntime())
 
         val config = MilkyConfig.from(context.config)
         context.log(
             LogLevel.INFO,
-            "[Milky] 连接 " + config.baseUrl + "（事件通道 " + (if (config.useSse) "SSE" else "WebSocket") +
+            "[Milky] 连接 " + config.redactedBaseUrl + "（事件通道 " + (if (config.useSse) "SSE" else "WebSocket") +
                 "，图片传输 " + config.imageTransport + "）"
         )
 

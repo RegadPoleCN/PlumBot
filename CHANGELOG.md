@@ -13,6 +13,7 @@
 - 新增面向服主的 `docs/` 文档（12 篇）：平台安装（Paper/Spigot、Velocity、Hytale）、接入与基础配置、指令手册、白名单与账号绑定、消息转发与事件广播、图片渲染、远程控制台、配置项参考、排障。根 README 的文档表与指令段同步指向新文档。
 
 ### Fixed
+- 修复 Milky 日志噪音与两处配置误报：Ktor 运行期校验输出降为 DEBUG，连接地址日志隐去 userInfo/query/fragment，启动失败与 FAILED 状态改为 ERROR，事件解析异常与状态处理异常合并限流 WARN，群成员预热失败汇总为一条 WARN（逐群明细 DEBUG），图片超限降级不再逐条 WARN；`BotIdGuard` 不再把合法的 `host:port` 与自动回落默认值的 `image_max_bytes` 非正数误报为必然故障。
 - 修复 Milky 适配器重启时未复位 load 广播标志：整体覆盖 `start()` 的子类不会执行基类的 `loadAnnounced.set(false)`，上一次生命周期留下的 true 会让新会话不再补发 load 广播；新增受保护的 `resetLoadAnnouncement()` 并由 Milky 在连接前调用。
 - 修复 Playwright 渲染在注入大字体后出图超时（线上表现为 `Timeout 1ms / 68ms exceeded`）：`@font-face` 的 `format` 按真实文件类型输出（此前 `.woff` / `.woff2` 一律声明成 `truetype`，换字体格式必然加载失败），`font-display` 由 `block` 改为 `swap`（block 期间文字不可见，最长约 3 秒）。
 - 字体就绪判定补上 `document.fonts.check()`：`document.fonts.status === 'loaded'` 只说明没有 pending 加载，已声明却从未被触发的 `@font-face` 同样满足它，据此截图会静默回退到系统字体。现在必须字族真的可用才继续，否则按超时路径摘样式出图；判定通过后会记录样式来源（`prewarm` / `installed` / `missing`）与 check 结果，供排查。

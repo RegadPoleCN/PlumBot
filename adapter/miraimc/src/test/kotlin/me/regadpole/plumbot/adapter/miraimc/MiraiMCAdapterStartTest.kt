@@ -72,8 +72,8 @@ class MiraiMCAdapterStartTest {
 
         assertTrue(error.message!!.contains("botId"), "异常信息应指明 botId 配置问题，实际：" + error.message)
         assertEquals(BotState.FAILED, adapter.state, "启动失败必须落到 FAILED，而不是停在 CONNECTING")
-        assertTrue(ctx.logs.any { it.first == LogLevel.INFO && it.second.contains("FAILED") },
-            "状态迁移应有 FAILED 记录，实际：" + ctx.logs)
+        assertTrue(ctx.logs.any { it.first == LogLevel.ERROR && it.second.contains("FAILED") },
+            "不可恢复的 FAILED 必须以 ERROR 落日志，实际：" + ctx.logs)
     }
 
     @Test

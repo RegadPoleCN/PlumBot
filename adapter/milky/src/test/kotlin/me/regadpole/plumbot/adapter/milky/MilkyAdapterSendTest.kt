@@ -3,6 +3,7 @@
 
 package me.regadpole.plumbot.adapter.milky
 
+import me.regadpole.plumbot.api.platform.LogLevel
 import me.regadpole.plumbot.api.platform.LogRateLimiter
 import me.regadpole.plumbot.internal.HealthCounters
 import org.ntqqrev.saltify.SaltifyApplication
@@ -18,7 +19,7 @@ import kotlin.test.assertTrue
  *
  * 三条都不依赖可用的协议端：一条在发送前被体积上限拦下，一条打向必然拒绝的端口，
  * 一条连目标号都解析不了。重点是**失败必须可观测**——返回 false（让基类回落纯文本）
- * 并且留下一条带原因的 WARN，而不是让消息凭空消失。
+ * 并且留下可读日志（真正失败为 WARN，预期降级为 DEBUG），而不是让消息凭空消失。
  */
 class MilkyAdapterSendTest {
 
@@ -59,6 +60,14 @@ class MilkyAdapterSendTest {
             assertTrue(
                 context.messages().any { it.contains("超过上限") },
                 "超限必须留下可读原因，实际日志：" + context.messages()
+            )
+            assertTrue(
+                context.entries().any { it.first == LogLevel.DEBUG && it.second.contains("超过上限") },
+                "预期降级应记为 DEBUG，实际日志：" + context.entries()
+            )
+            assertFalse(
+                context.entries().any { it.first == LogLevel.WARN && it.second.contains("超过上限") },
+                "预期降级不应产生 WARN，实际日志：" + context.entries()
             )
         } finally {
             image.delete()

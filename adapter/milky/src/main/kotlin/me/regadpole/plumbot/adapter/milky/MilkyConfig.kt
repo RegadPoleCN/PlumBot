@@ -23,6 +23,9 @@ internal data class MilkyConfig(
 ) {
     val imageTransportIsFile: Boolean get() = imageTransport.equals("file", ignoreCase = true)
 
+    /** 日志/诊断用：去掉 userInfo、query 与 fragment，避免把 baseUrl 里的凭据打进控制台。 */
+    val redactedBaseUrl: String get() = redactBaseUrl(baseUrl)
+
     companion object {
         const val DEFAULT_BASE_URL = "http://127.0.0.1:3010"
         const val DEFAULT_REQUEST_TIMEOUT_MS = 15_000L
@@ -60,5 +63,18 @@ internal data class MilkyConfig(
         /** 与 OneBotFactory 一致：允许用户只写 host:port。 */
         internal fun normalizeBaseUrl(raw: String): String =
             if (raw.contains("://")) raw else "http://" + raw
+
+        /**
+         * 连接目标日志脱敏：保留 scheme/host/port/path，隐去 userInfo（可能是 token）、
+         * query 与 fragment（部分部署会把 access_token 拼在查询串里）。非法 URL 原样返回，
+         * 由 BotIdGuard 与真正的建连失败负责提示。
+         */
+        internal fun redactBaseUrl(raw: String): String = runCatching {
+            val uri = java.net.URI(raw)
+            val host = uri.host ?: return@runCatching raw
+            val userInfo = if (uri.userInfo != null) "***@" else ""
+            val port = if (uri.port >= 0) ":" + uri.port else ""
+            (uri.scheme ?: "http") + "://" + userInfo + host + port + uri.rawPath.orEmpty()
+        }.getOrElse { raw }
     }
 }

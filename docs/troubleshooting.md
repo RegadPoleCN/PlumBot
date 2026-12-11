@@ -146,7 +146,7 @@ bot:
 | 检查 | 说明 |
 |---|---|
 | 协议端在跑吗 | Milky 协议端是否已启动并登录 |
-| 地址对吗 | `bot.milky.base_url` **必须带 `http://` 或 `https://`**，只写 `host:port` 会被启动期体检拦下 |
+| 地址对吗 | `bot.milky.base_url` 支持 `host:port`（自动补 `http://`）或完整的 `http://` / `https://` URL；显式写 `ws://` 等非 http/https 协议会告警 |
 | 端口通吗 | `curl http://127.0.0.1:3010` 应能连上 |
 | token 一致吗 | 协议端配了 token，这边 `bot.milky.access_token` 必须一样 |
 | 事件通道对吗 | 协议端只开了 SSE 时把 `bot.milky.event` 改成 `sse` |
