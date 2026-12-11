@@ -9,9 +9,11 @@
   - Saltify 与 Ktor 运行时（26 条）**不随产物打包**：`compileOnly` 编译，首次建连时由 Libby 按 sha256 校验下载到 `plugins/PlumBot/libs/`。不启用 `milky` 就永远不会触发下载，产物体积不变。
   - 新增配置段 `bot.milky`（`base_url` / `access_token` / `event` / `auto_reconnect` / `request_timeout_ms` / `image_transport` / `image_max_bytes`），启动期由 `BotIdGuard` 做三项体检。
   - 图片默认走 base64（`image_transport: base64`），可切 `file` 由协议端读本地文件；超过 `image_max_bytes`（默认 2 MB）的图直接放弃并计数，不做降采样。
+  - 启动时校验 Ktor 两个入口的实际版本与来源 jar（`MilkyRuntimeProbe`）：宿主父优先提供不匹配版本时拒绝启用并记录精确坐标，不把 `NoSuchMethodError` 拖到建连阶段。
 - 新增面向服主的 `docs/` 文档（12 篇）：平台安装（Paper/Spigot、Velocity、Hytale）、接入与基础配置、指令手册、白名单与账号绑定、消息转发与事件广播、图片渲染、远程控制台、配置项参考、排障。根 README 的文档表与指令段同步指向新文档。
 
 ### Fixed
+- 修复 Milky 适配器重启时未复位 load 广播标志：整体覆盖 `start()` 的子类不会执行基类的 `loadAnnounced.set(false)`，上一次生命周期留下的 true 会让新会话不再补发 load 广播；新增受保护的 `resetLoadAnnouncement()` 并由 Milky 在连接前调用。
 - 修复 Playwright 渲染在注入大字体后出图超时（线上表现为 `Timeout 1ms / 68ms exceeded`）：`@font-face` 的 `format` 按真实文件类型输出（此前 `.woff` / `.woff2` 一律声明成 `truetype`，换字体格式必然加载失败），`font-display` 由 `block` 改为 `swap`（block 期间文字不可见，最长约 3 秒）。
 - 字体就绪判定补上 `document.fonts.check()`：`document.fonts.status === 'loaded'` 只说明没有 pending 加载，已声明却从未被触发的 `@font-face` 同样满足它，据此截图会静默回退到系统字体。现在必须字族真的可用才继续，否则按超时路径摘样式出图；判定通过后会记录样式来源（`prewarm` / `installed` / `missing`）与 check 结果，供排查。
 - 修复字体兜底路径：摘除注入的字体样式后最多等待 200ms 让 `document.fonts` 归位，避免 `page.screenshot()` 再次被 Playwright 内部的字体等待阻塞而吃掉截图预算。
