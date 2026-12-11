@@ -4,6 +4,7 @@
 package me.regadpole.plumbot.adapter.milky
 
 import me.regadpole.plumbot.api.bot.BotState
+import me.regadpole.plumbot.bot.AbstractBotAdapter
 import org.ntqqrev.saltify.SaltifyApplication
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.AfterTest
@@ -46,6 +47,26 @@ class MilkyAdapterLifecycleTest {
 
     private fun field(adapter: MilkyAdapter, name: String): AtomicBoolean =
         MilkyAdapter::class.java.getDeclaredField(name).apply { isAccessible = true }.get(adapter) as AtomicBoolean
+
+    private fun loadAnnouncedOf(adapter: MilkyAdapter): AtomicBoolean =
+        AbstractBotAdapter::class.java.getDeclaredField("loadAnnounced")
+            .apply { isAccessible = true }.get(adapter) as AtomicBoolean
+
+    @Test
+    fun startResetsLoadAnnouncementFlag() {
+        // Milky 整体覆盖 start()，基类不会替它复位 load 广播标志；上一次生命周期留下的 true
+        // 会让新会话（例如 reload 后重启）永远不再补发 load 广播。
+        val adapter = adapter(MilkyRecordingContext())
+        val flag = loadAnnouncedOf(adapter)
+        flag.set(true)
+
+        try {
+            adapter.start()
+            assertFalse(flag.get(), "覆盖 start 时必须在连接前复位 load 广播标志")
+        } finally {
+            runCatching { adapter.shutdown() }
+        }
+    }
 
     @Test
     fun reconnectingResetsPreloadFlag() {

@@ -295,7 +295,7 @@ abstract class AbstractBotAdapter : IBot {
 
     override fun start(): IBot {
         transitionTo(BotState.CONNECTING)
-        loadAnnounced.set(false)
+        resetLoadAnnouncement()
         handler = DefaultBotHandler(context, this)
 
         // 协议相关初始化（连接、登录校验等），子类实现。
@@ -364,6 +364,15 @@ abstract class AbstractBotAdapter : IBot {
 
     /** 本次启动是否已补发 load 广播：异步连接只在首次确认在线时广播，重连不重复。 */
     private val loadAnnounced = AtomicBoolean(false)
+
+    /**
+     * 覆盖 [start] 的适配器（如 Milky：事件通道异步建立）必须在开始连接前调用，
+     * 复位"本次启动已广播 load"标志；否则上一次生命周期留下的 true 会让新会话
+     * 永远不再补发 load 广播。基类 [start] 已自动调用，只有整体覆盖 start 时才需要显式调用。
+     */
+    protected fun resetLoadAnnouncement() {
+        loadAnnounced.set(false)
+    }
 
     override val state: BotState get() = botState.get()
 

@@ -75,6 +75,8 @@ internal class MilkyAdapter(
      */
     override fun start(): IBot {
         transitionTo(BotState.CONNECTING)
+        // 整个 start() 是覆盖实现，基类不会替我们执行这一句；漏掉会导致重启后不再补发 load。
+        resetLoadAnnouncement()
         handler = DefaultBotHandler(context, this)
         try {
             doStart()
