@@ -44,6 +44,7 @@ object MilkyFactory : BotFactory {
     override fun create(context: PlatformContext): IBot {
         // 依赖未就绪时抛 IllegalStateException（不是 Error），BotProvider 会记录原因并回落 bot = null。
         MilkyLibraryLoader.ensure()
+        context.log(LogLevel.INFO, "[Milky] Ktor 运行期校验通过：" + MilkyLibraryLoader.describeRuntime())
 
         val config = MilkyConfig.from(context.config)
         context.log(

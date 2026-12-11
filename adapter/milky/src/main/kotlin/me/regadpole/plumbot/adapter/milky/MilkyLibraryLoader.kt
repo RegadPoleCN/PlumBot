@@ -15,9 +15,9 @@ import me.regadpole.plumbot.api.PublicApi
  * 结果会是整个插件加载失败，而不是"Milky 不可用"。
  *
  * 因此三端在 loadDependencies() 成功后注册一个委托；工厂侧先 ensure() 再构造适配器。
- * ensure() 保证两件事：装载器确实执行过、且执行后 Saltify 入口类在当前类加载器可见。
- * 任何一步不满足都转成 IllegalStateException（**不是 Error**），由 BotProvider 正常
- * 回落到 bot = null，服务器不崩。
+ * ensure() 保证三件事：装载器确实执行过、执行后 Saltify 入口类在当前类加载器可见、
+ * 且 Ktor 两个入口的实际版本与清单钉定的版本一致。任何一步不满足都转成
+ * IllegalStateException（**不是 Error**），由 BotProvider 正常回落到 bot = null，服务器不崩。
  */
 @PublicApi
 object MilkyLibraryLoader {
@@ -46,9 +46,23 @@ object MilkyLibraryLoader {
     }
 
     /**
+     * 探测 Ktor 两个入口的实际版本与来源 jar（方案 §14 R1）。
+     *
+     * @return null 表示版本匹配；否则返回包含类名、期望/实际版本与 jar 位置的原因。
+     */
+    @JvmStatic
+    fun verifyRuntime(): String? = MilkyRuntimeProbe.check(javaClass.classLoader)
+
+    /**
+     * 成功路径的 Ktor 入口快照（类名=版本@来源 jar），供启动日志留痕。
+     */
+    @JvmStatic
+    fun describeRuntime(): String = MilkyRuntimeProbe.describe(javaClass.classLoader)
+
+    /**
      * 确认依赖可用；不可用时抛出带原因的 IllegalStateException。
      *
-     * @throws IllegalStateException 平台未接线、装载失败、或装载后类仍不可见。
+     * @throws IllegalStateException 平台未接线、装载失败、装载后类不可见、或 Ktor 版本不符。
      */
     @JvmStatic
     fun ensure() {
@@ -62,6 +76,9 @@ object MilkyLibraryLoader {
             Class.forName("org.ntqqrev.saltify.SaltifyApplication", false, javaClass.classLoader)
         } catch (t: Throwable) {
             throw IllegalStateException("Milky 依赖已下载但类不可见：" + t.javaClass.simpleName, t)
+        }
+        verifyRuntime()?.let { reason ->
+            throw IllegalStateException("Milky 运行期依赖版本不匹配：" + reason)
         }
     }
 }

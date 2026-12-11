@@ -5,6 +5,7 @@ package me.regadpole.plumbot.velocity.platform
 
 import com.alessiodp.libby.VelocityLibraryManager
 import com.alessiodp.libby.Library
+import me.regadpole.plumbot.adapter.milky.MilkyLibraryLoader
 import com.velocitypowered.api.plugin.PluginManager
 import me.regadpole.plumbot.internal.KyoriSupport
 import me.regadpole.plumbot.internal.RuntimeLibraries
@@ -81,12 +82,14 @@ class VelocityDependencyLoader(
      * 26 条清单见 [RuntimeLibraries.MILKY]）。
      *
      * 与 [ensurePlaywright] 同构：单飞、失败不置成功标志、失败原因留给 [lastMilkyFailure]。
-     * 两条差异：
+     * 三条差异：
      * - **不 relocate**：这些类不进 dist 产物（compileOnly + 运行期下载），产物里没有
      *   指向它们的引用可供改写；强行 relocate 会让 META-INF/services 与 @Serializable
      *   生成的序列化器对不上。
      * - 26 条是**原子组**：任一条失败就让整体判失败。部分装载的后果是
      *   "Saltify 可见但 Ktor 引擎缺失"，建连时才炸，比直接说不可用难排查得多。
+     * - 装载成功后还要验 Ktor 两个入口的实际版本：宿主父优先提供别的版本时，
+     *   即便 Libby 下载成功也会拒绝启用，原因写入 [lastMilkyFailure]。
      */
     fun ensureMilky(): Boolean {
         if (milkyReady) return true
@@ -108,9 +111,17 @@ class VelocityDependencyLoader(
                     failure = "${spec.artifactId}: ${it.message ?: it.javaClass.simpleName}"
                 }.isSuccess
             }
-            milkyReady = ok
-            milkyFailure = if (ok) null else failure ?: "未知原因（Libby 未返回异常）"
-            ok
+            // R1：Libby 只保证坐标下载成功，宿主父优先仍可能提供另一版 Ktor。
+            // 版本探测放在同一把锁内，失败时不置 milkyReady，下次调用可重试。
+            val probeFailure = if (ok) MilkyLibraryLoader.verifyRuntime() else null
+            val ready = ok && probeFailure == null
+            milkyReady = ready
+            milkyFailure = when {
+                !ok -> failure ?: "未知原因（Libby 未返回异常）"
+                probeFailure != null -> "Ktor 运行期校验失败：" + probeFailure
+                else -> null
+            }
+            ready
         }
     }
 
