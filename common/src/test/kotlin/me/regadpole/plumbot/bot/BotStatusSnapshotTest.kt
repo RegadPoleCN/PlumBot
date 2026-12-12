@@ -4,6 +4,7 @@
 package me.regadpole.plumbot.bot
 
 import me.regadpole.plumbot.api.bot.BotState
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -11,6 +12,12 @@ import kotlin.test.assertTrue
 
 /** Bot 状态快照的纯模型契约：供命令层与群卡共享，不依赖真实 Bot 实例。 */
 class BotStatusSnapshotTest {
+
+    @AfterTest
+    fun cleanup() {
+        BotProvider.unloadBot()
+        BotProvider.clearFactories()
+    }
 
     @Test
     fun `failure sources expose stable labels`() {
@@ -46,6 +53,27 @@ class BotStatusSnapshotTest {
         assertNull(snapshot.displayName)
         assertEquals(BotState.INIT, snapshot.state)
         assertNull(snapshot.lastFailure)
+    }
+
+    @Test
+    fun `recorded failure keeps only the first line and truncates to 200 chars`() {
+        val longLine = "x".repeat(400)
+        BotProvider.recordFailure(
+            BotFailureSource.STARTUP,
+            "onebot",
+            "第一行\n第二行\n第三行",
+        )
+        assertEquals("第一行", BotProvider.getStatus().lastFailure?.message, "多行异常只保留首行")
+
+        BotProvider.recordFailure(BotFailureSource.STARTUP, "onebot", longLine)
+        val message = BotProvider.getStatus().lastFailure?.message
+        assertEquals(200, message?.length, "超长原因必须截断到 200 字符，避免把整段堆栈塞进命令回执")
+        assertTrue(message!!.all { it == 'x' }, message)
+
+        BotProvider.recordFailure(BotFailureSource.STARTUP, "onebot", "   \n ")
+        assertEquals("未知错误", BotProvider.getStatus().lastFailure?.message, "空白原因必须有兜底文案")
+
+        BotProvider.unloadBot()
     }
 
     @Test

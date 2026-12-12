@@ -330,6 +330,76 @@ class BotProviderReloadTest {
     }
 
     @Test
+    fun `connecting bot with an unchanged fingerprint is not restarted`() {
+        val context = FakePlatformContext()
+        val bot = FakeBot(context, type = "fake").apply { onlineAfterStart = false }
+        BotProvider.registerFactory(FakeBotFactory(bot))
+        BotProvider.loadBot(context, "fake", "fp")
+        assertEquals(BotState.CONNECTING, bot.state, "前置条件：异步适配器仍在建连")
+
+        val result = BotProvider.reloadBot(context, "fake", "fp")
+
+        assertTrue(result is BotReloadResult.Unchanged, "实际：" + result)
+        assertFalse(bot.doShutdownCalled, "建连中的连接同样不能被打断（否则每次 reload 都白等一次握手）")
+        assertSame(bot, BotProvider.getBot())
+    }
+
+    @Test
+    fun `retrying bot with an unchanged fingerprint is rebuilt`() {
+        val context = FakePlatformContext()
+        val old = FakeBot(context, type = "fake")
+        val fresh = FakeBot(context, type = "fake")
+        var calls = 0
+        BotProvider.registerFactory(factory("fake", { if (calls++ == 0) old else fresh }))
+        BotProvider.loadBot(context, "fake", "fp")
+        old.markRetryingForTest("连接中断")
+
+        val result = BotProvider.reloadBot(context, "fake", "fp")
+
+        assertTrue(result is BotReloadResult.Reloaded, "重连中的实例不可信，指纹相同也要重建：" + result)
+        assertTrue(old.doShutdownCalled)
+        assertSame(fresh, BotProvider.getBot())
+        assertEquals(BotState.ONLINE, fresh.state)
+    }
+
+    @Test
+    fun `failed bot with an unchanged fingerprint is rebuilt`() {
+        val context = FakePlatformContext()
+        val old = FakeBot(context, type = "fake")
+        val fresh = FakeBot(context, type = "fake")
+        var calls = 0
+        BotProvider.registerFactory(factory("fake", { if (calls++ == 0) old else fresh }))
+        BotProvider.loadBot(context, "fake", "fp")
+        old.markFailedForTest("不可恢复")
+
+        val result = BotProvider.reloadBot(context, "fake", "fp")
+
+        assertTrue(result is BotReloadResult.Reloaded, "FAILED 是终态，reload 是唯一恢复手段：" + result)
+        assertTrue(old.doShutdownCalled)
+        assertSame(fresh, BotProvider.getBot())
+        assertNull(BotProvider.getStatus().lastFailure, "恢复成功后旧失败必须清空")
+    }
+
+    @Test
+    fun `successful initial load clears a previous failure`() {
+        val context = FakePlatformContext()
+        val broken = FakeBot(context, type = "fake").apply {
+            failOnStart = IllegalStateException("boot failed")
+        }
+        BotProvider.registerFactory(FakeBotFactory(broken))
+        assertFailsWith<IllegalStateException> { BotProvider.loadBot(context, "fake", "fp") }
+        assertEquals(BotFailureSource.STARTUP, BotProvider.getStatus().lastFailure?.source)
+
+        val good = FakeBot(context, type = "fake")
+        BotProvider.registerFactory(FakeBotFactory(good))
+        BotProvider.loadBot(context, "fake", "fp2")
+
+        assertNull(BotProvider.getStatus().lastFailure, "重新加载成功必须清空上一次启动失败")
+        assertSame(good, BotProvider.getBot())
+        assertEquals(BotState.ONLINE, BotProvider.getStatus().state)
+    }
+
+    @Test
     fun `force reload bypasses the unchanged fingerprint shortcut`() {
         val context = FakePlatformContext()
         val old = FakeBot(context, type = "fake")

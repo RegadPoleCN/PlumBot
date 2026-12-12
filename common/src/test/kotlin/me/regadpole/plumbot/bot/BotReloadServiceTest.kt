@@ -14,12 +14,14 @@ import me.regadpole.plumbot.internal.LogLevel
 import me.regadpole.plumbot.task.TaskProviderImpl
 import me.regadpole.plumbot.testing.FakeBot
 import me.regadpole.plumbot.testing.FakePlatformContext
+import me.regadpole.plumbot.testing.RecordingScheduler
 import net.kyori.adventure.text.Component
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader
 import java.io.StringReader
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -182,6 +184,71 @@ class BotReloadServiceTest {
         assertTrue(result is BotReloadResult.Failed, "实际：" + result)
         assertTrue(result.message.contains("no platform"), result.message)
         assertEquals(BotFailureSource.RELOAD, BotProvider.getStatus().lastFailure?.source)
+    }
+
+    @Test
+    fun `receipt is delivered through the platform scheduler`() {
+        val scheduler = RecordingScheduler()
+        val context = FakePlatformContext(scheduler = scheduler)
+        BotProvider.registerFactory(factory("fake") { FakeBot(context, type = "fake") })
+        BotProvider.loadBot(context, "fake", "old")
+        val plugin = StubPlugin(context, configOf())
+
+        val latch = CountDownLatch(1)
+        val result = AtomicReference<BotReloadResult>()
+        BotReloadService.reload(plugin) { value ->
+            result.compareAndSet(null, value)
+            latch.countDown()
+        }
+        assertTrue(latch.await(3, TimeUnit.SECONDS), "重载回调未在超时内返回")
+
+        assertEquals(1, scheduler.syncCalls, "回执必须经平台调度器回到主线程，而不是在完成线程里直接调用")
+        assertTrue(scheduler.syncThreads.isNotEmpty())
+        assertTrue(result.get() is BotReloadResult.Reloaded, "实际：" + result.get())
+    }
+
+    @Test
+    fun `a closed scheduler still delivers the receipt exactly once`() {
+        val scheduler = RecordingScheduler().apply { closed = true }
+        val context = FakePlatformContext(scheduler = scheduler)
+        BotProvider.registerFactory(factory("fake") { FakeBot(context, type = "fake") })
+        BotProvider.loadBot(context, "fake", "old")
+        val plugin = StubPlugin(context, configOf())
+
+        val latch = CountDownLatch(1)
+        val delivered = AtomicInteger(0)
+        val result = AtomicReference<BotReloadResult>()
+        BotReloadService.reload(plugin) { value ->
+            delivered.incrementAndGet()
+            result.compareAndSet(null, value)
+            latch.countDown()
+        }
+        assertTrue(latch.await(3, TimeUnit.SECONDS), "调度器已关闭时也必须回执，否则命令层永远收不到结果")
+
+        assertEquals(1, delivered.get(), "兜底路径只能回执一次")
+        assertTrue(result.get() is BotReloadResult.Reloaded, "实际：" + result.get())
+        assertEquals(1, scheduler.syncCalls)
+    }
+
+    @Test
+    fun `a task enqueued before the scheduler throws is not delivered twice`() {
+        val scheduler = RecordingScheduler().apply { failAfterEnqueue = true }
+        val context = FakePlatformContext(scheduler = scheduler)
+        BotProvider.registerFactory(factory("fake") { FakeBot(context, type = "fake") })
+        BotProvider.loadBot(context, "fake", "old")
+        val plugin = StubPlugin(context, configOf())
+
+        val latch = CountDownLatch(1)
+        val delivered = AtomicInteger(0)
+        BotReloadService.reload(plugin) {
+            delivered.incrementAndGet()
+            latch.countDown()
+        }
+        assertTrue(latch.await(3, TimeUnit.SECONDS), "排队失败也必须回执")
+
+        scheduler.drainQueued()
+
+        assertEquals(1, delivered.get(), "排队任务稍后执行时不得产生第二次回执")
     }
 
     @Test

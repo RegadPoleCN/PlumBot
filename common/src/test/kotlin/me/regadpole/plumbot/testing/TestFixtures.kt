@@ -62,7 +62,10 @@ class FakePlatformConfig(initial: Map<String, Any> = emptyMap()) : PlatformConfi
 }
 
 /** 平台上下文替身：可 `reload()`（换新配置实例）、记录日志与对外发送的消息。 */
-class FakePlatformContext(initial: Map<String, Any> = emptyMap()) : PlatformContext {
+class FakePlatformContext(
+    initial: Map<String, Any> = emptyMap(),
+    override val scheduler: PlatformScheduler = NoopScheduler,
+) : PlatformContext {
 
     private var holder = FakePlatformConfig(initial)
 
@@ -83,7 +86,6 @@ class FakePlatformContext(initial: Map<String, Any> = emptyMap()) : PlatformCont
     }
 
     override val dataDirectory: Path get() = tempDir
-    override val scheduler: PlatformScheduler = NoopScheduler
     override val playerService: PlatformPlayerService get() = TODO("测试未使用玩家服务")
     override val platformType: PlatformType get() = PlatformType.BUKKIT
 
@@ -147,6 +149,73 @@ object NoopScheduler : PlatformScheduler {
         task: () -> Unit,
     ): PlatformTaskHandle {
         return PlatformTaskHandle { true }
+    }
+}
+
+/**
+ * 可编排的调度器替身。
+ *
+ * 与 [NoopScheduler] 的区别是**能被断言**：记录 `runSync` 的调用次数与执行线程，
+ * 并可模拟两种真实平台里出现过的失败——调度器已关闭、任务已排队但调用方随后抛异常。
+ * 后者用于验证回执「至多一次」在兜底路径上仍然成立。
+ */
+class RecordingScheduler : PlatformScheduler {
+
+    /** `runSync` 被调用的次数。 */
+    var syncCalls: Int = 0
+        private set
+
+    /** 每次 `runSync` 调用时的线程名（用于断言回执确实回到了平台主线程）。 */
+    val syncThreads = mutableListOf<String>()
+
+    /** 置为 true 后 `runSync` 直接抛异常（模拟插件停用后调度器已关闭）。 */
+    var closed: Boolean = false
+
+    /** 置为 true 后 `runSync` 把任务排队并抛异常（模拟「已排队但调用方认为失败」）。 */
+    var failAfterEnqueue: Boolean = false
+
+    private val queued = mutableListOf<() -> Unit>()
+
+    override fun runSync(task: () -> Unit): PlatformTaskHandle {
+        syncCalls++
+        syncThreads += Thread.currentThread().name
+        if (closed) throw IllegalStateException("scheduler is closed")
+        if (failAfterEnqueue) {
+            queued += task
+            throw IllegalStateException("scheduler rejected the task after enqueue")
+        }
+        task()
+        return PlatformTaskHandle { true }
+    }
+
+    override fun runAsync(task: () -> Unit): PlatformTaskHandle {
+        task()
+        return PlatformTaskHandle { true }
+    }
+
+    override fun runLater(delay: kotlin.time.Duration, task: () -> Unit): PlatformTaskHandle =
+        PlatformTaskHandle { true }
+
+    override fun runLaterAsync(delay: kotlin.time.Duration, task: () -> Unit): PlatformTaskHandle =
+        PlatformTaskHandle { true }
+
+    override fun runRepeating(
+        initialDelay: kotlin.time.Duration,
+        period: kotlin.time.Duration,
+        task: () -> Unit,
+    ): PlatformTaskHandle = PlatformTaskHandle { true }
+
+    override fun runRepeatingAsync(
+        initialDelay: kotlin.time.Duration,
+        period: kotlin.time.Duration,
+        task: () -> Unit,
+    ): PlatformTaskHandle = PlatformTaskHandle { true }
+
+    /** 执行此前被排队（且调用方已收到异常）的任务。 */
+    fun drainQueued() {
+        val pending = queued.toList()
+        queued.clear()
+        pending.forEach { it() }
     }
 }
 

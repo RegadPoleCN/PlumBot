@@ -10,6 +10,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -84,6 +85,39 @@ class AdapterStateMachineTest {
         broken.start()
         assertFailsWith<IllegalStateException> { broken.shutdown() }
         assertEquals(BotState.FAILED, broken.state, "关闭失败不得停在 STOPPING")
+    }
+
+    @Test
+    fun `a runtime failure is recorded on the adapter and cleared when it recovers`() {
+        val bot = FakeBot(FakePlatformContext())
+        bot.start()
+        assertNull(bot.lastFailure, "正常在线时不应有失败原因")
+        assertNull(bot.lastFailureAt)
+
+        bot.markFailedForTest("WebSocket 已关闭\n堆栈第二行")
+
+        assertEquals("WebSocket 已关闭", bot.lastFailure, "运行时失败只保留首行")
+        assertTrue((bot.lastFailureAt ?: 0L) > 0L, "失败时间戳必须可读，供 status 展示")
+
+        bot.markOnlineForTest()
+
+        assertNull(bot.lastFailure, "恢复在线后必须清空失败原因")
+        assertNull(bot.lastFailureAt)
+    }
+
+    @Test
+    fun `a start failure is recorded on the adapter and cleared by the next successful start`() {
+        val bot = FakeBot(FakePlatformContext()).apply {
+            failOnStart = IllegalStateException("凭据无效")
+        }
+        assertFailsWith<IllegalStateException> { bot.start() }
+        assertEquals("启动失败：凭据无效", bot.lastFailure, "启动失败必须带上下文前缀，便于和运行时失败区分")
+
+        bot.failOnStart = null
+        bot.start()
+
+        assertNull(bot.lastFailure, "重新启动成功必须清空上一次失败")
+        assertEquals(BotState.ONLINE, bot.state)
     }
 
     @Test

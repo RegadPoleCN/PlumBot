@@ -112,6 +112,65 @@ class BotConfigSnapshotTest {
     }
 
     @Test
+    fun `switching the bot type changes the fingerprint`() {
+        val onebot = configOf("""
+            bot:
+                type: onebot
+                onebot:
+                    base_url: ws://127.0.0.1:3001
+        """.trimIndent())
+        val milky = configOf("""
+            bot:
+                type: milky
+                milky:
+                    base_url: http://127.0.0.1:3010
+        """.trimIndent())
+
+        assertNotEquals(BotConfigSnapshot.fingerprint(onebot), BotConfigSnapshot.fingerprint(milky))
+        assertTrue(BotConfigSnapshot.fingerprint(milky).startsWith("milky|"))
+        assertTrue(BotConfigSnapshot.fingerprint(onebot).startsWith("onebot|"))
+    }
+
+    @Test
+    fun `comments and blank lines do not change the fingerprint`() {
+        val plain = configOf("""
+            bot:
+                type: onebot
+                onebot:
+                    base_url: ws://127.0.0.1:3001
+        """.trimIndent())
+        val commented = configOf("""
+            # 顶部注释
+            bot:
+                # 类型注释
+                type: onebot
+
+                onebot:
+                    base_url: ws://127.0.0.1:3001   # 行尾注释
+        """.trimIndent())
+
+        assertEquals(BotConfigSnapshot.fingerprint(plain), BotConfigSnapshot.fingerprint(commented))
+    }
+
+    @Test
+    fun `mixed case types produce the same fingerprint`() {
+        val lower = configOf("""
+            bot:
+                type: milky
+                milky:
+                    base_url: http://127.0.0.1:3010
+        """.trimIndent())
+        val upper = configOf("""
+            bot:
+                type: MILKY
+                milky:
+                    base_url: http://127.0.0.1:3010
+        """.trimIndent())
+
+        assertEquals(BotConfigSnapshot.fingerprint(lower), BotConfigSnapshot.fingerprint(upper))
+    }
+
+    @Test
     fun `missing bot section falls back to onebot with empty payload`() {
         val config = configOf("groups:\n    - 10000\n")
         assertEquals("onebot|", BotConfigSnapshot.fingerprint(config))

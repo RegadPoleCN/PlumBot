@@ -14,6 +14,7 @@ import net.kyori.adventure.text.Component
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -138,6 +139,16 @@ class PlumBotCommandHandlerTest {
         )
         val output = run(host, "reload")
         assertTrue(output.joined().contains("旧连接已停止"), output.joined())
+    }
+
+    @Test
+    fun `reload failure reports no available bot when the old connection was already stopped`() {
+        val host = FakeHost(
+            botResult = BotReloadResult.Failed("milky", "启动失败", previousKept = false, previousType = null)
+        )
+        val output = run(host, "reload")
+        assertTrue(output.joined().contains("当前无可用 Bot"), output.joined())
+        assertFalse(output.joined().contains("旧连接已停止"), "没有旧连接时不得声称旧连接已停止：" + output.joined())
     }
 
     @Test
