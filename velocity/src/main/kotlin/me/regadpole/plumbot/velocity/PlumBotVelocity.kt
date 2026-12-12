@@ -25,6 +25,8 @@ import me.regadpole.plumbot.api.platform.PlatformContext
 import me.regadpole.plumbot.internal.AdapterTelemetry
 import me.regadpole.plumbot.bot.BotEventDispatcher
 import me.regadpole.plumbot.bot.BotProvider
+import me.regadpole.plumbot.bot.BotReloadResult
+import me.regadpole.plumbot.bot.BotReloadService
 import me.regadpole.plumbot.config.YamlConfigurator
 import me.regadpole.plumbot.filter.FilterManagerHolder
 import me.regadpole.plumbot.filter.FilterThesaurusManager
@@ -125,21 +127,23 @@ class PlumBotVelocity @Inject constructor(
         val miraiAvailable = server.pluginManager.isLoaded("miraimc")
 
         BotProvider.clearFactories()
-        if (useMirai) {
-            if (!miraiAvailable) {
-                platformContext.log(
-                    LogLevel.ERROR,
-                    "[PlumBot] MiraiMC 插件未加载！若要使用 Mirai bot，请在 Velocity 代理端安装 MiraiMC。插件将保持未激活状态，安装 MiraiMC 并重启代理后恢复。"
-                )
-                // 这里只能"不启用"，不能拿 executorService.shutdown() 充当禁用：
-                // 该线程池属于插件容器、每次代理运行只有一份，提前关掉会让后续任何
-                // 依赖它的组件拿到已死的池。不注册工厂、不启用，插件保持惰性；
-                // 资源回收交给 onProxyShutdown 的常规链路。
-                return
-            } else {
-                BotProvider.registerFactory(MiraiMCFactory)
-                server.eventManager.register(this, VelocityMiraiMCListener(this))
-            }
+        if (useMirai && !miraiAvailable) {
+            platformContext.log(
+                LogLevel.ERROR,
+                "[PlumBot] MiraiMC 插件未加载！若要使用 Mirai bot，请在 Velocity 代理端安装 MiraiMC。插件将保持未激活状态，安装 MiraiMC 并重启代理后恢复。"
+            )
+            // 这里只能"不启用"，不能拿 executorService.shutdown() 充当禁用：
+            // 该线程池属于插件容器、每次代理运行只有一份，提前关掉会让后续任何
+            // 依赖它的组件拿到已死的池。不注册工厂、不启用，插件保持惰性；
+            // 资源回收交给 onProxyShutdown 的常规链路。
+            return
+        }
+        // 工厂与监听器按「MiraiMC 是否已装」注册，而不是按「当前类型是不是 miraimc」：
+        // 只有这样 /plumbot reload 才能在运行期把类型切到 miraimc，无需重启代理。
+        // MiraiMC 未加载时不注册，避免加载 Mirai 类触发 NoClassDefFoundError。
+        if (miraiAvailable) {
+            BotProvider.registerFactory(MiraiMCFactory)
+            server.eventManager.register(this, VelocityMiraiMCListener(this))
         }
         BotProvider.registerFactory(OneBotFactory)
         // Milky 与 OneBot 并列注册、单类型生效：bot.type 不是 milky 时工厂永远不会被
@@ -186,6 +190,13 @@ class PlumBotVelocity @Inject constructor(
     @Subscribe
     fun onProxyReload(event: ProxyReloadEvent) {
         reloadPlugin()
+        // /velocity reload 会重读配置，Bot 连接必须跟着新配置走，否则要再敲一次 /plumbot reload。
+        BotReloadService.reload(this) { result ->
+            platformContext.log(
+                if (result is BotReloadResult.Failed) LogLevel.WARN else LogLevel.INFO,
+                "[PlumBot] /velocity reload Bot 重载结果: " + result
+            )
+        }
         platformContext.log(LogLevel.DEBUG, "[PlumBot] 响应 Velocity /velocity reload 指令，配置已同步重载。")
     }
 

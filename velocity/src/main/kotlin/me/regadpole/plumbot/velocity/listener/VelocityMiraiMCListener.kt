@@ -17,8 +17,17 @@ import me.regadpole.plumbot.config.isInteropGroup
 
 class VelocityMiraiMCListener(private val plugin: PlumBot) {
 
+    /**
+     * MiraiMC 安装后监听器会一直收到 Mirai 事件，但当前 Bot 可能是 OneBot/Milky。
+     * 没有守卫时这些事件会被派发到别的适配器上，造成消息串流或重复处理。
+     * 重载的短暂空窗期忽略事件是可接受的。
+     */
+    private fun isActiveMirai(): Boolean =
+        BotProvider.getBot()?.metadata?.type?.equals("miraimc", ignoreCase = true) == true
+
     @Subscribe
     fun onGroupMessage(event: MiraiGroupMessageEvent) {
+        if (!isActiveMirai()) return
         val groupId = MiraiGroupRouter.route(event.groupID) { plugin.config.isInteropGroup(it) } ?: return
 
         val rawMessage = event.message
@@ -34,6 +43,7 @@ class VelocityMiraiMCListener(private val plugin: PlumBot) {
 
     @Subscribe
     fun onGroupDecrease(event: MiraiMemberLeaveEvent) {
+        if (!isActiveMirai()) return
         val groupId = MiraiGroupRouter.route(event.groupID) { plugin.config.isInteropGroup(it) } ?: return
         val memberId = BotIds.normalize(event.targetID.toString()) ?: return
         plugin.platform.scheduler.runAsync {
@@ -43,6 +53,7 @@ class VelocityMiraiMCListener(private val plugin: PlumBot) {
 
     @Subscribe
     fun onGroupIncrease(event: MiraiMemberJoinEvent) {
+        if (!isActiveMirai()) return
         val groupId = MiraiGroupRouter.route(event.groupID) { plugin.config.isInteropGroup(it) } ?: return
         val memberId = BotIds.normalize(event.newMemberID.toString()) ?: return
         // 进群失效"不在群内"的负缓存，与退群对称，统一走中心分发点。

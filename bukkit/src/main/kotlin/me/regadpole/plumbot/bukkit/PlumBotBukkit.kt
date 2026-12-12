@@ -88,14 +88,16 @@ class PlumBotBukkit: JavaPlugin(), PlumBot{
         val miraiAvailable = Bukkit.getPluginManager().isPluginEnabled("MiraiMC")
 
         BotProvider.clearFactories()
-        if (useMirai) {
-            if (!miraiAvailable) {
-                platformLogger.log(LogLevel.ERROR, "MiraiMC is not enabled! Please install MiraiMC to use Mirai bot.")
-                Bukkit.getPluginManager().disablePlugin(this)
-                return
-            } else {
-                BotProvider.registerFactory(MiraiMCFactory)
-            }
+        if (useMirai && !miraiAvailable) {
+            platformLogger.log(LogLevel.ERROR, "MiraiMC is not enabled! Please install MiraiMC to use Mirai bot.")
+            Bukkit.getPluginManager().disablePlugin(this)
+            return
+        }
+        // 工厂与监听器按「MiraiMC 是否已装」注册，而不是按「当前类型是不是 miraimc」：
+        // 只有这样 /plumbot reload 才能在运行期把类型切到 miraimc，无需重启服务器。
+        // MiraiMC 未装时不注册，避免加载 Mirai 类触发 NoClassDefFoundError。
+        if (miraiAvailable) {
+            BotProvider.registerFactory(MiraiMCFactory)
         }
         BotProvider.registerFactory(OneBotFactory)
         // Milky 与 OneBot 并列注册、单类型生效：bot.type 不是 milky 时工厂永远不会被
@@ -125,7 +127,7 @@ class PlumBotBukkit: JavaPlugin(), PlumBot{
 
         server.pluginManager.registerEvents(ServerListener(this), this)
         server.pluginManager.registerEvents(PluginListener(platformLogger), this)
-        if (useMirai) {
+        if (miraiAvailable) {
             server.pluginManager.registerEvents(MiraiMCListener(this), this)
         }
 
