@@ -158,16 +158,15 @@ feature:
 
 ## 8. 热重载的边界
 
-`/plumbot reload` 只重载配置项、字体、渲染引擎、敏感词库。
+`/plumbot reload` 重载配置项、字体、渲染引擎、敏感词库，以及 **Bot 连接**（`bot.type` 与 `bot.<type>` 段变化时重建；未变化则保持连接不断线）。
 
 **必须重启代理**才生效：
 
-- `bot.type`
-- `bot.onebot.address` / `token`
-- `bot.milky.base_url` / `access_token` / `event`
 - `database.mode`
 
-> 用 `/velocity reload` 之类的方式重载整个代理，等同于重启 PlumBot。
+`bot.type` 可以在运行期切换（`onebot` ↔ `milky` ↔ `miraimc`）：切到 `miraimc` 需要 MiraiMC 已加载（后装 MiraiMC 仍需重启一次）；切到 `milky` 首次会下载运行期依赖。
+
+> `/velocity reload` 会连带触发一次 Bot 重载，结果只写控制台；回执文案请用 `/plumbot reload` 看。
 
 ---
 

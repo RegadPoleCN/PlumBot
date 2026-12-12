@@ -2,7 +2,7 @@
 
 按「想改什么」查。每个键给**含义 + 默认值 + 什么时候需要动**，展开用法请点回对应功能篇。
 
-> 所有键都在 `config.yml`（白名单文案等在 `messages.yml`，连接池在 `datasource.yml`）。改完执行 `/plumbot reload`；**`bot.*` 和 `database.mode` 必须重启**。
+> 所有键都在 `config.yml`（白名单文案等在 `messages.yml`，连接池在 `datasource.yml`）。改完执行 `/plumbot reload`：配置、字体、渲染、词库与 **Bot 连接**都会跟着重载；只有 **`database.mode`** 仍然必须重启。
 
 ---
 

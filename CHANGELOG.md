@@ -11,8 +11,12 @@
   - 图片默认走 base64（`image_transport: base64`），可切 `file` 由协议端读本地文件；超过 `image_max_bytes`（默认 2 MB）的图直接放弃并计数，不做降采样。
   - 启动时校验 Ktor 两个入口的实际版本与来源 jar（`MilkyRuntimeProbe`）：宿主父优先提供不匹配版本时拒绝启用并记录精确坐标，不把 `NoSuchMethodError` 拖到建连阶段。
 - 新增面向服主的 `docs/` 文档（12 篇）：平台安装（Paper/Spigot、Velocity、Hytale）、接入与基础配置、指令手册、白名单与账号绑定、消息转发与事件广播、图片渲染、远程控制台、配置项参考、排障。根 README 的文档表与指令段同步指向新文档。
+- `/plumbot reload` 现在会**重建 Bot 连接**，改 `bot.type` 或 `bot.<type>` 下的配置不再需要重启。重载走 `BotReloadService`：单飞（并发调用直接返回"正在重载"）、配置指纹比对（`bot.type` 与对应段落没变且连接在线就跳过，其余配置改动不会断线）、预检（工厂解析 / 平台支持 / 必需插件 / `create()`）全部通过才停旧连接。回执分四种：未变化、已重新加载、预检失败保留旧连接、旧连接已停止但新连接启动失败。
+- `/plumbot status` 新增 **Bot 状态**与**最近失败**两行：显示适配器类型与显示名、`BotState`、最近一次失败来源（启动 / 重载 / 配置 / 运行时）、类型、时间与原因（单行、截断 200 字符）。`IBot` 增加只读 `lastFailure` / `lastFailureAt`（带默认实现，不破坏既有适配器）。
+- 群内状态卡（`HealthSummary`）新增 `botLastFailure` 字段，Bot 侧失败不再只能靠翻日志发现。
 
 ### Fixed
+- 修复 Bot 启动失败不留痕：`BotProvider.loadBot` 失败后 `getBot()` 为 null，`/plumbot status` 只能显示"未连接"，原因仅存在于当次日志。现在失败原因记入 `BotProvider` 状态快照并随 `status` 展示；适配器进入 `FAILED` 时也会把原因写进 `IBot.lastFailure`。
 - 修复 Milky 日志噪音与两处配置误报：Ktor 运行期校验输出降为 DEBUG，连接地址日志隐去 userInfo/query/fragment，启动失败与 FAILED 状态改为 ERROR，事件解析异常与状态处理异常合并限流 WARN，群成员预热失败汇总为一条 WARN（逐群明细 DEBUG），图片超限降级不再逐条 WARN；`BotIdGuard` 不再把合法的 `host:port` 与自动回落默认值的 `image_max_bytes` 非正数误报为必然故障。
 - 修复 Milky 适配器重启时未复位 load 广播标志：整体覆盖 `start()` 的子类不会执行基类的 `loadAnnounced.set(false)`，上一次生命周期留下的 true 会让新会话不再补发 load 广播；新增受保护的 `resetLoadAnnouncement()` 并由 Milky 在连接前调用。
 - 修复 Playwright 渲染在注入大字体后出图超时（线上表现为 `Timeout 1ms / 68ms exceeded`）：`@font-face` 的 `format` 按真实文件类型输出（此前 `.woff` / `.woff2` 一律声明成 `truetype`，换字体格式必然加载失败），`font-display` 由 `block` 改为 `swap`（block 期间文字不可见，最长约 3 秒）。
@@ -30,6 +34,7 @@
 - 修复超时被计成下载失败：单级超时与总预算到点都表现为 `CancellationException`，此前被 `catch (Exception)` 吞掉并记一条 `头像下载失败`、同时喂进熔断。现在取消原样抛出。
 
 ### Changed
+- MiraiMC 桥接的注册条件由「当前 `bot.type` 是 `miraimc`」改为「MiraiMC 插件已安装」，监听器入口再按当前 `bot.type` 守卫。此前 `/plumbot reload` 把类型切到 `miraimc` 会找不到工厂而回落到 OneBot。
 - Playwright 引擎改为**字体预热**：浏览器上下文创建时注册 init script 注入字体样式，字体加载与模板加载并行；字体变更后本次会话停止预热并回落逐页注入，避免追加第二份几十 MB 脚本。
 - 页面稳定化（settle）只看几何，不再把 `document.fonts.status === 'loaded'` 写进判据；字体就绪改由渲染侧单独等待（`font_wait_ms`），超时摘掉注入的样式节点，让截图不再被 Playwright 内部的字体等待阻塞。
 - 截图保留固定预算（`RenderBudget.RESERVED_SHOT_MS = 600` ms），稳定化与字体等待只能花「剩余额度减去保底」的部分；出图日志新增分阶段耗时（`page= / font= / settle= / shot=`）。

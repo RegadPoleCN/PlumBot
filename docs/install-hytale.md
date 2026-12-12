@@ -143,9 +143,11 @@ logging:
 
 ## 8. 热重载的边界
 
-`/plumbot reload` 只重载配置项、字体、渲染引擎、敏感词库。
+`/plumbot reload` 重载配置项、字体、渲染引擎、敏感词库，以及 **Bot 连接**（`bot.type` 与 `bot.<type>` 段变化时重建；未变化则保持连接不断线）。
 
-**必须重启服务端**才生效：`bot.type`、`bot.onebot.address` / `token`、`bot.milky.base_url` / `access_token` / `event`、`database.mode`。
+**必须重启服务端**才生效：`database.mode`。
+
+`bot.type` 可在运行期切换（`onebot` ↔ `milky`），前提是对应适配器可用；切到 `milky` 首次会下载运行期依赖，回执可能稍慢。Hytale 不支持 MiraiMC。
 
 ---
 

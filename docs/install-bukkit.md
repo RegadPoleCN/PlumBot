@@ -117,7 +117,7 @@ admins:
 /plumbot reload
 ```
 
-看到 `配置文件、字体资源与敏感词库已成功重载！` 即成功。
+看到 `配置已重载；Bot 连接未变化（onebot）。` 或 `配置已重载；Bot 已重新加载（…）` 即成功。
 
 然后验证三件事：
 
@@ -131,18 +131,17 @@ admins:
 
 ## 7. 热重载的边界
 
-`/plumbot reload` **只重载**：配置项、字体资源、渲染引擎、敏感词库。
+`/plumbot reload` 重载：配置项、字体资源、渲染引擎、敏感词库，以及 **Bot 连接**（`bot.type` 与 `bot.<type>` 段变化时重建；未变化则保持连接不断线）。
 
 **必须重启服务端**才生效的改动：
 
 | 改动 | 原因 |
 |---|---|
-| `bot.type` | 机器人连接在启动时建立 |
-| `bot.onebot.address` / `token` | 同上 |
-| `bot.milky.base_url` / `access_token` / `event` | 同上 |
 | `database.mode`（sqlite ↔ mysql） | 数据库连接池在启动时初始化 |
 
-其余配置项都可以热重载。
+`bot.type` 可以在运行期切换（`onebot` ↔ `milky` ↔ `miraimc`），前提是对应的适配器可用：切到 `miraimc` 需要 MiraiMC 已安装；切到 `milky` 首次会下载运行期依赖，回执可能稍慢。
+
+> 装了 MiraiMC 之后再启用 `bot.type: miraimc` 仍需重启一次——MiraiMC 是 `softdepend`，只在启动时探测。
 
 ---
 

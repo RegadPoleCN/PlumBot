@@ -11,7 +11,7 @@ PlumBot 把 Minecraft 服务器和 QQ / IM 群连起来：群消息进游戏、�
 1. **选平台**：Paper/Spigot、Velocity 代理端、Hytale，三选一
 2. **装 jar**：下载对应平台的 jar 放进插件目录（[Paper/Spigot](install-bukkit.md) / [Velocity](install-velocity.md) / [Hytale](install-hytale.md)）
 3. **填 4 个必填项**：`bot.type`、协议端地址（`bot.onebot.address` 或 `bot.milky.base_url`）、`groups`、`admins`（[接入与基础配置](setup.md)）
-4. **重载**：控制台执行 `/plumbot reload`
+4. **重载**：控制台执行 `/plumbot reload`（改 `bot.type` 或 `bot.<type>` 也会顺带重建 Bot 连接，不用重启）
 5. **验证**：在群里发 `/在线人数`，能收到回复就通了
 
 ---

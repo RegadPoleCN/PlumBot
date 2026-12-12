@@ -77,7 +77,7 @@ handle.cancel()
 
 1. `./gradlew dist`，把 `dist/PlumBot-Bukkit.jar`（或 Velocity/Hytale 包）丢进服务端插件目录，重启。
 2. 首启生成 `plugins/PlumBot/{config.yml,messages.yml,datasource.yml}`；每次 `loadConfig()` 都先跑迁移补全再 `YamlConfigurator.createConfig`。
-3. `/plumbot reload`（`plumbot.admin`）= `loadConfig` + debug 重载 + 渲染配置与字体 + 词库异步重载。**不重建 bot 连接、不切数据库** —— 改 `bot`、`database` 段必须重启服务端。
+3. `/plumbot reload`（`plumbot.admin`）= `loadConfig` + debug 重载 + 渲染配置与字体 + 词库异步重载 + **Bot 连接重建**（`BotReloadService`：指纹未变且在线则跳过，变化则预检后重建）。**不切数据库** —— 改 `database.mode` 必须重启服务端。
 4. 诊断：`/plumbot status`、`/plumbot doctor render`、`/plumbot doctor echo`、`/plumbot render install`（装 Chromium 驱动）。
 5. 测试：`./gradlew check`；单模块 `./gradlew :common:test`。
 

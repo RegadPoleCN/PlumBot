@@ -10,7 +10,7 @@
 
 | 入口 | 作用 |
 |---|---|
-| `/plumbot status` | Bot 连接、数据库连接、在线人数 |
+| `/plumbot status` | Bot 类型与状态、最近失败、数据库连接、在线人数 |
 | `/plumbot doctor` | 各子系统自检 |
 | `/plumbot render stats` | 出图成功/降级/失败计数 |
 
@@ -121,6 +121,8 @@ database:
 
 ### 2.1 `/plumbot status` 里 Bot 显示 `未连接`
 
+先看**最近失败**那一行：它记录最近一次 Bot 失败（启动 / 重载 / 配置 / 运行时）、失败的协议类型与原因（单行、最长 200 字符）。多数情况下原因直接写在那里，比如「启动 · 未知的 bot.type: xxx」「运行时 · 握手被拒」；显示 `无` 才说明确实没记录到失败，再往下按适配器排查。
+
 按适配器分两条路。
 
 #### OneBot
@@ -162,7 +164,7 @@ bot:
 | Bukkit | `MiraiMC is not enabled! Please install MiraiMC to use Mirai bot.` |
 | Velocity | `[PlumBot] MiraiMC 插件未加载！若要使用 Mirai bot，请在 Velocity 代理端安装 MiraiMC。插件将保持未激活状态，安装 MiraiMC 并重启代理后恢复。` |
 
-装 MiraiMC 后**必须重启**，`/plumbot reload` 不够——MiraiMC 是 `softdepend`，只在启动时探测。
+装 MiraiMC 后**必须重启一次**——MiraiMC 是 `softdepend`，只在启动时探测，重启之后才能用 `/plumbot reload` 把 `bot.type` 切到 `miraimc`。
 
 还要确认 `bot.miraimc.botId` 是**纯数字**，否则启动时会有：
 

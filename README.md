@@ -112,8 +112,8 @@ admins: ["10001"]         # 可执行管理指令的账号
 
 | 指令 | 作用 |
 |---|---|
-| `/plumbot reload` | 热重载配置、字体资源与敏感词库 |
-| `/plumbot status` | 查看 Bot 与数据库状态 |
+| `/plumbot reload` | 热重载配置、字体资源、敏感词库与 Bot 连接 |
+| `/plumbot status` | 查看 Bot 状态、最近失败、数据库状态与在线人数 |
 | `/plumbot bind query\|add\|remove` | 查询 / 新增 / 删除绑定 |
 | `/plumbot render doctor\|install\|stats\|reset` | 渲染环境诊断、安装 Chromium、计数查看与清零 |
 | `/plumbot doctor echo` | 诊断远程控制台回显通道 |

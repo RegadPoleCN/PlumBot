@@ -55,7 +55,7 @@ graph LR
 
 1. 装载运行库并注册 `RenderLibraryLoader`，让渲染门户在需要时触发 Playwright 下载，而不是在启动期同步落盘。同一处还会把 `MilkyLibraryLoader` 接到平台装载器上（`register(loader, failure)`），使 Milky 的 26 条依赖同样按需下载——只有 `bot.type=milky` 且工厂真正被调用时才会落盘。
 2. 读配置：`ConfigMigrator.completeMissingDefaults` 先补齐缺失键，再由 `YamlConfigurator` 载入 config / datasource / messages，最后 `MessagesBinder` 绑定消息模板。
-3. 注册 Bot 工厂（OneBot 与 Milky 无条件注册，MiraiMC 仅在已启用时注册；`bot.type` 决定实例化哪一个，其余只是并列待命）、发布 `PlumBotAPI`、把 `BotEventDispatcher` 挂到当前插件。
+3. 注册 Bot 工厂（OneBot 与 Milky 无条件注册，MiraiMC 在「插件已安装」时注册——不是「当前类型是 miraimc」时，这样运行期才能切过去；`bot.type` 决定实例化哪一个，其余只是并列待命）、发布 `PlumBotAPI`、把 `BotEventDispatcher` 挂到当前插件。
 4. 进入共享的 `PlumBot.enable()`：`loadConfig` → 调试设施 → `applyRenderConfig` → `loadDatabase` → 异步 `loadBot`。
 5. 装配词库并异步预热，注册平台监听器与 `/plumbot` 命令。
 
@@ -63,7 +63,9 @@ graph LR
 
 各端入口的差异：
 
-- `bukkit`：`onEnable` 里还注册 `ServerListener`、`PluginListener`（以及启用 MiraiMC 时的桥接监听器）与 `/plumbot` 命令；`reloadPlugin` 重读配置、重配门户、异步重载词库，不重建插件实例。
+- `bukkit`：`onEnable` 里还注册 `ServerListener`、`PluginListener`（以及已装 MiraiMC 时的桥接监听器）与 `/plumbot` 命令；`reloadPlugin` 重读配置、重配门户、异步重载词库，不重建插件实例。
+
+Bot 连接的运行期重建走 `BotReloadService`（单飞 → 固化配置指纹 → `BotProvider.reloadBot` → 回主线程回执）。指纹只覆盖 `bot.type` 与 `bot.<type>` 段，改无关配置不会断线；预检（工厂解析、平台支持、必需插件、`create()`）失败保留旧连接，旧连接已停后新连接起不来则明确告知"旧连接已停止"。Mirai 监听器与 Mirai 工厂都按「MiraiMC 是否已装」注册，事件入口再按当前 `bot.type` 守卫，避免 Mirai 事件串进 OneBot/Milky。
 - `velocity`：入口注解声明插件 id，版本号来自构建期生成的 `BuildConstants`，MiraiMC 为可选依赖；重载与关停分别走代理的 reload、shutdown 回调。
 - `hytale`：拆成 `setup()` 与 `start()`，前者只装载依赖与配置，后者才创建 Bot 与门户；`shutdown()` 额外收尾平台调度器。
 

@@ -101,7 +101,7 @@ tasks { shadowJar { archiveBaseName.set("PlumBot-MyPlatform"); archiveVersion.se
 
 1. `loadDependencies()` 装运行期库；`RenderProvider.registerLibraryLoader(dependencyLoader)` 登记加载器；若本端装配 `:adapter:milky`，还要 `MilkyLibraryLoader.register(loader = { dependencyLoader.ensureMilky() }, failure = { dependencyLoader.lastMilkyFailure() })`，否则 `bot.type=milky` 会在创建工厂时抛「Milky 运行期装载器未注册（平台未接线）」。**这一步必须走 `PlumBot` 接口的 `loadDependencies()` override，不要直接调 `dependencyLoader.loadDependencies()`**，否则接线被绕过。
 2. 落地 `dataDirectory`，复制 `datasource.yml`、`config.yml` 默认文件。
-3. `BotProvider.clearFactories()`，再 `BotProvider.registerFactory(...)` 注册本端支持的适配器（Bukkit 是 `OneBotFactory`、`MiraiMCFactory`、`MilkyFactory`）。工厂是并列注册的，`bot.type` 决定实例化哪一个，未配置的类型不会被触碰、也不会触发依赖下载。
+3. `BotProvider.clearFactories()`，再 `BotProvider.registerFactory(...)` 注册本端支持的适配器（Bukkit 是 `OneBotFactory`、`MiraiMCFactory`、`MilkyFactory`）。工厂是并列注册的，`bot.type` 决定实例化哪一个，未配置的类型不会被触碰、也不会触发依赖下载。**可选适配器的注册条件是「依赖插件已装」而不是「当前 `bot.type` 是它」**——否则 `/plumbot reload` 切类型时会找不到工厂；对应监听器也要按当前 `bot.type` 守卫，避免事件串流。
 4. 创建平台上下文与 `PlumBot` 实现，`PlumBotApiProvider.register(apiImpl)` 公开 API，`BotEventDispatcher.attachedPlugin = this`。
 5. 向宿主注册服务（Bukkit 用 `servicesManager.register(...)` 暴露 `BotProvider`、`DatabaseProvider`、`PlumBotAPI`），然后 `enable()`：它依次加载配置、渲染配置、数据库与 Bot 客户端。
 6. 异步 `platformContext.warmUpEcho()`；创建 `FilterThesaurusManager(platformContext)` 挂到 `FilterManagerHolder.manager` 并 `reloadAsync()`。
@@ -112,6 +112,8 @@ tasks { shadowJar { archiveBaseName.set("PlumBot-MyPlatform"); archiveVersion.se
 ### 7. 原生管理指令 `/plumbot`
 
 权限节点 `plumbot.admin`，子指令语义统一在 `:common` 的 `PlumBotCommandHandler`（`reload`、`status`、`bind`、`render`、`doctor`，其中 `doctor` 还有 `render` / `echo`）。平台侧只做三件事：权限判定、Tab 补全、把 `Component` 落成本端可发的文本。参考 `bukkit/.../command/PlumBotCommand.kt`、`velocity/.../command/PlumBotVelocityCommand.kt`。
+
+`CommandHost` 还必须实现 `reloadBot(onComplete)`，实现体固定一行 `BotReloadService.reload(plugin, onComplete = onComplete)`——不要在各端复制线程切换或结果映射。
 
 ## 四、完成前的自检
 
