@@ -22,6 +22,16 @@ interface IBot {
      */
     val state: BotState get() = BotState.INIT
 
+    /**
+     * 最近一次运行期失败的首行摘要；没有失败时为 null。
+     *
+     * 默认返回 null：IBot 是 @StableApi，给默认值可让既有第三方适配器不改一行也能编译。
+     */
+    val lastFailure: String? get() = null
+
+    /** 最近一次运行期失败的时间戳（epoch millis）；没有失败时为 null。 */
+    val lastFailureAt: Long? get() = null
+
     /** 是否**可用**（等价于 `state == BotState.ONLINE`）；默认实现基于 [state]。 */
     fun isOnline(): Boolean = state.isUsable
 

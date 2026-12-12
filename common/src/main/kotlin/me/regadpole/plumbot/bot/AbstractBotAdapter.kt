@@ -51,6 +51,15 @@ abstract class AbstractBotAdapter : IBot {
 
     override var handler: BotHandler? = null
 
+    @Volatile
+    private var lastFailureReason: String? = null
+
+    @Volatile
+    private var lastFailureAtMillis: Long? = null
+
+    override val lastFailure: String? get() = lastFailureReason
+    override val lastFailureAt: Long? get() = lastFailureAtMillis
+
     val groupMemberCache: DefaultGroupMemberCache by lazy { DefaultGroupMemberCache(::fetchMember) }
     private val groupNameCache = DefaultBotCache(::loadGroupName)
 
@@ -294,6 +303,7 @@ abstract class AbstractBotAdapter : IBot {
         message.replace(COLOR_CODE_AMP, "").replace(COLOR_CODE_SECTION, "")
 
     override fun start(): IBot {
+        clearRuntimeFailure()
         transitionTo(BotState.CONNECTING)
         resetLoadAnnouncement()
         handler = DefaultBotHandler(context, this)
@@ -378,6 +388,11 @@ abstract class AbstractBotAdapter : IBot {
 
     /** 状态迁移唯一入口；只在**变化时**记 INFO，避免热路径与状态查询把控制台刷满。 */
     protected fun transitionTo(next: BotState, detail: String? = null) {
+        // 即使已经是 FAILED，重复的 markFailed(新原因) 也必须刷新“最近失败”；
+        // 旧实现只在状态变化时记录，连续失败会一直显示第一次的原因。
+        if (next == BotState.FAILED) {
+            recordRuntimeFailure(detail)
+        }
         var previous = botState.get()
         while (previous != next) {
             if (botState.compareAndSet(previous, next)) {
@@ -397,6 +412,7 @@ abstract class AbstractBotAdapter : IBot {
 
     /** 子类在**确认连接可用**后调用（OneBot 在 WebSocket 就绪、同步适配器在完成初始化后）。 */
     protected fun markOnline() {
+        clearRuntimeFailure()
         transitionTo(BotState.ONLINE)
         // 首次确认在线时才补发 load 广播：连接未就绪时 action() 会抛
         // WebsocketNotConnectedException（2026-10-18 Velocity/Hytale 实测）。
@@ -411,6 +427,23 @@ abstract class AbstractBotAdapter : IBot {
 
     /** 子类在不可恢复的失败时调用（例如凭据无效、依赖缺失）。 */
     protected fun markFailed(reason: String? = null) = transitionTo(BotState.FAILED, reason)
+
+    private fun recordRuntimeFailure(detail: String?) {
+        val message = detail
+            ?.lineSequence()
+            ?.firstOrNull()
+            ?.trim()
+            ?.take(200)
+            ?.ifBlank { "状态变为 FAILED" }
+            ?: "状态变为 FAILED"
+        lastFailureReason = message
+        lastFailureAtMillis = System.currentTimeMillis()
+    }
+
+    private fun clearRuntimeFailure() {
+        lastFailureReason = null
+        lastFailureAtMillis = null
+    }
 
     override fun getGroupName(groupId: String): String {
         val future = groupNameCache.get(groupId)
