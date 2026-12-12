@@ -69,18 +69,22 @@ class StatusCommandService(private val service: BotCommandService) {
      * 引擎预热失败、图片发送失败。数值全为 0 时仍显示一行——"全零"说明没有静默降级；排版见
      * [HealthSummary]（可单测）。
      */
-    private fun healthLine(): String = HealthSummary.line(
-        render = RenderProvider.getOrNull()?.renderHealth() ?: RenderHealth.EMPTY,
-        disabled = HealthCounters.get(HealthKey.RENDER_DISABLED),
-        warmUpFailures = HealthCounters.get(HealthKey.RENDER_FALLBACK),
-        sendFailed = HealthCounters.get(HealthKey.RENDER_SEND_FAILED),
-        filterHits = HealthCounters.get(HealthKey.FILTER_HITS),
-        filterReloadFailures = HealthCounters.get(HealthKey.FILTER_RELOAD_FAILURES),
-        botStarted = HealthCounters.get(HealthKey.BOT_STARTED),
-        botUnloaded = HealthCounters.get(HealthKey.BOT_UNLOADED),
-        // 连接状态要能体现"正在重连"——重连期间消息发不出去，布尔式的"已连接"看不出来
-        botState = (BotProvider.getBot()?.state ?: BotState.INIT).toString(),
-        reconnects = HealthCounters.get(HealthKey.BOT_RECONNECTS),
-        dbInitFailures = HealthCounters.get(HealthKey.DB_INIT_FAILURES)
-    )
+    private fun healthLine(): String {
+        val status = BotProvider.getStatus()
+        return HealthSummary.line(
+            render = RenderProvider.getOrNull()?.renderHealth() ?: RenderHealth.EMPTY,
+            disabled = HealthCounters.get(HealthKey.RENDER_DISABLED),
+            warmUpFailures = HealthCounters.get(HealthKey.RENDER_FALLBACK),
+            sendFailed = HealthCounters.get(HealthKey.RENDER_SEND_FAILED),
+            filterHits = HealthCounters.get(HealthKey.FILTER_HITS),
+            filterReloadFailures = HealthCounters.get(HealthKey.FILTER_RELOAD_FAILURES),
+            botStarted = HealthCounters.get(HealthKey.BOT_STARTED),
+            botUnloaded = HealthCounters.get(HealthKey.BOT_UNLOADED),
+            // 连接状态要能体现"正在重连"——重连期间消息发不出去，布尔式的"已连接"看不出来
+            botState = if (status.type == null) BotState.INIT.name else status.state.name,
+            reconnects = HealthCounters.get(HealthKey.BOT_RECONNECTS),
+            dbInitFailures = HealthCounters.get(HealthKey.DB_INIT_FAILURES),
+            botLastFailure = status.lastFailure?.let { it.source.label + "：" + it.message }
+        )
+    }
 }

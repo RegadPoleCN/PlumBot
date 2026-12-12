@@ -70,6 +70,41 @@ class HealthSummaryTest {
     }
 
     @Test
+    fun `Bot 失败出现在状态之后并按同一上限截断`() {
+        val longReason = "启动：" + "y".repeat(60)
+        val text = HealthSummary.line(
+            render = RenderHealth.EMPTY,
+            disabled = 0,
+            warmUpFailures = 0,
+            sendFailed = 0,
+            filterHits = 0,
+            filterReloadFailures = 0,
+            botStarted = 1,
+            botUnloaded = 0,
+            botState = "FAILED",
+            reconnects = 0,
+            dbInitFailures = 0,
+            botLastFailure = longReason
+        )
+
+        assertTrue(text.contains("· 状态 FAILED · Bot 失败 "), "Bot 失败必须紧跟状态，实际: " + text)
+        // 上限按整段字符数算，前缀"启动："占 3 个字符，因此只保留 45 个 y。
+        assertTrue(text.contains("启动：" + "y".repeat(45) + "…"), "应截断到 48 字符并加省略号: " + text)
+        assertFalse(text.contains("y".repeat(46)), "超出上限的字符不能出现在行里: " + text)
+        assertTrue(
+            text.indexOf("Bot 失败") < text.indexOf("重连"),
+            "Bot 失败应排在重连/数据库之前，保持固定字段顺序: " + text
+        )
+    }
+
+    @Test
+    fun `Bot 失败为 null 时不出现该字段`() {
+        val text = line()
+
+        assertFalse(text.contains("Bot 失败"), "没有 Bot 失败时不该出现该字段: " + text)
+    }
+
+    @Test
     fun `最近失败过长时截断到展示上限`() {
         val longReason = "x".repeat(60)
         val text = line(RenderHealth(lastFailure = longReason))

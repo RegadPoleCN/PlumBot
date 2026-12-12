@@ -7,6 +7,7 @@ import me.regadpole.plumbot.api.BotIds
 import me.regadpole.plumbot.api.platform.LogRateLimiter
 import me.regadpole.plumbot.config.Messages
 import me.regadpole.plumbot.bot.BotProvider
+import me.regadpole.plumbot.bot.BotReloadResult
 import me.regadpole.plumbot.database.DatabaseProvider
 import me.regadpole.plumbot.internal.HealthCounters
 import me.regadpole.plumbot.internal.PlayerNameRules
@@ -27,6 +28,9 @@ interface CommandHost {
 
     /** 平台自己的热重载入口（配置/字体/敏感词库）。失败直接抛异常，由处理器转成错误消息。 */
     fun reloadPlugin()
+
+    /** 请求 Bot 热重载；结果通过 [onComplete] 异步回传（实现方保证回到平台主线程）。 */
+    fun reloadBot(onComplete: (BotReloadResult) -> Unit)
 
     fun onlinePlayerCount(): Int
 
@@ -80,22 +84,72 @@ class PlumBotCommandHandler(
     }
 
     private fun reload(output: CommandOutput) {
+        // 配置/字体/词库是同步的，先做完再启动异步 Bot 重载；前者失败时不再动 Bot。
         try {
             LogRateLimiter.reset()
             host.reloadPlugin()
-            output.send(success("[PlumBot] 配置文件、字体资源与敏感词库已成功重载！"))
         } catch (e: Exception) {
-            output.send(error("[PlumBot] 重载失败: ${e.message}"))
+            output.send(error("[PlumBot] 重载失败: " + e.message))
+            return
+        }
+
+        var replied = false
+        try {
+            host.reloadBot { result ->
+                replied = true
+                output.send(
+                    when (result) {
+                        is BotReloadResult.Unchanged ->
+                            success(
+                                "[PlumBot] 配置已重载；Bot 连接未变化（" +
+                                    result.type + "）。"
+                            )
+
+                        is BotReloadResult.Reloaded ->
+                            success(
+                                "[PlumBot] 配置已重载；Bot 已重新加载（" +
+                                    (result.previousType ?: "无") + " → " +
+                                    result.type + "），连接状态请用 /plumbot status 查看。"
+                            )
+
+                        is BotReloadResult.Failed -> {
+                            val suffix = when {
+                                result.previousType == null -> "（当前无可用 Bot）"
+                                result.previousKept -> "（旧连接保留）"
+                                else -> "（旧连接已停止）"
+                            }
+                            error(
+                                "[PlumBot] 配置已重载，但 Bot 重载失败" +
+                                    suffix + "：" + result.message
+                            )
+                        }
+                    }
+                )
+            }
+        } catch (t: Throwable) {
+            // 回调已经先发出回执时不再追加第二条；只有「同步抛异常且尚未回调」才兜底。
+            if (!replied) {
+                output.send(error("[PlumBot] Bot 重载失败: " + (t.message ?: t.javaClass.simpleName)))
+            }
         }
     }
 
     private fun status(output: CommandOutput) {
-        val bot = BotProvider.getBot()
-        val botType = bot?.metadata?.displayName ?: "未连接"
+        val status = BotProvider.getStatus()
+        val botType = when {
+            status.displayName != null && status.type != null -> "${status.displayName} (${status.type})"
+            status.type != null -> status.type
+            status.lastFailure != null -> "未连接（${status.lastFailure.type}）"
+            else -> "未连接"
+        }
+        val botState = if (status.type == null) "未连接" else status.state.name
+        val lastFailure = status.lastFailure?.let { "${it.source.label} · ${it.message}" } ?: "无"
         val dbStatus = if (DatabaseProvider.getDatabase() != null) "已连接" else "未连接"
 
         output.send(Component.text("===== [${host.displayName} 运行状态] =====", NamedTextColor.AQUA))
         output.send(labelValue("Bot 类型: ", botType))
+        output.send(labelValue("Bot 状态: ", botState))
+        output.send(labelValue("最近失败: ", lastFailure))
         output.send(labelValue("数据库状态: ", dbStatus))
         output.send(labelValue("在线玩家数: ", host.onlinePlayerCount().toString()))
     }
@@ -367,7 +421,7 @@ class PlumBotCommandHandler(
 
     private fun sendHelp(output: CommandOutput) {
         output.send(Component.text("===== [PlumBot 指令帮助] =====", NamedTextColor.AQUA))
-        output.send(helpLine("/plumbot reload", "热重载插件配置、字体资源与敏感词库"))
+        output.send(helpLine("/plumbot reload", "热重载插件配置、字体资源、敏感词库与 Bot 连接"))
         output.send(helpLine("/plumbot status", "查看当前 Bot 与数据库状态"))
         output.send(helpLine("/plumbot bind query <玩家名|user:账号>", "查询白名单绑定"))
         output.send(helpLine("/plumbot bind add <账号> <玩家名>", "管理员强制绑定"))

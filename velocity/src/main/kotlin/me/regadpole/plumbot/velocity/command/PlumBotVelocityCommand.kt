@@ -4,6 +4,8 @@
 package me.regadpole.plumbot.velocity.command
 
 import com.velocitypowered.api.command.SimpleCommand
+import me.regadpole.plumbot.bot.BotReloadResult
+import me.regadpole.plumbot.bot.BotReloadService
 import me.regadpole.plumbot.command.CommandHost
 import me.regadpole.plumbot.command.CommandOutput
 import me.regadpole.plumbot.command.PlumBotCommandHandler
@@ -20,6 +22,8 @@ class PlumBotVelocityCommand(private val plugin: PlumBotVelocity) : SimpleComman
     private val handler = PlumBotCommandHandler(object : CommandHost {
         override val displayName: String = "PlumBot Velocity"
         override fun reloadPlugin() = plugin.reloadPlugin()
+        override fun reloadBot(onComplete: (BotReloadResult) -> Unit) =
+            BotReloadService.reload(plugin, onComplete = onComplete)
         override fun onlinePlayerCount(): Int = plugin.listPlayers().size
         override fun kickPlayer(playerName: String) = plugin.kickPlayer(playerName)
     }, RenderCommandService(plugin.platform), { plugin.platform.echoDiagnostics() })

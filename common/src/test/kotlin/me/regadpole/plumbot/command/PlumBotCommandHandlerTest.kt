@@ -3,8 +3,15 @@
 
 package me.regadpole.plumbot.command
 
+import me.regadpole.plumbot.bot.BotFailureSource
+import me.regadpole.plumbot.bot.BotProvider
+import me.regadpole.plumbot.bot.BotReloadResult
+import me.regadpole.plumbot.testing.FakeBot
+import me.regadpole.plumbot.testing.FakeBotFactory
+import me.regadpole.plumbot.testing.FakePlatformContext
 import me.regadpole.plumbot.utils.toPlainText
 import net.kyori.adventure.text.Component
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -31,8 +38,12 @@ class PlumBotCommandHandlerTest {
 
     private class FakeHost(
         private val reloadError: Exception? = null,
+        private val botResult: BotReloadResult = BotReloadResult.Unchanged("onebot"),
+        private val throwBeforeCallback: Throwable? = null,
+        private val throwAfterCallback: Throwable? = null,
     ) : CommandHost {
         var reloadCount = 0
+        var reloadBotCount = 0
         var kickedPlayer: String? = null
         var playerCount = 3
 
@@ -43,11 +54,24 @@ class PlumBotCommandHandlerTest {
             reloadError?.let { throw it }
         }
 
+        override fun reloadBot(onComplete: (BotReloadResult) -> Unit) {
+            reloadBotCount++
+            throwBeforeCallback?.let { throw it }
+            onComplete(botResult)
+            throwAfterCallback?.let { throw it }
+        }
+
         override fun onlinePlayerCount(): Int = playerCount
 
         override fun kickPlayer(playerName: String) {
             kickedPlayer = playerName
         }
+    }
+
+    @AfterTest
+    fun cleanup() {
+        BotProvider.unloadBot()
+        BotProvider.clearFactories()
     }
 
     private fun run(host: CommandHost, vararg args: String): RecordingOutput {
@@ -68,22 +92,68 @@ class PlumBotCommandHandlerTest {
         assertTrue(text.contains("/plumbot doctor echo"), text)
         assertTrue(text.contains("/plumbot render stats"), text)
         assertTrue(text.contains("/plumbot render reset"), text)
+        assertTrue(text.contains("敏感词库与 Bot 连接"), text)
         assertEquals(11, output.plain().size, "帮助应为 1 行标题 + 10 行指令")
     }
 
     @Test
-    fun `reload reports success through the host`() {
-        val host = FakeHost()
+    fun `reload reports unchanged result through the host`() {
+        val host = FakeHost(botResult = BotReloadResult.Unchanged("onebot"))
         val output = run(host, "reload")
         assertEquals(1, host.reloadCount)
-        assertTrue(output.joined().contains("成功重载"), output.joined())
+        assertEquals(1, host.reloadBotCount)
+        assertTrue(output.joined().contains("Bot 连接未变化（onebot）"), output.joined())
     }
 
     @Test
-    fun `reload failure becomes an error message instead of an exception`() {
+    fun `reload reports switched bot with previous and current type`() {
+        val host = FakeHost(botResult = BotReloadResult.Reloaded("onebot", "milky"))
+        val output = run(host, "reload")
+        val text = output.joined()
+        assertTrue(text.contains("onebot → milky"), text)
+    }
+
+    @Test
+    fun `reload failure keeps old connection message when previous was kept`() {
+        val host = FakeHost(
+            botResult = BotReloadResult.Failed("milky", "连接失败", previousKept = true, previousType = "onebot")
+        )
+        val output = run(host, "reload")
+        assertTrue(output.joined().contains("旧连接保留"), output.joined())
+    }
+
+    @Test
+    fun `reload failure reports no available bot when there was no previous bot`() {
+        val host = FakeHost(
+            botResult = BotReloadResult.Failed("milky", "连接失败", previousKept = true, previousType = null)
+        )
+        val output = run(host, "reload")
+        assertTrue(output.joined().contains("当前无可用 Bot"), output.joined())
+    }
+
+    @Test
+    fun `reload failure reports old connection stopped when replacement failed after stop`() {
+        val host = FakeHost(
+            botResult = BotReloadResult.Failed("milky", "启动失败", previousKept = false, previousType = "onebot")
+        )
+        val output = run(host, "reload")
+        assertTrue(output.joined().contains("旧连接已停止"), output.joined())
+    }
+
+    @Test
+    fun `reload plugin failure does not start bot reload`() {
         val host = FakeHost(reloadError = IllegalStateException("boom"))
         val output = run(host, "reload")
         assertTrue(output.joined().contains("重载失败: boom"), output.joined())
+        assertEquals(0, host.reloadBotCount)
+    }
+
+    @Test
+    fun `callback throwing after reply does not emit a second message`() {
+        val host = FakeHost(throwAfterCallback = IllegalStateException("late boom"))
+        val output = run(host, "reload")
+        assertEquals(1, output.plain().size, output.joined())
+        assertTrue(output.joined().contains("Bot 连接未变化"), output.joined())
     }
 
     @Test
@@ -92,6 +162,40 @@ class PlumBotCommandHandlerTest {
         val text = output.joined()
         assertTrue(text.contains("[PlumBot Test 运行状态]"), text)
         assertTrue(text.contains("在线玩家数: 3"), text)
+    }
+
+    @Test
+    fun `status shows online bot without failure`() {
+        val context = FakePlatformContext()
+        val bot = FakeBot(context, type = "fake")
+        BotProvider.registerFactory(FakeBotFactory(bot))
+        BotProvider.loadBot(context, "fake", "fp")
+
+        val text = run(FakeHost(), "status").joined()
+        assertTrue(text.contains("Bot 状态: ONLINE"), text)
+        assertTrue(text.contains("最近失败: 无"), text)
+    }
+
+    @Test
+    fun `status shows startup failure when no bot is connected`() {
+        BotProvider.recordFailure(BotFailureSource.STARTUP, "onebot", "连接被拒绝")
+        val text = run(FakeHost(), "status").joined()
+        assertTrue(text.contains("Bot 类型: 未连接（onebot）"), text)
+        assertTrue(text.contains("Bot 状态: 未连接"), text)
+        assertTrue(text.contains("最近失败: 启动 · 连接被拒绝"), text)
+    }
+
+    @Test
+    fun `status shows runtime failure together with online state`() {
+        val context = FakePlatformContext()
+        val bot = FakeBot(context, type = "fake")
+        BotProvider.registerFactory(FakeBotFactory(bot))
+        BotProvider.loadBot(context, "fake", "fp")
+        BotProvider.recordFailure(BotFailureSource.RELOAD, "fake", "重载失败")
+
+        val text = run(FakeHost(), "status").joined()
+        assertTrue(text.contains("Bot 状态: ONLINE"), text)
+        assertTrue(text.contains("最近失败: 重载 · 重载失败"), text)
     }
 
     @Test

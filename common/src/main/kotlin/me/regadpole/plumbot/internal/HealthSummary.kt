@@ -33,7 +33,8 @@ internal object HealthSummary {
         botUnloaded: Long,
         botState: String,
         reconnects: Long,
-        dbInitFailures: Long
+        dbInitFailures: Long,
+        botLastFailure: String? = null
     ): String = buildString {
         append("渲染 出图 ").append(render.emitted)
         append(" / 降级 ").append(render.degraded)
@@ -48,6 +49,10 @@ internal object HealthSummary {
         append(" · 词库失败 ").append(filterReloadFailures)
         append(" · Bot 启停 ").append(botStarted).append('/').append(botUnloaded)
         append(" · 状态 ").append(botState)
+        botLastFailure?.let { failure ->
+            append(" · Bot 失败 ")
+            append(if (failure.length <= LAST_FAILURE_SHOWN_CHARS) failure else failure.take(LAST_FAILURE_SHOWN_CHARS) + "…")
+        }
         append(" · 重连 ").append(reconnects).append(" 次")
         append(" · 数据库失败 ").append(dbInitFailures)
         render.lastFailure?.let { failure ->

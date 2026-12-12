@@ -6,6 +6,8 @@ package me.regadpole.plumbot.hytale.command
 import com.hypixel.hytale.server.core.Message
 import com.hypixel.hytale.server.core.command.system.AbstractCommand
 import com.hypixel.hytale.server.core.command.system.CommandContext
+import me.regadpole.plumbot.bot.BotReloadResult
+import me.regadpole.plumbot.bot.BotReloadService
 import me.regadpole.plumbot.command.CommandHost
 import me.regadpole.plumbot.command.CommandOutput
 import me.regadpole.plumbot.command.PlumBotCommandHandler
@@ -25,6 +27,8 @@ class HytalePlumBotCommand(private val plugin: PlumBotHytale) :
     private val handler = PlumBotCommandHandler(object : CommandHost {
         override val displayName: String = "PlumBot Hytale"
         override fun reloadPlugin() = plugin.reloadPlugin()
+        override fun reloadBot(onComplete: (BotReloadResult) -> Unit) =
+            BotReloadService.reload(plugin, onComplete = onComplete)
         override fun onlinePlayerCount(): Int = plugin.listPlayers().size
         override fun kickPlayer(playerName: String) = plugin.kickPlayer(playerName)
     }, RenderCommandService(plugin.platform), { plugin.platform.echoDiagnostics() })

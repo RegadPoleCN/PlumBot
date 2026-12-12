@@ -3,6 +3,8 @@
 
 package me.regadpole.plumbot.bukkit.command
 
+import me.regadpole.plumbot.bot.BotReloadResult
+import me.regadpole.plumbot.bot.BotReloadService
 import me.regadpole.plumbot.bukkit.PlumBotBukkit
 import me.regadpole.plumbot.command.CommandHost
 import me.regadpole.plumbot.command.CommandOutput
@@ -24,6 +26,8 @@ class PlumBotCommand(private val plugin: PlumBotBukkit) : CommandExecutor, TabCo
     private val handler = PlumBotCommandHandler(object : CommandHost {
         override val displayName: String = "PlumBot"
         override fun reloadPlugin() = plugin.reloadPlugin()
+        override fun reloadBot(onComplete: (BotReloadResult) -> Unit) =
+            BotReloadService.reload(plugin, onComplete = onComplete)
         override fun onlinePlayerCount(): Int = plugin.listPlayers().size
         override fun kickPlayer(playerName: String) = plugin.kickPlayer(playerName)
     }, RenderCommandService(plugin.platform), { plugin.platform.echoDiagnostics() })

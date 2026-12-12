@@ -28,6 +28,7 @@ class PlumBotCommandHandlerBindIdTest {
     private class FakeHost : CommandHost {
         override val displayName: String = "PlumBot Test"
         override fun reloadPlugin() {}
+        override fun reloadBot(onComplete: (me.regadpole.plumbot.bot.BotReloadResult) -> Unit) {}
         override fun onlinePlayerCount(): Int = 0
         override fun kickPlayer(playerName: String) {}
     }

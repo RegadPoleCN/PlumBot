@@ -9,7 +9,9 @@ import me.regadpole.plumbot.config.BotIdGuard
 import me.regadpole.plumbot.config.MessagesBinder
 import me.regadpole.plumbot.config.RenderTextStyleReader
 import me.regadpole.plumbot.config.YamlConfigurator
+import me.regadpole.plumbot.bot.BotConfigSnapshot
 import me.regadpole.plumbot.bot.BotProvider
+import me.regadpole.plumbot.bot.BotReloadService
 import me.regadpole.plumbot.database.DatabaseProvider
 import me.regadpole.plumbot.database.MySQL
 import me.regadpole.plumbot.database.SQLite
@@ -95,8 +97,13 @@ interface PlumBot {
     }
 
     fun loadBot() {
+        // 新一次插件启动（含禁用后再启用）必须清理上一个实例可能遗留的重载单飞标志；
+        // 热重载路径不经过这里，因此不会误清正在执行的重载。
+        BotReloadService.reset()
+        val type = config.getString("bot", "type")
+        val fingerprint = runCatching { BotConfigSnapshot.fingerprint(config) }.getOrNull()
         TaskProviderImpl.submitAsync {
-            BotProvider.loadBot(platform, config.getString("bot", "type"))
+            BotProvider.loadBot(platform, type, fingerprint)
         }
     }
 
