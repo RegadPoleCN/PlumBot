@@ -232,6 +232,7 @@ admins: ["10001"]         # 可执行管理指令的账号
 | [playwright.md](coding-docs/playwright.md) | Playwright 安装、离线部署与错误码 |
 | [adding-platform.md](coding-docs/adding-platform.md) | 接入新的宿主平台 |
 | [extension-guide.md](coding-docs/extension-guide.md) | 附属插件与外部扩展 |
+| [bot-ui.md](coding-docs/bot-ui.md) | 结构化消息、按钮交互与指令目录（实验性） |
 | [internal-dev.md](coding-docs/internal-dev.md) | 核心开发约定与不变量 |
 | [build-and-release.md](coding-docs/build-and-release.md) | 构建、校验与发布流程 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 贡献流程与提交规范 |

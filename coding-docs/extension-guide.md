@@ -1,8 +1,8 @@
 # PlumBot 附属插件与外部扩展开发手册
 
-本文面向三种需求：在自己的插件里调用 PlumBot 的群互通能力、订阅 Bot 事件、实现第三方 Bot 适配器。
+本文面向四类需求：在自己的插件里调用 PlumBot 的群互通能力、订阅 Bot 事件、发送结构化消息与按钮、实现第三方 Bot 适配器。
 
-文中示例都有**可编译版本**：[`common/src/test/kotlin/me/regadpole/plumbot/docs/ExtensionGuideSnippets.kt`](../common/src/test/kotlin/me/regadpole/plumbot/docs/ExtensionGuideSnippets.kt)。该文件随 `./gradlew :common:compileTestKotlin` 编译，API 改名或改签名会先让它编译失败。以它为准，本文只解释用法。
+文中示例都有**可编译版本**：[`common/src/test/kotlin/me/regadpole/plumbot/docs/ExtensionGuideSnippets.kt`](../common/src/test/kotlin/me/regadpole/plumbot/docs/ExtensionGuideSnippets.kt)（含 Bot UI 入口与按钮示例）。该文件随 `./gradlew :common:compileTestKotlin` 编译，API 改名或改签名会先让它编译失败。以它为准，本文只解释用法。
 
 ## 一、依赖接入
 
@@ -87,7 +87,70 @@ handle.close() // 可选，close() 幂等
 
 注销有两条路径：自己的 `close()`，以及宿主插件 disable 时 Bukkit 的 `PluginDisableEvent`（[`bukkit/.../listener/PluginListener.kt`](../bukkit/src/main/kotlin/me/regadpole/plumbot/bukkit/listener/PluginListener.kt) 调 `BotEventDispatcher.unregisterAllFor(plugin)` 与 `api.extensionRegistry.unregisterAllFor(plugin)`）。重载频繁的场景两条都要在。
 
-## 五、自定义 Bot 适配器
+## 五、Bot UI（实验性）
+
+`PlumBotAPI` 的发送方法适合纯文本、图片和旧 adapter；需要标题、字段、按钮、一次性授权或统一指令目录时，用 `@ExperimentalApi` 的 Bot UI。完整契约、降级规则和迁移说明见 [Bot UI 开发手册](bot-ui.md)，这里只给最小闭环。
+
+```kotlin
+@OptIn(ExperimentalApi::class)
+class MyPlugin : JavaPlugin() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var ui: BotUi
+
+    private val pluginHandle = object : Plugin {
+        override val name: String get() = this@MyPlugin.name
+        override val version: String get() = this@MyPlugin.description.version
+        override val isEnabled: Boolean get() = this@MyPlugin.isEnabled
+    }
+
+    override fun onEnable() {
+        ui = PlumBotApiProvider.getBotUi(pluginHandle)
+
+        ui.registerAction(
+            ActionSpec(
+                actionId = ActionId("approve"),
+                usage = ActionUsage.ONE_SHOT,
+                binding = ActionBinding.REQUESTER_ONLY,
+                access = CommandAccess.BOT_ADMIN
+            )
+        )
+
+        ui.registerCommand(
+            CommandSpec(
+                id = CommandId(pluginHandle.name.lowercase(Locale.ROOT) + ":ping"),
+                displayName = "延迟检测",
+                triggers = listOf("ping"),
+                argumentMode = CommandArgumentMode.NONE
+            ) { invocation ->
+                invocation.respond(UiMessage(elements = listOf(UiElement.Text("pong"))))
+            }
+        )
+
+        ui.subscribeInteractions { event ->
+            if (event.actionId == ActionId("approve")) {
+                scope.launch {
+                    event.context.respond(UiMessage(elements = listOf(UiElement.Text("已处理"))))
+                }
+            }
+        }
+    }
+
+    override fun onDisable() {
+        scope.cancel()
+    }
+}
+```
+
+要点：
+
+- `getBotUi(plugin)` 返回绑定当前插件代际的 facade。插件停用/重载后旧 facade 抛 `UiInteractionClosedException`，重新启用要在 `onEnable` 重新获取；注册/订阅返回的句柄可主动 `close()`，生命周期也会统一关闭。
+- 发送目标 `ConversationRef` 只能来自 `CommandInvocation.target` 或 `UiInteractionEvent.target`，插件不能构造；主动给任意群发纯文本仍用 `PlumBotAPI.sendGroupMessage`。
+- 发送前看 `ui.capabilities(target)`；平台不支持时核心降级并返回 `DEGRADED`，无法保持语义时抛 `UiUnsupportedException`/`UiValidationException`，不要静默丢掉按钮或字段。
+- 回调按钮要求动作已注册且平台有回调能力；QQ 官方 adapter 需要 `bot.qqofficial.keyboard_enabled=true` 且平台审核通过，v1 没有原生指令面。
+- `ActionSpec.revision` 在 payload 结构/语义变化时递增；`ONE_SHOT` 跨重启至多消费一次，`respond` 成功后追加消息用 `followUp`。
+- `eventId` 只用于核心去重，不是业务幂等键；业务状态仍要自己保证。
+
+## 六、自定义 Bot 适配器
 
 只有接入新协议（KOOK、Telegram、Discord 等）才需要，三步。
 
@@ -111,14 +174,14 @@ object MyBotFactory : BotFactory {
 
 **3. 注册**：`val ok = api.extensionRegistry.registerExternalFactory(MyBotFactory, pluginHandle)`。成功返回 `true`；type 与已注册者（含内置的 `onebot`、`miraimc`、`milky`）冲突时**抛 `AdapterRegistrationException`**，不是返回 `false`，用 `runCatching` 包住。注册后把 `config.yml` 的 `bot.type` 改成 `my-bot`，重启或 `/plumbot reload` 生效。
 
-## 六、单元测试
+## 七、单元测试
 
 `PlumBotAPI` 是纯接口，不必起服务端，`mockk` 之后注入全局实例即可（`PlumBotApiProvider.register(mockk<PlumBotAPI>(relaxed = true))`，测试后 `PlumBotApiProvider.unregister()`）。`suspend` 方法用 `runTest` 驱动（`kotlinx-coroutines-test`），校验用 `coVerify`。
 
-## 七、排障三点
+## 八、排障三点
 
 1. **`NoSuchMethodError` / `NoClassDefFoundError`**：编译用的 api jar 与服务器上的 PlumBot 不是同一构建产物。换成当前的 `dist/` jar 重新编译，不要留着旧的缓存依赖。
 2. **能力缺失、调用没反应**：先确认 Bot 在线（`currentBotId`）与账号在群里的权限（`isGroupAdmin`、`getGroupMemberInfo`）。`BotCapability` 只声明适配器支持什么，不代表运行期一定可用。`isBotConnected` 已废弃，不要用它判断。
 3. **加载顺序**：`depend: [PlumBot]` 保证 PlumBot 先 enable，`get()` 可直接用；`softdepend` 时先用 `getInstanceOrNull()` 判空，PlumBot 未启用或已卸载都能安全跳过。
 
-相关文档：[`adding-platform.md`](adding-platform.md)（接入新宿主平台）、[`internal-dev.md`](internal-dev.md)（内部实现流程）。
+相关文档：[`bot-ui.md`](bot-ui.md)（结构化消息、按钮与指令目录）、[`adding-platform.md`](adding-platform.md)（接入新宿主平台）、[`internal-dev.md`](internal-dev.md)（内部实现流程）。

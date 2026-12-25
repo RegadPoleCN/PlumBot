@@ -4,13 +4,35 @@
 package me.regadpole.plumbot.docs
 
 import me.regadpole.plumbot.api.ListenerHandle
+import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.PlumBotAPI
 import me.regadpole.plumbot.api.PlumBotApiProvider
+import me.regadpole.plumbot.api.Plugin
 import me.regadpole.plumbot.api.bot.BotCapability
 import me.regadpole.plumbot.api.platform.PlatformContext
 import me.regadpole.plumbot.api.platform.PlatformTaskHandle
+import me.regadpole.plumbot.api.ui.ActionBinding
+import me.regadpole.plumbot.api.ui.ActionId
+import me.regadpole.plumbot.api.ui.ActionRegistration
+import me.regadpole.plumbot.api.ui.ActionSpec
+import me.regadpole.plumbot.api.ui.ActionUsage
+import me.regadpole.plumbot.api.ui.ActorRef
+import me.regadpole.plumbot.api.ui.BotUi
+import me.regadpole.plumbot.api.ui.CommandAccess
+import me.regadpole.plumbot.api.ui.CommandArgumentMode
+import me.regadpole.plumbot.api.ui.CommandId
+import me.regadpole.plumbot.api.ui.CommandRegistration
+import me.regadpole.plumbot.api.ui.CommandSpec
+import me.regadpole.plumbot.api.ui.ConversationRef
+import me.regadpole.plumbot.api.ui.Field
+import me.regadpole.plumbot.api.ui.SendResult
+import me.regadpole.plumbot.api.ui.UiElement
+import me.regadpole.plumbot.api.ui.UiMessage
 import me.regadpole.plumbot.bot.BotEventDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import java.util.UUID
+import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -57,4 +79,59 @@ object ExtensionGuideSnippets {
     /** `Duration` 是 **`kotlin.time.Duration`**（`2.seconds`），不是 `java.time.Duration` —— 传错编译期即失败。 */
     fun runLater(context: PlatformContext, body: () -> Unit): PlatformTaskHandle =
         context.scheduler.runLater(2.seconds, body)
+
+    /** ⑥ Bot UI：facade 绑定插件代际，重新启用要重新获取。 */
+    @OptIn(ExperimentalApi::class)
+    fun botUi(plugin: Plugin): BotUi = PlumBotApiProvider.getBotUi(plugin)
+
+    /** ⑦ Bot UI 指令：id 必须是插件名小写 + 本地 ID。 */
+    @OptIn(ExperimentalApi::class)
+    fun registerPingCommand(ui: BotUi, plugin: Plugin): CommandRegistration =
+        ui.registerCommand(
+            CommandSpec(
+                id = CommandId(plugin.name.lowercase(Locale.ROOT) + ":ping"),
+                displayName = "延迟检测",
+                triggers = listOf("ping"),
+                access = CommandAccess.EVERYONE,
+                argumentMode = CommandArgumentMode.NONE,
+                caseInsensitive = true,
+            ) { invocation ->
+                invocation.respond(UiMessage(elements = listOf(UiElement.Text("pong"))))
+            },
+        )
+
+    /** ⑧ Bot UI 动作：注册后才可发送回调按钮。 */
+    @OptIn(ExperimentalApi::class)
+    fun registerApproveAction(ui: BotUi): ActionRegistration =
+        ui.registerAction(
+            ActionSpec(
+                actionId = ActionId("approve"),
+                usage = ActionUsage.ONE_SHOT,
+                binding = ActionBinding.REQUESTER_ONLY,
+                access = CommandAccess.BOT_ADMIN,
+                revision = 1,
+            ),
+        )
+
+    /** ⑨ 按钮订阅：handler 非 suspend，耗时/挂起操作自行切协程。 */
+    @OptIn(ExperimentalApi::class)
+    fun subscribeApprovals(ui: BotUi, scope: CoroutineScope): ListenerHandle =
+        ui.subscribeInteractions { event ->
+            if (event.actionId == ActionId("approve")) {
+                scope.launch {
+                    event.context.respond(UiMessage(elements = listOf(UiElement.Text("已处理"))))
+                }
+            }
+        }
+
+    /** ⑩ 按能力选择字段或纯文本；helper 只演示签名，真实发送需从指令/交互上下文取 ref。 */
+    @OptIn(ExperimentalApi::class)
+    suspend fun sendStatus(ui: BotUi, target: ConversationRef, requester: ActorRef?): SendResult {
+        val message = if (ui.capabilities(target).fields) {
+            UiMessage(title = "状态", elements = listOf(UiElement.Fields(listOf(Field("TPS", "20.0")))))
+        } else {
+            UiMessage(elements = listOf(UiElement.Text("状态：TPS 20.0")))
+        }
+        return if (requester == null) ui.send(target, message) else ui.send(target, message, requester)
+    }
 }
