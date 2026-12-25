@@ -8,6 +8,7 @@ package me.regadpole.plumbot.api
  * 未注册或已 [unregister] 时 [get] 抛 [IllegalStateException]。
  */
 @PublicApi
+@OptIn(ExperimentalApi::class)
 object PlumBotApiProvider {
 
     @Volatile
@@ -23,7 +24,30 @@ object PlumBotApiProvider {
         instance = api
     }
 
+    @Volatile
+    private var botUiResolver: ((Plugin) -> me.regadpole.plumbot.api.ui.BotUi?)? = null
+
+    @ExperimentalApi
+    @JvmStatic
+    fun getBotUi(plugin: Plugin): me.regadpole.plumbot.api.ui.BotUi =
+        botUiResolver?.invoke(plugin) ?: error("BotUi 尚未初始化！请确保 PlumBot 已正确加载且处于已启用状态。")
+
+    @ExperimentalApi
+    @JvmStatic
+    fun getBotUiOrNull(plugin: Plugin): me.regadpole.plumbot.api.ui.BotUi? = botUiResolver?.invoke(plugin)
+
+    @ExperimentalApi
+    fun registerBotUi(resolver: (Plugin) -> me.regadpole.plumbot.api.ui.BotUi?) {
+        botUiResolver = resolver
+    }
+
+    @ExperimentalApi
+    fun unregisterBotUi() {
+        botUiResolver = null
+    }
+
     fun unregister() {
         instance = null
+        botUiResolver = null
     }
 }
