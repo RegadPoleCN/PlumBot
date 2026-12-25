@@ -68,6 +68,9 @@ internal class CommandCatalogImpl(
 
     internal fun findSpec(id: CommandId): CommandSpec? = snapshot.byId[id.value]?.spec
 
+    /** Raw specs for in-module projections (name/description fields that CommandDescriptor omits). */
+    internal fun allSpecs(): List<CommandSpec> = snapshot.ordered.map { it.spec }
+
     internal fun ownerKeyOf(id: CommandId): String? = snapshot.byId[id.value]?.ownerKey
 
     internal fun isActive(token: Long): Boolean = snapshot.ordered.any { it.token == token }

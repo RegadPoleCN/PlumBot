@@ -45,7 +45,9 @@ class BotCommandService(
      */
     private val portalSupplier: () -> RenderPortal? = { RenderProvider.getOrNull() },
     /** 出图协程的调度器；测试用 Unconfined 让 launch 同步执行，避免靠 sleep 等待。 */
-    renderDispatcher: CoroutineDispatcher = Dispatchers.IO
+    renderDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** 命令回复出口：旧 lane 为 LegacyReplySink，目录路径由 BotUi 运行时注入。 */
+    private val replySink: ReplySink = LegacyReplySink(bot)
 ) {
     /**
      * 配置读取入口。**必须是 getter，不能缓存成 val**：`/plumbot reload` 会替换
@@ -177,12 +179,12 @@ class BotCommandService(
     fun ensureTargetInGroup(groupId: String, targetUserId: String): Boolean {
         if (!config.getBoolean("feature", "bind", "require_in_group")) return true
 
-        if (!bot.metadata.capabilities.contains(BotCapability.GROUP_MEMBER_CHECK)) {
+        if (!replySink.hasCapability(BotCapability.GROUP_MEMBER_CHECK)) {
             if (!warnedNoMemberCheck) {
                 warnedNoMemberCheck = true
                 context.log(
                     LogLevel.WARN,
-                    "[PlumBot-Bind] 已开启 require_in_group，但适配器 ${bot.metadata.type} " +
+                    "[PlumBot-Bind] 已开启 require_in_group，但适配器 ${replySink.adapterType} " +
                         "未声明 GROUP_MEMBER_CHECK 能力，无法校验成员身份 —— 本次及后续绑定将**直接放行**。"
                 )
             }
@@ -283,21 +285,21 @@ class BotCommandService(
         fallbackText: String,
         pic: Boolean
     ): RenderPortal? {
-        bot.requireCapability(BotCapability.GROUP_MESSAGE_SEND)
+        replySink.requireCapability(BotCapability.GROUP_MESSAGE_SEND)
 
         val portal = if (pic) portalSupplier() else null
         if (portal == null) {
             // 与事件派发路径对齐：没有门户 = 配置/平台关闭，计入 RENDER_DISABLED，
             // 否则命令回复长期降级为文本而状态卡上一切正常。
             HealthCounters.increment(HealthCounters.Key.RENDER_DISABLED)
-            bot.sendMsg(true, groupId, fallbackText, false)
+            replySink.sendGroupText(groupId, fallbackText, false)
             return null
         }
         // 计数放在这里而不是门户内部：门户对 Unavailable 不计数，否则统计里的"配置关闭"恒为 0。
         if (!portal.isImageEnabled(route.route)) {
             HealthCounters.increment(HealthCounters.Key.RENDER_DISABLED)
             noticeImageDisabled(route)
-            bot.sendMsg(true, groupId, fallbackText, false)
+            replySink.sendGroupText(groupId, fallbackText, false)
             return null
         }
         // 命令回复是纯命令操作服务器时唯一的出图入口，必须预热：否则首次出图会因
@@ -306,7 +308,7 @@ class BotCommandService(
             HealthCounters.increment(HealthCounters.Key.RENDER_FALLBACK)
             // 引擎确认"完全没有出图能力"时不能静默降级，否则"渲染开关失灵"无从排查。
             noticeRenderUnavailable()
-            bot.sendMsg(true, groupId, fallbackText, false)
+            replySink.sendGroupText(groupId, fallbackText, false)
             return null
         }
         return portal
@@ -345,19 +347,19 @@ class BotCommandService(
                 LogLevel.DEBUG,
                 "[PlumBot-Render] 渲染未产出图片（${route.route}）${reason?.let { ": " + it } ?: ""}，降级为纯文本"
             )
-            bot.sendMsg(true, groupId, fallbackText, false)
+            replySink.sendGroupText(groupId, fallbackText, false)
             return
         }
         // sendGroupImage 返回 Boolean（true=已交给协议层）：只判"没抛异常"会把适配器的 false
         // 当成发送成功，用户看到的是"消息没了、也没有降级文本"。
-        val sent = runCatching { bot.sendGroupImage(groupId, png) }.getOrDefault(false)
+        val sent = runCatching { replySink.sendGroupImage(groupId, png) }.getOrDefault(false)
         if (!sent) {
             HealthCounters.increment(HealthCounters.Key.RENDER_SEND_FAILED)
             context.logRateLimited(
                 LogLevel.WARN, "render", "command_image_send_fail", route.route,
                 "[PlumBot-Render] 图片发送失败（${route.route}），降级为纯文本"
             )
-            bot.sendMsg(true, groupId, fallbackText, false)
+            replySink.sendGroupText(groupId, fallbackText, false)
         }
     }
 
@@ -540,8 +542,8 @@ class BotCommandService(
     }
 
     fun sendBindMessage(groupId: String, message: String) {
-        bot.requireCapability(BotCapability.GROUP_MESSAGE_SEND)
-        bot.sendMsg(true, groupId, message, preferImage())
+        replySink.requireCapability(BotCapability.GROUP_MESSAGE_SEND)
+        replySink.sendGroupText(groupId, message, preferImage())
     }
 
     fun sendBindTemplate(groupId: String, template: String, vararg replacements: Pair<String, String>) {
@@ -549,8 +551,8 @@ class BotCommandService(
     }
 
     fun sendListTemplate(groupId: String, template: String, vararg replacements: Pair<String, String>) {
-        bot.requireCapability(BotCapability.GROUP_MESSAGE_SEND)
-        bot.sendMsg(true, groupId, render(template, *replacements), preferImage())
+        replySink.requireCapability(BotCapability.GROUP_MESSAGE_SEND)
+        replySink.sendGroupText(groupId, render(template, *replacements), preferImage())
     }
 
     fun sendWrongUsage(groupId: String) {
@@ -568,8 +570,8 @@ class BotCommandService(
     }
 
     fun sendRawMessage(groupId: String, message: String, pic: Boolean = false) {
-        bot.requireCapability(BotCapability.GROUP_MESSAGE_SEND)
-        bot.sendMsg(true, groupId, message, pic && preferImage())
+        replySink.requireCapability(BotCapability.GROUP_MESSAGE_SEND)
+        replySink.sendGroupText(groupId, message, pic && preferImage())
     }
 
     /**
@@ -579,12 +581,12 @@ class BotCommandService(
      * （含执行出错的兜底提示）都会抛异常被上层吞掉，玩家以为机器人无响应。
      */
     private fun preferImage(): Boolean {
-        val supported = BotCapability.IMAGE_SEND in bot.metadata.capabilities
+        val supported = replySink.hasCapability(BotCapability.IMAGE_SEND)
         if (!supported && !warnedNoImageSend) {
             warnedNoImageSend = true
             context.log(
                 LogLevel.WARN,
-                "[PlumBot-Bind] 适配器 " + bot.metadata.type + " 未声明 IMAGE_SEND 能力，绑定/白名单回复将降级为纯文本发送。"
+                "[PlumBot-Bind] 适配器 " + replySink.adapterType + " 未声明 IMAGE_SEND 能力，绑定/白名单回复将降级为纯文本发送。"
             )
         }
         return supported

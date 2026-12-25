@@ -48,7 +48,9 @@ data class NativeCommandConstraints(
     val maxNameLength: Int,
     val nameRegex: String,
     val maxDescriptionLength: Int,
-    val supportsArgumentsOption: Boolean
+    val supportsArgumentsOption: Boolean,
+    /** Adapter-chosen name of the single optional STRING arguments option (e.g. "arguments"). */
+    val argumentsOptionName: String = "arguments"
 )
 
 data class NativeCommandProjection(

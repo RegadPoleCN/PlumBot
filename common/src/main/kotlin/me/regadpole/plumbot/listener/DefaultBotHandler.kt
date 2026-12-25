@@ -8,6 +8,7 @@ import me.regadpole.plumbot.api.bot.BotHandler
 import me.regadpole.plumbot.api.bot.IBot
 import me.regadpole.plumbot.config.Messages
 import me.regadpole.plumbot.bot.command.BotCommandService
+import me.regadpole.plumbot.bot.command.BuiltinCommandContributor
 import me.regadpole.plumbot.bot.command.MessageForwardService
 import me.regadpole.plumbot.bot.command.PlayerListCommandService
 import me.regadpole.plumbot.bot.command.RemoteConsoleCommandService
@@ -22,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHandler {
     private val commandService = BotCommandService(context, bot)
+    private val builtinCommandContributor = BuiltinCommandContributor(context, commandService)
     private val whitelistCommandService = WhitelistCommandService(commandService)
     private val playerListCommandService = PlayerListCommandService(commandService)
     private val messageForwardService = MessageForwardService(commandService)
@@ -50,6 +52,27 @@ class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHan
      * 会产生新模式串，缓存天然失效；旧模式串只是驻留，量级有限（命令数 × 别名数）。
      */
     private val regexCache = ConcurrentHashMap<String, Regex>()
+
+    private enum class BuiltinCommandOwner { LEGACY, CATALOG }
+
+    @Volatile
+    private var warnedUnknownCommandOwner = false
+
+    /** §7.3: one owner snapshot per message; reload becomes visible on the next message. */
+    private fun builtinCommandOwner(): BuiltinCommandOwner {
+        val raw = commandService.config.getString("bot-ui", "builtin-command-owner")?.trim()?.lowercase()
+        return when (raw) {
+            "catalog" -> BuiltinCommandOwner.CATALOG
+            null, "", "legacy" -> BuiltinCommandOwner.LEGACY
+            else -> {
+                if (!warnedUnknownCommandOwner) {
+                    warnedUnknownCommandOwner = true
+                    context.log(LogLevel.WARN, "[PlumBot] bot-ui.builtin-command-owner 的值无效：$raw（仅 legacy | catalog），按 legacy 处理")
+                }
+                BuiltinCommandOwner.LEGACY
+            }
+        }
+    }
 
     private fun compiled(pattern: String): Regex = regexCache.computeIfAbsent(pattern) { Regex(it) }
 
@@ -139,8 +162,25 @@ class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHan
 
         val prefix = commandService.config.getString("command", "prefix") ?: "/"
         val trimmed = message.trim()
+        val owner = builtinCommandOwner()
 
         if (!trimmed.startsWith(prefix)) {
+            messageForwardService.forward(message, groupId, userId)
+            return
+        }
+
+        if (owner == BuiltinCommandOwner.CATALOG) {
+            val match = builtinCommandContributor.newCatalog().matchText(message, prefix)
+            if (match != null) {
+                try {
+                    builtinCommandContributor.dispatch(match, groupId, userId, prefix)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    context.log(LogLevel.ERROR, "[PlumBot] 内置命令执行失败：${'$'}{t.message}")
+                }
+                return
+            }
             messageForwardService.forward(message, groupId, userId)
             return
         }
