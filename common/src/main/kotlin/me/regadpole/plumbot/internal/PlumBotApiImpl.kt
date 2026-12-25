@@ -23,6 +23,8 @@ import me.regadpole.plumbot.config.getGroups
 import me.regadpole.plumbot.config.isAdminId
 import me.regadpole.plumbot.api.bot.MemberInfo
 import me.regadpole.plumbot.database.DatabaseProvider
+import me.regadpole.plumbot.internal.ui.HandleKind
+import me.regadpole.plumbot.internal.ui.PluginLifecycleRegistry
 import me.regadpole.plumbot.internal.ui.UiSendPipeline
 import me.regadpole.plumbot.task.TaskProviderImpl
 import java.io.File
@@ -131,14 +133,12 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
 
     override fun subscribeGroupMessage(plugin: Plugin, handler: (GroupMessageEvent) -> Unit): ListenerHandle {
         val handle = BotEventDispatcher.registerGroupMessageHandler(handler)
-        BotEventDispatcher.bindPluginLifecycle(plugin, handle)
-        return handle
+        return PluginLifecycleRegistry.register(plugin, HandleKind.EVENT) { handle.close() }
     }
 
     override fun subscribeGroupMemberDecrease(plugin: Plugin, handler: (GroupMemberDecreaseEvent) -> Unit): ListenerHandle {
         val handle = BotEventDispatcher.registerMemberDecreaseHandler(handler)
-        BotEventDispatcher.bindPluginLifecycle(plugin, handle)
-        return handle
+        return PluginLifecycleRegistry.register(plugin, HandleKind.EVENT) { handle.close() }
     }
 
     // ================= 账号绑定与白名单 =================

@@ -6,7 +6,7 @@ package me.regadpole.plumbot.velocity.listener
 import com.velocitypowered.api.plugin.PluginContainer
 import me.regadpole.plumbot.api.PlumBotAPI
 import me.regadpole.plumbot.api.platform.PlatformLogger
-import me.regadpole.plumbot.bot.BotEventDispatcher
+import me.regadpole.plumbot.internal.ui.PluginLifecycleRegistry
 import me.regadpole.plumbot.velocity.platform.VelocityPlugin
 
 /**
@@ -24,12 +24,6 @@ class VelocityPluginListener(
     fun onPluginUnload(container: PluginContainer) {
         val plugin = VelocityPlugin(container)
         val api = runCatching { PlumBotAPI.get() }.getOrNull()
-        if (api != null) {
-            val removedFactories = api.extensionRegistry.unregisterAllFor(plugin)
-            if (removedFactories > 0) {
-                logger.info("[PlumBot] 外部插件 ${plugin.name} 卸载，已清理其注册的 $removedFactories 个 BotFactory")
-            }
-        }
-        BotEventDispatcher.unregisterAllFor(plugin)
+        PluginLifecycleRegistry.onPluginDisabled(plugin, api?.extensionRegistry)
     }
 }

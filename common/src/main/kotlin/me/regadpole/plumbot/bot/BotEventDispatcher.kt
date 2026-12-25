@@ -10,7 +10,8 @@ import me.regadpole.plumbot.api.event.GroupMemberDecreaseEvent
 import me.regadpole.plumbot.api.event.GroupMessageEvent
 import me.regadpole.plumbot.api.platform.PlatformLogger
 import me.regadpole.plumbot.internal.LogLevel
-import java.util.concurrent.ConcurrentHashMap
+import me.regadpole.plumbot.internal.ui.HandleKind
+import me.regadpole.plumbot.internal.ui.PluginLifecycleRegistry
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** bot 侧入站事件（群消息、群成员减少）的统一分发入口。 */
@@ -18,7 +19,6 @@ object BotEventDispatcher {
 
     private val groupMessageHandlers: MutableList<(GroupMessageEvent) -> Unit> = CopyOnWriteArrayList()
     private val memberDecreaseHandlers: MutableList<(GroupMemberDecreaseEvent) -> Unit> = CopyOnWriteArrayList()
-    private val pluginBindings: MutableMap<Plugin, MutableList<ListenerHandle>> = ConcurrentHashMap()
 
     @Volatile
     var attachedPlugin: PlumBot? = null
@@ -45,18 +45,17 @@ object BotEventDispatcher {
     }
 
     fun bindPluginLifecycle(plugin: Plugin, handle: ListenerHandle) {
-        pluginBindings.computeIfAbsent(plugin) { CopyOnWriteArrayList() }.add(handle)
+        PluginLifecycleRegistry.register(plugin, HandleKind.EVENT) { handle.close() }
     }
 
     fun unregisterAllFor(plugin: Plugin) {
-        val handles = pluginBindings.remove(plugin) ?: return
-        handles.forEach { it.close() }
+        PluginLifecycleRegistry.onPluginDisabled(plugin, null)
     }
 
     fun clearAllListeners() {
+        PluginLifecycleRegistry.closeHandlesOfKind(HandleKind.EVENT)
         groupMessageHandlers.clear()
         memberDecreaseHandlers.clear()
-        pluginBindings.clear()
     }
 
     fun dispatchGroupMessage(messageRaw: String, groupId: String, senderId: String) {

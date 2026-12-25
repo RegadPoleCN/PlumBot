@@ -5,7 +5,7 @@ package me.regadpole.plumbot.hytale.listener
 
 import com.hypixel.hytale.server.core.plugin.PluginBase
 import me.regadpole.plumbot.api.PlumBotAPI
-import me.regadpole.plumbot.bot.BotEventDispatcher
+import me.regadpole.plumbot.internal.ui.PluginLifecycleRegistry
 import me.regadpole.plumbot.hytale.platform.HytalePlugin
 import com.hypixel.hytale.server.core.plugin.JavaPlugin
 
@@ -19,7 +19,6 @@ class HytalePluginListener {
         if (pluginBase !is JavaPlugin) return
         val plugin = HytalePlugin(pluginBase)
         val api = runCatching { PlumBotAPI.get() }.getOrNull()
-        api?.extensionRegistry?.unregisterAllFor(plugin)
-        BotEventDispatcher.unregisterAllFor(plugin)
+        PluginLifecycleRegistry.onPluginDisabled(plugin, api?.extensionRegistry)
     }
 }
