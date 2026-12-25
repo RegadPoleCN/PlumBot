@@ -58,9 +58,21 @@ object BotEventDispatcher {
         memberDecreaseHandlers.clear()
     }
 
-    fun dispatchGroupMessage(messageRaw: String, groupId: String, senderId: String) {
+    fun dispatchGroupMessage(
+        messageRaw: String,
+        groupId: String,
+        senderId: String,
+        rawMessageId: String? = null,
+    ) {
         // 内置 handler 与第三方监听器互相隔离：内置 handler 抛异常（如数据库挂了）不能让事件送不到注册方，否则一次业务错误就会让所有扩展静默收不到消息。
-        runCatching { BotProvider.getBot()?.handler?.onGroupMessage(messageRaw, groupId, senderId) }
+        runCatching {
+            val handler = BotProvider.getBot()?.handler
+            if (handler is RawMessageIdAwareHandler) {
+                handler.onGroupMessageWithId(messageRaw, groupId, senderId, rawMessageId)
+            } else {
+                handler?.onGroupMessage(messageRaw, groupId, senderId)
+            }
+        }
             .onFailure { logListenerFailure("内置 GroupMessage handler", it) }
 
         val event = GroupMessageEvent(

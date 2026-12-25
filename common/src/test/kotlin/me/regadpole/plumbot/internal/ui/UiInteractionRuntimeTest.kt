@@ -251,6 +251,21 @@ private fun inbound(
 
 class UiInteractionRuntimeTest {
     @Test
+    fun inboundReferencesBindToTheAdapterInstanceThatDeliveredTheInteraction() = runBlocking {
+        val record = submitRecord()
+        val h = RuntimeHarness(record)
+        val events = mutableListOf<UiInteractionEvent>()
+        h.installSubmit(record) { events += it }
+
+        val out = h.runtime.handleInteraction(inbound(), "bot-old")
+
+        assertEquals(UiInteractionOutcome.Dispatched("ev-1"), out)
+        assertEquals("bot-old", (events.single().target as ConversationRefImpl).botInstanceId)
+        assertEquals("bot-old", (events.single().actor as ActorRefImpl).botInstanceId)
+        assertEquals("bot-old", (events.single().message as MessageRefImpl).botInstanceId)
+    }
+
+    @Test
     fun submitHappyPathConsumesDefersThenDispatchesToSubscribers() = runBlocking {
         val record = submitRecord()
         val h = RuntimeHarness(record)

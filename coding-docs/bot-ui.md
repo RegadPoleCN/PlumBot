@@ -207,7 +207,7 @@ val cmd = ui.registerCommand(
 - `CommandId` 必须是 `pluginKey + ":" + 本地 ID`，`pluginKey` 是插件名小写（`Locale.ROOT`）；本地部分 `[a-z0-9][a-z0-9._-]{0,47}`。
 - `triggers` 不含 `command.prefix`；第一个是主触发名。`argumentMode` 只约束文本匹配：`NONE` 不接受参数，`OPTIONAL` 接受 0/1 段，`REQUIRED` 必须有非空参数；不解析/不校验参数格式，handler 自己校验 `invocation.arguments`。
 - `caseInsensitive=true` 只影响触发名匹配，不改变 `CommandId`/显示名/参数。
-- 文本指令只在 `bot-ui.builtin-command-owner=catalog`（默认）时进入目录；设为 `legacy` 时文本路由回到旧内置命令，插件文本指令不会被解析。原生指令/按钮回调不受该开关影响。
+- 文本指令按 `bot-ui.builtin-command-owner` 选择执行所有者：`catalog`（默认）先走统一目录（内置+插件）；`legacy` 先走旧内置命令，未命中再尝试核心插件目录。两种模式都不会双回复。原生指令/按钮回调不受该开关影响。
 - 内置命令优先级高于插件；触发名冲突时目录会产生遮蔽 warning，插件命令可能永远匹配不到。选触发名时避开 `command.keys.*` 和 `help`/`帮助`。
 - `commands` 属性可枚举当前目录；`CommandDescriptor` 是只读视图，不暴露 handler。
 

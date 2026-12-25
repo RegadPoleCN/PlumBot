@@ -122,7 +122,13 @@ private class MemoryGrantStore : GrantStore {
         for (h in tokenHashes) { val r = rows[h] ?: continue; rows[h] = r.copy(sourceMessageRawId = sourceMessageRawId); n++ }
         return n
     }
-    override fun cleanup(now: Long, retentionMillis: Long): Int = 0
+    var cleanupCalls = 0
+    var lastRetentionMillis: Long? = null
+    override fun cleanup(now: Long, retentionMillis: Long): Int {
+        cleanupCalls++
+        lastRetentionMillis = retentionMillis
+        return 0
+    }
     override fun clearCache() {}
 }
 
@@ -167,6 +173,18 @@ class BotUiRuntimeTest {
         try { runtime.close() } catch (_: Throwable) {}
         BotUiCore.resetForTests()
         PluginLifecycleRegistry.resetForTests()
+    }
+
+    @Test
+    fun `background cleanup sweeps grants with the configured retention`() = runBlocking {
+        val localStore = MemoryGrantStore()
+        val local = BotUiRuntime(grantStore = localStore, cleanupIntervalMillis = 20L)
+        try {
+            awaitRuntime(3000) { localStore.cleanupCalls > 0 }
+            assertEquals(UiConfig.DEFAULT_PERSISTENCE_RETENTION_MILLIS, localStore.lastRetentionMillis)
+        } finally {
+            local.close()
+        }
     }
 
     @Test
@@ -317,5 +335,68 @@ class BotUiRuntimeTest {
         assertNull(BotUiCore.currentAttachment())
         val a2 = BotUiCore.onBotAttached(bot)
         assertEquals("bot-2", a2.botInstanceId)
+    }
+
+    @Test
+    fun `builtins install into the shared catalog shadow plugins and only their owner can clear them`() = runBlocking {
+        val plugin = RuntimeTestPlugin("Demo")
+        val ui = runtime.resolve(plugin)
+        ui.registerCommand(CommandSpec(
+            id = CommandId("demo:help"),
+            displayName = "插件帮助",
+            triggers = listOf("help"),
+            handler = { }
+        ))
+        val bot = RuntimeTestBot()
+        BotUiCore.onBotAttached(bot)
+        val calls = java.util.concurrent.atomic.AtomicInteger(0)
+        val owner = Any()
+        runtime.installBuiltins(owner, listOf(CommandSpec(
+            id = CommandId("plumbot:help"),
+            displayName = "帮助",
+            triggers = listOf("help", "帮助"),
+            argumentMode = CommandArgumentMode.NONE,
+            caseInsensitive = true,
+            handler = { calls.incrementAndGet() }
+        )))
+
+        val all = ui.commands.all()
+        assertEquals("plumbot:help", all.first().id.value)
+        assertTrue(all.any { it.id.value == "demo:help" })
+        assertTrue(ui.commands.find(CommandId("plumbot:help"))!!.builtIn)
+        assertTrue(runtime.handleTextMessage(bot, "g1", "u1", "m-help", "/help"))
+        awaitRuntime { calls.get() == 1 }
+
+        runtime.clearBuiltins(Any())
+        assertTrue(ui.commands.find(CommandId("plumbot:help")) != null)
+        runtime.clearBuiltins(owner)
+        assertNull(ui.commands.find(CommandId("plumbot:help")))
+        assertNotNull(ui.commands.find(CommandId("demo:help")))
+        Unit
+    }
+
+    @Test
+    fun `a builtin text command can respond through its reply context`() = runBlocking {
+        val bot = RuntimeTestBot()
+        BotUiCore.onBotAttached(bot)
+        val owner = Any()
+        val latch = CountDownLatch(1)
+        val captured = java.util.concurrent.atomic.AtomicReference<CommandInvocation?>(null)
+        runtime.installBuiltins(owner, listOf(CommandSpec(
+            id = CommandId("plumbot:ping"),
+            displayName = "Ping",
+            triggers = listOf("ping"),
+            argumentMode = CommandArgumentMode.NONE,
+            handler = { invocation -> captured.set(invocation); latch.countDown() }
+        )))
+
+        assertTrue(runtime.handleTextMessage(bot, "g1", "u1", "m-ping", "/ping"))
+        assertTrue(latch.await(5, TimeUnit.SECONDS))
+        val result = captured.get()!!.respond(UiMessage(elements = listOf(UiElement.Text("pong"))))
+
+        assertEquals(DeliveryMode.NATIVE, result.deliveryMode)
+        assertTrue(bot.sentPlans.any { plan -> plan.blocks.any { it is AdapterBlock.Text && it.text == "pong" } })
+        runtime.clearBuiltins(owner)
+        Unit
     }
 }

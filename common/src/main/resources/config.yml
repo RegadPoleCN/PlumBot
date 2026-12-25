@@ -73,7 +73,7 @@ command:
 
 # Bot UI：结构化消息、交互动作与指令目录（实验性）
 bot-ui:
-    # 内置指令的执行所有者：catalog（默认，统一走命令目录）或 legacy（临时兼容旧路径）
+    # 内置指令的执行所有者：catalog（默认，统一走命令目录）或 legacy（旧内置优先，未命中再走插件目录）
     builtin-command-owner: "catalog"
     action:
         # ActionSpec.ttl 为 null 的 Submit 动作与 RunCommand 的默认有效期（s/m/h/d）

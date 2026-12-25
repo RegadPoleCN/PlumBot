@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 RegadPoleCN
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+@file:OptIn(me.regadpole.plumbot.api.ExperimentalApi::class)
+
 package me.regadpole.plumbot.listener
 
 import me.regadpole.plumbot.api.bot.BotCapability
@@ -16,6 +18,7 @@ import me.regadpole.plumbot.bot.command.RenderCards
 import me.regadpole.plumbot.bot.command.StatusCommandService
 import me.regadpole.plumbot.bot.command.WhitelistCommandService
 import me.regadpole.plumbot.bot.requireCapability
+import me.regadpole.plumbot.bot.RawMessageIdAwareHandler
 import me.regadpole.plumbot.api.platform.PlatformContext
 import me.regadpole.plumbot.internal.LogLevel
 import me.regadpole.plumbot.internal.ui.BotUiCore
@@ -23,7 +26,7 @@ import me.regadpole.plumbot.internal.ui.BuiltinCommandOwner
 import me.regadpole.plumbot.render.RenderRoute
 import java.util.concurrent.ConcurrentHashMap
 
-class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHandler {
+class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHandler, RawMessageIdAwareHandler {
     private val commandService = BotCommandService(context, bot)
     private val builtinCommandContributor = BuiltinCommandContributor(context, commandService)
     private val whitelistCommandService = WhitelistCommandService(commandService)
@@ -58,6 +61,18 @@ class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHan
     @Volatile
     private var warnedUnknownCommandOwner = false
 
+    private val builtinOwnerToken = Any()
+
+    @Volatile
+    private var installedCatalogOwner: BuiltinCommandOwner? = null
+
+    @Volatile
+    private var installedBuiltinFingerprint: List<List<String?>>? = null
+
+    init {
+        synchronizeCommandCatalog(builtinCommandOwner())
+    }
+
     /** §7.3: one owner snapshot per message; reload becomes visible on the next message. */
     private fun builtinCommandOwner(): BuiltinCommandOwner {
         val raw = commandService.config.getString("bot-ui", "builtin-command-owner")?.trim()?.lowercase()
@@ -75,6 +90,36 @@ class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHan
     }
 
     private fun compiled(pattern: String): Regex = regexCache.computeIfAbsent(pattern) { Regex(it) }
+
+    /**
+     * §7.3: the catalog has exactly one execution owner. `catalog` installs the built-ins into the
+     * shared BotUi catalog; `legacy` removes them so the old handler is the only built-in owner.
+     * Config alias changes rebuild the built-in entries; a reload is visible on the next message.
+     */
+    private fun synchronizeCommandCatalog(owner: BuiltinCommandOwner) {
+        if (!BotUiCore.hasRuntime()) return
+        if (owner == BuiltinCommandOwner.LEGACY) {
+            if (installedCatalogOwner != BuiltinCommandOwner.LEGACY) {
+                try {
+                    BotUiCore.clearBuiltins(builtinOwnerToken)
+                    installedCatalogOwner = BuiltinCommandOwner.LEGACY
+                    installedBuiltinFingerprint = null
+                } catch (t: Throwable) {
+                    context.log(LogLevel.ERROR, "[PlumBot] 命令目录切换失败：${t.message}")
+                }
+            }
+            return
+        }
+        val fingerprint = commandKeysFingerprint()
+        if (installedCatalogOwner == BuiltinCommandOwner.CATALOG && installedBuiltinFingerprint == fingerprint) return
+        try {
+            BotUiCore.installBuiltins(builtinOwnerToken, builtinCommandContributor.buildSpecs())
+            installedCatalogOwner = BuiltinCommandOwner.CATALOG
+            installedBuiltinFingerprint = fingerprint
+        } catch (t: Throwable) {
+            context.log(LogLevel.ERROR, "[PlumBot] 命令目录构建失败：${t.message}")
+        }
+    }
 
     private val commands: List<CommandRegistration>
         get() {
@@ -158,11 +203,16 @@ class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHan
     }
 
     override fun onGroupMessage(message: String, groupId: String, userId: String) {
+        onGroupMessageWithId(message, groupId, userId, null)
+    }
+
+    override fun onGroupMessageWithId(message: String, groupId: String, userId: String, rawMessageId: String?) {
         commandService.bot.requireCapability(BotCapability.GROUP_MESSAGE_RECEIVE)
 
         val prefix = commandService.config.getString("command", "prefix") ?: "/"
         val trimmed = message.trim()
         val owner = builtinCommandOwner()
+        synchronizeCommandCatalog(owner)
 
         if (!trimmed.startsWith(prefix)) {
             messageForwardService.forward(message, groupId, userId)
@@ -170,18 +220,24 @@ class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHan
         }
 
         if (owner == BuiltinCommandOwner.CATALOG) {
-            val match = builtinCommandContributor.newCatalog().matchText(message, prefix)
-            if (match != null) {
+            if (!BotUiCore.hasRuntime()) {
+                // Direct handler construction (tests/embedding) has no BotUi runtime; keep the
+                // owner=CATALOG built-in path available without a plugin catalog.
+                val match = builtinCommandContributor.newCatalog().matchText(message, prefix)
+                if (match == null) {
+                    messageForwardService.forward(message, groupId, userId)
+                    return
+                }
                 try {
                     builtinCommandContributor.dispatch(match, groupId, userId, prefix)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (t: Throwable) {
-                    context.log(LogLevel.ERROR, "[PlumBot] 内置命令执行失败：${'$'}{t.message}")
+                    context.log(LogLevel.ERROR, "[PlumBot] 内置命令执行失败：${t.message}")
                 }
                 return
             }
-            if (BotUiCore.handleTextMessage(commandService.bot, groupId, userId, null, message)) return
+            if (BotUiCore.handleTextMessage(commandService.bot, groupId, userId, rawMessageId, message)) return
             messageForwardService.forward(message, groupId, userId)
             return
         }
@@ -207,6 +263,9 @@ class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHan
             ) return
         }
 
+        // legacy owner: old built-ins first, then the shared core catalog (built-ins are not
+        // installed in this mode, so only plugin commands are reachable here) (§7.3).
+        if (BotUiCore.handleTextMessage(commandService.bot, groupId, userId, rawMessageId, message)) return
         messageForwardService.forward(message, groupId, userId)
     }
 

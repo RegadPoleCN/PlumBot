@@ -7,6 +7,7 @@ package me.regadpole.plumbot.internal.ui
 
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.bot.IBot
+import me.regadpole.plumbot.api.ui.CommandSpec
 import me.regadpole.plumbot.bot.ui.spi.BotUiAdapter
 import me.regadpole.plumbot.bot.ui.spi.InboundInteraction
 import me.regadpole.plumbot.bot.ui.spi.InboundNativeCommand
@@ -30,10 +31,23 @@ object BotUiCore {
     @Volatile private var current: Attachment? = null
     @Volatile private var runtime: BotUiRuntime? = null
 
-    internal fun install(target: BotUiRuntime) { runtime = target }
+    internal fun install(target: BotUiRuntime) {
+        runtime = target
+        // A bot may already be attached when the runtime is installed (platform startup order is
+        // host-specific); replay the attach hook so native command projection is not skipped.
+        current?.let { target.onBotAttached(it) }
+    }
 
     /** Re-read the @Volatile config snapshot after PlumBot.config is replaced (startup/reload). */
     internal fun reloadConfig() { runtime?.reloadConfig() }
+
+    internal fun hasRuntime(): Boolean = runtime != null
+
+    /** Install the owner-controlled built-ins into the shared command catalog. */
+    internal fun installBuiltins(owner: Any, specs: List<CommandSpec>) { runtime?.installBuiltins(owner, specs) }
+
+    /** Remove built-ins, but only when [owner] is still the active installer. */
+    internal fun clearBuiltins(owner: Any) { runtime?.clearBuiltins(owner) }
 
     internal fun uninstall(target: BotUiRuntime) {
         if (runtime === target) runtime = null
@@ -85,8 +99,8 @@ object BotUiCore {
 
     /** Entry point for adapter click callbacks; non-blocking, the runtime owns the coroutine. */
     fun handleInteraction(adapter: BotUiAdapter, interaction: InboundInteraction) {
-        if (attachmentForAdapter(adapter) == null) return
-        runtime?.launchInteraction(interaction)
+        val attachment = attachmentForAdapter(adapter) ?: return
+        runtime?.launchInteraction(attachment, interaction)
     }
 
     /** Entry point for native command callbacks. */

@@ -148,7 +148,7 @@ admins: ["10001"]         # 可执行管理指令的账号
 
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `bot-ui.builtin-command-owner` | `catalog` | 内置指令所有者：`catalog` 统一走命令目录，`legacy` 仅作临时兼容 |
+| `bot-ui.builtin-command-owner` | `catalog` | 内置指令所有者：`catalog` 统一走命令目录；`legacy` 旧内置优先、未命中再走插件目录 |
 | `bot-ui.action.default-ttl` | `15m` | `ActionSpec.ttl=null` 的 Submit 与 RunCommand 默认有效期（`s/m/h/d`） |
 | `bot-ui.action.max-ttl` | `24h` | 动作有效期上限，超出截断并 warning/审计 |
 | `bot-ui.action.max-active` | `10000` | 每个 botScope 的持久 ACTIVE 未过期 grant 上限，满时发送前失败 |

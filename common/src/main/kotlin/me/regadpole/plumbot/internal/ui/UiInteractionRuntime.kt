@@ -129,8 +129,20 @@ internal class UiInteractionRuntime(
         contexts.clear()
     }
 
-    suspend fun handleInteraction(inbound: InboundInteraction): UiInteractionOutcome {
-        val botInstanceId = environment.botInstanceId
+    /** Drops contexts that can never respond again, so a long-lived runtime does not accumulate them. */
+    fun purgeClosedAndExpired(now: Long) {
+        for (handle in contexts) {
+            if (handle.context.isClosed || now >= handle.context.expiresAt) {
+                handle.context.close()
+                contexts.remove(handle)
+            }
+        }
+    }
+
+    suspend fun handleInteraction(
+        inbound: InboundInteraction,
+        botInstanceId: String = environment.botInstanceId
+    ): UiInteractionOutcome {
         val startedAt = now()
         var claimed = false
         if (inbound.eventIdStable) {

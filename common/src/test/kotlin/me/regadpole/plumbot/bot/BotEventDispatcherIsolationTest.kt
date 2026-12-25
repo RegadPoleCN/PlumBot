@@ -65,6 +65,36 @@ class BotEventDispatcherIsolationTest {
         handle.close()
     }
 
+    @Test
+    fun `an id-aware handler receives the platform message id`() {
+        val context = FakePlatformContext()
+        val bot = FakeBot(context)
+        BotProvider.registerFactory(factoryOf(bot))
+        BotProvider.loadBot(context, bot.metadata.type)
+
+        val recording = RecordingIdHandler()
+        bot.handler = recording
+
+        BotEventDispatcher.dispatchGroupMessage("hi", groupId = "3", senderId = "4", rawMessageId = "msg-1")
+
+        assertEquals(listOf("hi|msg-1"), recording.calls)
+    }
+
+    @Test
+    fun `an id-aware handler still works when the platform has no id`() {
+        val context = FakePlatformContext()
+        val bot = FakeBot(context)
+        BotProvider.registerFactory(factoryOf(bot))
+        BotProvider.loadBot(context, bot.metadata.type)
+
+        val recording = RecordingIdHandler()
+        bot.handler = recording
+
+        BotEventDispatcher.dispatchGroupMessage("hi", groupId = "3", senderId = "4")
+
+        assertEquals(listOf("hi|null"), recording.calls)
+    }
+
     private fun factoryOf(bot: FakeBot): BotFactory = object : BotFactory {
         override val metadata = bot.metadata
         override fun create(context: PlatformContext) = bot
@@ -86,6 +116,24 @@ class BotEventDispatcherIsolationTest {
 
         override fun onGroupMessage(message: String, groupId: String, userId: String) {
             calls += message
+        }
+
+        override fun onWhitelistApply(message: String, groupId: String, userId: String) = Unit
+        override fun onWhitelistQuery(message: String, groupId: String, userId: String) = Unit
+        override fun onWhitelistRemove(message: String, groupId: String, userId: String) = Unit
+        override fun onPlayerList(message: String, groupId: String, userId: String) = Unit
+        override fun onUserDecrease(groupId: String, userId: String) = Unit
+    }
+
+    private class RecordingIdHandler : BotHandler, RawMessageIdAwareHandler {
+        val calls = mutableListOf<String>()
+
+        override fun onGroupMessage(message: String, groupId: String, userId: String) {
+            calls += "$message|legacy"
+        }
+
+        override fun onGroupMessageWithId(message: String, groupId: String, userId: String, rawMessageId: String?) {
+            calls += "$message|$rawMessageId"
         }
 
         override fun onWhitelistApply(message: String, groupId: String, userId: String) = Unit

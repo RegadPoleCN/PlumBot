@@ -10,6 +10,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.regadpole.plumbot.PlumBot
 import me.regadpole.plumbot.api.ExperimentalApi
@@ -79,7 +81,8 @@ internal class BotUiRuntime(
     private val defaultActionTtlMillis: Long = UiGrantDefaults.DEFAULT_TTL_MILLIS,
     private val maxActionTtlMillis: Long = UiGrantDefaults.MAX_TTL_MILLIS,
     private val maxActive: Int = UiGrantDefaults.MAX_ACTIVE,
-    private val configProvider: (() -> UiConfig)? = null
+    private val configProvider: (() -> UiConfig)? = null,
+    private val cleanupIntervalMillis: Long = 60_000L
 ) : UiInteractionEnvironment {
 
     constructor(plugin: PlumBot) : this(
@@ -101,6 +104,7 @@ internal class BotUiRuntime(
     private data class ActionEntry(val generation: PluginGeneration, val snapshot: UiActionRuntimeSnapshot)
     private data class CommandMeta(val pluginKey: String, val pluginVersion: String, val generation: PluginGeneration)
     private data class SubscriberRecord(val generation: PluginGeneration, val handler: (UiInteractionEvent) -> Unit)
+    private data class ReplyContextHandle(val context: UiResponseContext, val pluginKeys: Set<String>)
 
     @Volatile private var uiConfig: UiConfig = UiConfig(
         actionDefaultTtlMillis = defaultActionTtlMillis,
@@ -117,9 +121,13 @@ internal class BotUiRuntime(
     private val subscribersByPlugin = ConcurrentHashMap<String, CopyOnWriteArrayList<SubscriberRecord>>()
     private val ownedHandles = ConcurrentHashMap.newKeySet<ListenerHandle>()
     private val actionLock = Any()
+    private val builtinLock = Any()
+    private val builtinOwner = java.util.concurrent.atomic.AtomicReference<Any?>(null)
     private val catalog = CommandCatalogImpl()
     private val dedup = UiEventDedup(audit = audit)
     private val dispatcher = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val replyContexts = CopyOnWriteArrayList<ReplyContextHandle>()
     private val interactionRuntime = UiInteractionRuntime(
         environment = this,
         grantStore = grantStore,
@@ -132,6 +140,33 @@ internal class BotUiRuntime(
     )
     private val lifecycleHook: ListenerHandle = PluginLifecycleRegistry.addPluginDisabledHook { generation ->
         onPluginDisabled(generation)
+    }
+
+    /** §10.1: sweep expired grants and closed/expired contexts; correctness never depends on it. */
+    private val cleanupJob = cleanupScope.launch {
+        while (isActive) {
+            delay(cleanupIntervalMillis)
+            val config = uiConfig
+            try {
+                grantStore.cleanup(now(), config.persistenceRetentionMillis)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // A background sweep must never take the runtime down; the next tick retries.
+            }
+            try {
+                interactionRuntime.purgeClosedAndExpired(now())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+            }
+            for (handle in replyContexts) {
+                if (handle.context.isClosed || now() >= handle.context.expiresAt) {
+                    handle.context.close()
+                    replyContexts.remove(handle)
+                }
+            }
+        }
     }
 
     init {
@@ -171,6 +206,16 @@ internal class BotUiRuntime(
 
     override fun findCommand(commandId: CommandId): UiCommandRuntimeSnapshot? {
         val spec = catalog.findSpec(commandId) ?: return null
+        if (catalog.isBuiltin(commandId)) {
+            return UiCommandRuntimeSnapshot(
+                commandId = commandId,
+                access = spec.access,
+                pluginKey = "plumbot",
+                pluginVersion = "builtin",
+                handler = spec.handler,
+                builtin = true
+            )
+        }
         val meta = commandMeta[commandId.value] ?: return null
         if (!PluginLifecycleRegistry.isActive(meta.generation)) return null
         if (activePluginVersion(meta.pluginKey) != meta.pluginVersion) return null
@@ -215,6 +260,12 @@ internal class BotUiRuntime(
         val info = pluginInfo[key]
         if (info != null && info.generation == generation) pluginInfo.remove(key, info)
         interactionRuntime.closeContextsForPlugin(key)
+        for (handle in replyContexts) {
+            if (key in handle.pluginKeys) {
+                handle.context.close()
+                replyContexts.remove(handle)
+            }
+        }
     }
 
     fun close() {
@@ -228,8 +279,36 @@ internal class BotUiRuntime(
         subscribersByPlugin.clear()
         pluginInfo.clear()
         try { dispatcher.cancel() } catch (_: Throwable) {}
+        try { cleanupScope.cancel() } catch (_: Throwable) {}
+        for (handle in replyContexts) runCatching { handle.context.close() }
+        replyContexts.clear()
         BotUiCore.uninstall(this)
         PlumBotApiProvider.unregisterBotUi()
+    }
+
+    /** Install the owner-controlled built-ins into the one catalog used by text/native/RunCommand. */
+    fun installBuiltins(owner: Any, specs: List<CommandSpec>) {
+        if (closed.get()) return
+        var changed = false
+        synchronized(builtinLock) {
+            catalog.replaceBuiltins(specs)
+            builtinOwner.set(owner)
+            changed = true
+        }
+        if (changed) requestNativeSync()
+    }
+
+    /** Remove built-ins only for the handler instance that installed them. */
+    fun clearBuiltins(owner: Any) {
+        if (closed.get()) return
+        var changed = false
+        synchronized(builtinLock) {
+            if (builtinOwner.compareAndSet(owner, null)) {
+                catalog.replaceBuiltins(emptyList())
+                changed = true
+            }
+        }
+        if (changed) requestNativeSync()
     }
 
     // ----- attachment callbacks -----
@@ -240,17 +319,25 @@ internal class BotUiRuntime(
 
     fun onBotDetached(attachment: BotUiCore.Attachment) {
         interactionRuntime.closeAllContexts()
+        for (handle in replyContexts) runCatching { handle.context.close() }
+        replyContexts.clear()
     }
 
     // ----- inbound dispatch entry points used by BotUiCore -----
 
-    fun launchInteraction(inbound: InboundInteraction) {
+    fun launchInteraction(attachment: BotUiCore.Attachment, inbound: InboundInteraction) {
         if (closed.get()) return
         dispatcher.launch {
-            try { interactionRuntime.handleInteraction(inbound) }
+            try { interactionRuntime.handleInteraction(inbound, attachment.botInstanceId) }
             catch (e: CancellationException) { throw e }
             catch (_: Throwable) { }
         }
+    }
+
+    /** 兼容内部调用：使用当前已挂接实例，生产路径应优先传 attachment。 */
+    fun launchInteraction(inbound: InboundInteraction) {
+        val attachment = BotUiCore.currentAttachment() ?: return
+        launchInteraction(attachment, inbound)
     }
 
     fun launchNativeCommand(attachment: BotUiCore.Attachment, command: InboundNativeCommand) {
@@ -307,7 +394,7 @@ internal class BotUiRuntime(
                 return
             }
             val target = ConversationRefImpl(botId, ConversationKind.GROUP, rawGroupId)
-            val context = createReplyContext(target, actor, eventId, snapshot.pluginKey, snapshot.pluginVersion, null)
+            val context = createReplyContext(target, actor, eventId, snapshot.pluginKey, snapshot.pluginVersion, null, snapshot.builtin)
             val invocation = UiReplyCommandInvocation(snapshot.commandId, arguments, target, actor, eventId, CommandSource.TEXT, context)
             try { snapshot.handler(invocation) } catch (e: CancellationException) { throw e } catch (_: Throwable) {
                 audit.emit(UiAuditRecord(UiAuditCode.COMMAND_ERROR, commandId = snapshot.commandId, pluginKey = snapshot.pluginKey, pluginVersion = snapshot.pluginVersion))
@@ -347,7 +434,7 @@ internal class BotUiRuntime(
                 audit.emit(UiAuditRecord(UiAuditCode.INTERACTION_DEFER_ERROR, commandId = snapshot.commandId, pluginKey = snapshot.pluginKey, pluginVersion = snapshot.pluginVersion))
             }
             val target = ConversationRefImpl(botId, command.conversationKind, command.rawConversationId)
-            val context = createReplyContext(target, actor, command.eventId, snapshot.pluginKey, snapshot.pluginVersion, command.session)
+            val context = createReplyContext(target, actor, command.eventId, snapshot.pluginKey, snapshot.pluginVersion, command.session, snapshot.builtin)
             val invocation = UiReplyCommandInvocation(snapshot.commandId, command.arguments, target, actor, command.eventId, CommandSource.NATIVE_COMMAND, context)
             try { snapshot.handler(invocation) } catch (e: CancellationException) { throw e } catch (_: Throwable) {
                 audit.emit(UiAuditRecord(UiAuditCode.COMMAND_ERROR, commandId = snapshot.commandId, pluginKey = snapshot.pluginKey, pluginVersion = snapshot.pluginVersion))
@@ -381,10 +468,11 @@ internal class BotUiRuntime(
         eventId: String,
         senderPluginKey: String,
         senderPluginVersion: String,
-        session: UiInteractionSession?
+        session: UiInteractionSession?,
+        builtin: Boolean = false
     ): UiResponseContext {
         val expiresAt = now() + uiConfig.interactionContextTtlMillis
-        return UiResponseContext(
+        val context = UiResponseContext(
             target = target,
             actor = actor,
             eventId = eventId,
@@ -392,11 +480,14 @@ internal class BotUiRuntime(
             now = now,
             isValid = {
                 val attachment = BotUiCore.attachmentForInstance(target.botInstanceId)
-                !closed.get() && attachment != null && attachment.bot.state == BotState.ONLINE
+                !closed.get() && attachment != null && attachment.bot.state == BotState.ONLINE &&
+                    (builtin || activePluginVersion(senderPluginKey) == senderPluginVersion)
             },
             sendRespond = { message -> sendContextMessage(target, actor, senderPluginKey, senderPluginVersion, session, false, message) },
             sendFollowUp = { message -> sendContextMessage(target, actor, senderPluginKey, senderPluginVersion, session, true, message) }
         )
+        replyContexts.add(ReplyContextHandle(context, if (builtin) emptySet() else setOf(senderPluginKey)))
+        return context
     }
 
     private suspend fun sendContextMessage(

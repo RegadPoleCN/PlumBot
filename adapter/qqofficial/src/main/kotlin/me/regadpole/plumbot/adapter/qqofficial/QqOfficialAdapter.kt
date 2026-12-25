@@ -233,7 +233,8 @@ internal class QqOfficialAdapter(
         if (!messageId.isNullOrBlank()) passiveWindow.remember(groupOpenid, messageId, 5)
         val content = QqOfficialJson.stringOrNull(data, "content").orEmpty()
         if (content.isBlank()) return
-        BotEventDispatcher.dispatchGroupMessage(content, groupOpenid, memberOpenid)
+        // QQ 可能重复推送同一 msg_id；把平台 id 交给核心，文本指令才能按稳定 eventId 去重。
+        BotEventDispatcher.dispatchGroupMessage(content, groupOpenid, memberOpenid, messageId)
     }
 
     private fun handleC2CMessage(event: QqOfficialGatewayEvent) {

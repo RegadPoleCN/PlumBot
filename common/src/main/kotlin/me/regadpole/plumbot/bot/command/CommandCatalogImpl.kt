@@ -68,6 +68,8 @@ internal class CommandCatalogImpl(
 
     internal fun findSpec(id: CommandId): CommandSpec? = snapshot.byId[id.value]?.spec
 
+    internal fun isBuiltin(id: CommandId): Boolean = snapshot.byId[id.value]?.builtIn == true
+
     /** Raw specs for in-module projections (name/description fields that CommandDescriptor omits). */
     internal fun allSpecs(): List<CommandSpec> = snapshot.ordered.map { it.spec }
 
