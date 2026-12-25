@@ -10,6 +10,7 @@ import me.regadpole.plumbot.api.bot.BotFactory
 import me.regadpole.plumbot.api.bot.BotState
 import me.regadpole.plumbot.api.bot.IBot
 import me.regadpole.plumbot.internal.HealthCounters
+import me.regadpole.plumbot.internal.ui.BotUiCore
 import me.regadpole.plumbot.internal.LogLevel
 import me.regadpole.plumbot.api.platform.PlatformContext
 import me.regadpole.plumbot.api.platform.PlatformLogger
@@ -106,7 +107,9 @@ object BotProvider {
                 }
 
                 fresh = resolved.create(context)
-                bot = fresh.start()
+                val started = fresh.start()
+                bot = started
+                attachBotUi(started)
                 context.log(
                     LogLevel.INFO,
                     "Loaded bot " + resolved.metadata.type + " with capabilities: " + resolved.metadata.capabilities.joinToString()
@@ -123,6 +126,7 @@ object BotProvider {
                 // 只释放本次新建的实例（可能已持有连接/协程作用域），避免残留（否则 unloadBot 也够不着它）
                 bot = null
                 loadedFingerprint = null
+                detachBotUi(fresh)
                 runCatching { fresh?.shutdown() }
                 recordFailure(BotFailureSource.STARTUP, failedType, t.message ?: t.javaClass.name)
                 when (t) {
@@ -244,6 +248,7 @@ object BotProvider {
         return try {
             val started = created.start()
             bot = started
+            attachBotUi(started)
             hasLoaded = true
             loadedFingerprint = fingerprint
             clearLastFailure()
@@ -257,6 +262,7 @@ object BotProvider {
             bot = null
             hasLoaded = false
             loadedFingerprint = null
+            detachBotUi(created)
             runCatching { created.shutdown() }
             context.log(LogLevel.ERROR, "Failed to start reloaded bot " + requestedType + ": " + (t.message ?: t.javaClass.name))
             context.log(LogLevel.ERROR, t.stackTraceToString())
@@ -299,6 +305,7 @@ object BotProvider {
         loadedFingerprint = null
 
         if (current == null) return false
+        detachBotUi(current)
 
         HealthCounters.increment(HealthCounters.Key.BOT_UNLOADED)
         runCatching { current.shutdown() }
@@ -311,6 +318,14 @@ object BotProvider {
             BotEventDispatcher.clearAllListeners()
         }
         return true
+    }
+
+    private fun attachBotUi(bot: IBot) {
+        runCatching { BotUiCore.onBotAttached(bot) }
+    }
+
+    private fun detachBotUi(bot: IBot?) {
+        if (bot != null) runCatching { BotUiCore.onBotDetached(bot) }
     }
 
     private fun resolveFactory(context: PlatformContext, type: String?): BotFactory {

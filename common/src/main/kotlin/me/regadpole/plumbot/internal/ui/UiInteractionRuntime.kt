@@ -24,6 +24,7 @@ import me.regadpole.plumbot.api.ui.SendResult
 import me.regadpole.plumbot.api.ui.UiInteractionEvent
 import me.regadpole.plumbot.api.ui.UiMessage
 import me.regadpole.plumbot.bot.ui.spi.InboundInteraction
+import me.regadpole.plumbot.bot.ui.spi.UiInteractionSession
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** What the currently registered action looks like at validation time. */
@@ -41,7 +42,9 @@ internal data class UiCommandRuntimeSnapshot(
     val access: CommandAccess,
     val pluginKey: String,
     val pluginVersion: String,
-    val handler: suspend (CommandInvocation) -> Unit
+    val handler: suspend (CommandInvocation) -> Unit,
+    /** Built-in commands belong to the core catalog, not a plugin generation. */
+    val builtin: Boolean = false
 )
 
 /** Read-only view of dynamically changing host state (implemented by the BotUi runtime in C09). */
@@ -62,7 +65,10 @@ internal data class UiResponseContextRequest(
     val eventId: String,
     val expiresAt: Long,
     val pluginKeys: Set<String>,
-    val isValid: () -> Boolean
+    val isValid: () -> Boolean,
+    val session: UiInteractionSession? = null,
+    val senderPluginKey: String = "",
+    val senderPluginVersion: String = ""
 )
 
 internal fun interface UiResponseContextFactory {
@@ -214,10 +220,13 @@ internal class UiInteractionRuntime(
                 val commandId = record.commandId ?: return reject(inbound, UiRejectionReason.COMMAND_INVALID, record = record)
                 val command = environment.findCommand(commandId)
                     ?: return reject(inbound, UiRejectionReason.COMMAND_INVALID, record = record)
-                if (command.pluginKey != record.ownerPluginKey) return reject(inbound, UiRejectionReason.COMMAND_INVALID, record = record)
-                val commandVersion = environment.activePluginVersion(command.pluginKey)
-                    ?: return reject(inbound, UiRejectionReason.COMMAND_INVALID, record = record)
-                if (commandVersion != command.pluginVersion) return reject(inbound, UiRejectionReason.COMMAND_INVALID, record = record)
+                // RunCommand is a shortcut, not a copy of the target registration: cross-plugin targets
+                // are allowed and permission is the target command's current access (§7.6).
+                if (!command.builtin) {
+                    val commandVersion = environment.activePluginVersion(command.pluginKey)
+                        ?: return reject(inbound, UiRejectionReason.COMMAND_INVALID, record = record)
+                    if (commandVersion != command.pluginVersion) return reject(inbound, UiRejectionReason.COMMAND_INVALID, record = record)
+                }
                 commandSnapshot = command
             }
         }
@@ -291,13 +300,20 @@ internal class UiInteractionRuntime(
             GrantKind.SUBMIT -> record.ownerPluginVersion
             GrantKind.RUN_COMMAND -> commandSnapshot!!.pluginVersion
         }
+        val builtinContext = record.kind == GrantKind.RUN_COMMAND && commandSnapshot?.builtin == true
         val request = UiResponseContextRequest(
             target = conversationRef,
             actor = actorRef,
             eventId = inbound.eventId,
             expiresAt = startedAt + contextTtlMillis,
             pluginKeys = setOf(contextPluginKey),
-            isValid = { environment.botActive && environment.activePluginVersion(contextPluginKey) == contextPluginVersion }
+            isValid = {
+                environment.botActive &&
+                    (builtinContext || environment.activePluginVersion(contextPluginKey) == contextPluginVersion)
+            },
+            session = inbound.session,
+            senderPluginKey = contextPluginKey,
+            senderPluginVersion = contextPluginVersion
         )
         val context = responseContextFactory.create(request)
         contexts.add(ContextHandle(context, request.pluginKeys))

@@ -10,6 +10,7 @@ import me.regadpole.plumbot.PlumBot
 import me.regadpole.plumbot.api.ListenerHandle
 import me.regadpole.plumbot.api.Plugin
 import me.regadpole.plumbot.api.PlumBotAPI
+import me.regadpole.plumbot.api.PlumBotApiProvider
 import me.regadpole.plumbot.api.event.GroupMemberDecreaseEvent
 import me.regadpole.plumbot.api.event.GroupMessageEvent
 import me.regadpole.plumbot.api.exception.BotMessageSendException
@@ -23,6 +24,8 @@ import me.regadpole.plumbot.config.getGroups
 import me.regadpole.plumbot.config.isAdminId
 import me.regadpole.plumbot.api.bot.MemberInfo
 import me.regadpole.plumbot.database.DatabaseProvider
+import me.regadpole.plumbot.internal.ui.BotUiCore
+import me.regadpole.plumbot.internal.ui.BotUiRuntime
 import me.regadpole.plumbot.internal.ui.HandleKind
 import me.regadpole.plumbot.internal.ui.PluginLifecycleRegistry
 import me.regadpole.plumbot.internal.ui.UiSendPipeline
@@ -34,6 +37,14 @@ import java.util.concurrent.CompletableFuture
 fun createPlumBotApi(plugin: PlumBot): PlumBotAPI = PlumBotApiImpl(plugin)
 
 internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
+
+    private val botUiRuntime = BotUiRuntime(plugin)
+
+    init {
+        BotUiCore.install(botUiRuntime)
+        PlumBotApiProvider.registerBotUi { p -> botUiRuntime.resolve(p) }
+        ShutdownRegistry.register(this) { botUiRuntime.close() }
+    }
 
     override val extensionRegistry: BotExtensionRegistry by lazy {
         DefaultBotExtensionRegistry(BotProvider, plugin.platform)
