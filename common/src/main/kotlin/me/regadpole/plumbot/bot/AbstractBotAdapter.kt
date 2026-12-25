@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 RegadPoleCN
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+@file:OptIn(ExperimentalApi::class)
+
 package me.regadpole.plumbot.bot
 
 import kotlinx.coroutines.CoroutineScope
@@ -12,6 +14,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.StableApi
 import me.regadpole.plumbot.api.bot.BotAdapterMetadata
 import me.regadpole.plumbot.api.bot.BotHandler
@@ -27,6 +30,12 @@ import me.regadpole.plumbot.listener.DefaultBotHandler
 import me.regadpole.plumbot.api.platform.LogLevel
 import me.regadpole.plumbot.api.platform.PlatformContext
 import me.regadpole.plumbot.api.platform.logRateLimited
+import me.regadpole.plumbot.api.ui.UiCapabilities
+import me.regadpole.plumbot.bot.ui.spi.AdapterSendResult
+import me.regadpole.plumbot.bot.ui.spi.BotUiAdapter
+import me.regadpole.plumbot.bot.ui.spi.PlannedMessage
+import me.regadpole.plumbot.bot.ui.spi.UiConversationHandle
+import me.regadpole.plumbot.internal.ui.LegacyUiAdapter
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import me.regadpole.plumbot.render.RenderProvider
@@ -44,7 +53,7 @@ import java.util.concurrent.CompletableFuture
  * 门户不可用或渲染失败时自动降级为纯文本。
  */
 @StableApi
-abstract class AbstractBotAdapter : IBot {
+abstract class AbstractBotAdapter : IBot, BotUiAdapter {
 
     abstract val context: PlatformContext
     abstract override val metadata: BotAdapterMetadata
@@ -100,6 +109,21 @@ abstract class AbstractBotAdapter : IBot {
             if (isPic) sendUserPicWithText(targetId, message)
             else sendUserMsg(targetId, stripColorCodes(message))
         }
+    }
+
+    // ---- Bot UI adapter SPI 的旧 adapter 默认实现 ----
+
+    override fun capabilities(target: UiConversationHandle): UiCapabilities = LegacyUiAdapter.capabilitiesFor()
+
+    override suspend fun send(target: UiConversationHandle, message: PlannedMessage): AdapterSendResult =
+        LegacyUiAdapter(this).send(target, message)
+
+    /**
+     * 供 [LegacyUiAdapter] 发送规划后的纯文本。直接调用 protected 旧原语：不再走 [sendMsg]，
+     * 因此不会二次去色码，也绝不会形成 sendMsg → UI 管线 → LegacyUiAdapter → sendMsg 的递归。
+     */
+    internal fun rawSendText(isGroup: Boolean, targetId: String, text: String) {
+        if (isGroup) sendGroupMsg(targetId, text) else sendUserMsg(targetId, text)
     }
 
     /** 出图（群）：渲染已上移到本基类，适配层只负责把字节发出去。 */

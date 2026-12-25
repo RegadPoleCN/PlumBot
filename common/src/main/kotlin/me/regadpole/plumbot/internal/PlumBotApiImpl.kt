@@ -23,6 +23,7 @@ import me.regadpole.plumbot.config.getGroups
 import me.regadpole.plumbot.config.isAdminId
 import me.regadpole.plumbot.api.bot.MemberInfo
 import me.regadpole.plumbot.database.DatabaseProvider
+import me.regadpole.plumbot.internal.ui.UiSendPipeline
 import me.regadpole.plumbot.task.TaskProviderImpl
 import java.io.File
 import java.util.UUID
@@ -54,7 +55,7 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
     override suspend fun sendGroupMessage(groupId: String, message: String, asImage: Boolean) = withContext(Dispatchers.IO) {
         val bot = BotProvider.getBot() ?: throw BotNotReadyException()
         try {
-            bot.sendMsg(isGroup = true, targetId = groupId, message = message, isPic = asImage)
+            UiSendPipeline.legacySendGroupMessage(bot, groupId, message, asImage)
         } catch (e: Throwable) {
             throw BotMessageSendException("发送群消息失败 (群: $groupId)", e)
         }
@@ -63,7 +64,7 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
     override suspend fun sendGroupMessageAt(groupId: String, userId: String, message: String) = withContext(Dispatchers.IO) {
         val bot = BotProvider.getBot() ?: throw BotNotReadyException()
         try {
-            bot.sendGroupMsgAt(groupId, userId, message)
+            UiSendPipeline.legacySendGroupMessageAt(bot, groupId, userId, message)
         } catch (e: Throwable) {
             throw BotMessageSendException("发送群 At 消息失败 (群: $groupId, 用户: $userId)", e)
         }
@@ -72,7 +73,7 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
     override suspend fun sendGroupMessageAtAll(groupId: String, message: String) = withContext(Dispatchers.IO) {
         val bot = BotProvider.getBot() ?: throw BotNotReadyException()
         try {
-            bot.sendGroupMsgAtAll(groupId, message)
+            UiSendPipeline.legacySendGroupMessageAtAll(bot, groupId, message)
         } catch (e: Throwable) {
             throw BotMessageSendException("发送群 At全体 消息失败 (群: $groupId)", e)
         }
@@ -85,7 +86,7 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
         }
         try {
             // 适配器在明确未送达时返回 false（不再静默吞异常）；对外 API 语义仍是"抛异常"，保持一致。
-            if (!bot.sendGroupImage(groupId, imageFile)) {
+            if (!UiSendPipeline.legacySendGroupImage(bot, groupId, imageFile)) {
                 throw BotMessageSendException("发送群图片失败 (群: $groupId)：协议层未送达", null)
             }
         } catch (e: BotMessageSendException) {
@@ -101,7 +102,7 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
         }
         val bot = BotProvider.getBot() ?: throw BotNotReadyException()
         try {
-            if (!bot.sendGroupImage(groupId, imageBytes)) {
+            if (!UiSendPipeline.legacySendGroupImage(bot, groupId, imageBytes)) {
                 throw BotMessageSendException("发送群图片失败 (群: $groupId)：协议层未送达", null)
             }
         } catch (e: BotMessageSendException) {
@@ -120,7 +121,7 @@ internal class PlumBotApiImpl(private val plugin: PlumBot) : PlumBotAPI {
     override suspend fun sendUserMessage(userId: String, message: String, asImage: Boolean) = withContext(Dispatchers.IO) {
         val bot = BotProvider.getBot() ?: throw BotNotReadyException()
         try {
-            bot.sendMsg(isGroup = false, targetId = userId, message = message, isPic = asImage)
+            UiSendPipeline.legacySendUserMessage(bot, userId, message, asImage)
         } catch (e: Throwable) {
             throw BotMessageSendException("发送私聊消息失败 (用户: $userId)", e)
         }
