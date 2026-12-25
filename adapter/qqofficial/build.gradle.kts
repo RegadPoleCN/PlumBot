@@ -14,4 +14,8 @@ dependencies {
 
     testImplementation(kotlin("test"))
     testImplementation(libs.gson)
+    // PlatformContext 的 sendMessage 形参是 adventure Component；单测用动态代理构造上下文。
+    testImplementation(libs.adventureApi)
+    // AbstractBotAdapter 的成员/群名缓存依赖 aedile（生产为 common 的 compileOnly）。
+    testImplementation(libs.aedile)
 }

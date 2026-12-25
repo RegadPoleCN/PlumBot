@@ -6,6 +6,8 @@ package me.regadpole.plumbot.adapter.qqofficial
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import java.net.URI
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 /**
  * QQ Bot v2 OpenAPI 的薄封装：统一鉴权头、错误分类与 401 刷新 token。
@@ -93,6 +95,33 @@ internal class QqOfficialOpenApi(
         if (uri.host.isNullOrBlank()) throw invalidResponse("网关 url 缺少 host")
         return url
     }
+
+    /** 发送群消息；响应体可能为空，不能因为缺少 id 就判定失败。 */
+    suspend fun sendGroupMessage(groupOpenid: String, body: JsonObject): JsonObject? =
+        request("POST", "/v2/groups/" + encodeSegment(groupOpenid) + "/messages", body)
+
+    /** 发送单聊消息。 */
+    suspend fun sendC2CMessage(userOpenid: String, body: JsonObject): JsonObject? =
+        request("POST", "/v2/users/" + encodeSegment(userOpenid) + "/messages", body)
+
+    /**
+     * 回应按钮交互（ACK）。QQ 只允许 ACK 一次，且指令按钮的 ACK 窗口约 3 秒；
+     * 0=成功，1=失败。重复 ACK 会得到平台错误，因此调用方必须先做幂等保护。
+     */
+    suspend fun ackInteraction(interactionId: String, code: Int) {
+        request(
+            "PUT",
+            "/interactions/" + encodeSegment(interactionId),
+            JsonObject().apply { addProperty("code", code) }
+        )
+    }
+
+    /** 群基本信息（群名等）；平台未开放时由调用方回落原始 ID。 */
+    suspend fun groupInfo(groupOpenid: String): JsonObject? =
+        request("GET", "/v2/groups/" + encodeSegment(groupOpenid) + "/info")
+
+    private fun encodeSegment(value: String): String =
+        URLEncoder.encode(value, StandardCharsets.UTF_8)
 
     private fun invalidResponse(message: String): QqOfficialApiException =
         QqOfficialApiException(

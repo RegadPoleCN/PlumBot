@@ -50,6 +50,7 @@ bot:
         app_secret: ""
         sandbox: false
         request_timeout_ms: 15000
+        keyboard_enabled: false
 ```
 
 | 键 | 默认 | 说明 |
@@ -62,6 +63,7 @@ bot:
 | `qqofficial.app_secret` | `""` | QQ 开放平台机器人 AppSecret；明文保存，注意配置文件权限 |
 | `qqofficial.sandbox` | `false` | 使用沙箱环境 `sandbox.api.sgroup.qq.com`；正式环境为 `false` |
 | `qqofficial.request_timeout_ms` | `15000` | 单次 HTTP API 调用超时（毫秒），非正数回落默认值 |
+| `qqofficial.keyboard_enabled` | `false` | 是否发送内联键盘按钮（Link/回调按钮）。需要开放平台审核通过；未开启时不宣称按钮能力，带按钮的消息会明确失败 |
 
 `type` 选哪个、怎么接协议端，见 [setup.md](setup.md#1-机器人接入)。
 

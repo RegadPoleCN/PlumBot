@@ -1,0 +1,101 @@
+// SPDX-FileCopyrightText: 2026 RegadPoleCN
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package me.regadpole.plumbot.adapter.qqofficial
+
+import com.google.gson.JsonObject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import me.regadpole.plumbot.api.platform.LogLevel
+import me.regadpole.plumbot.api.platform.PlatformConfig
+import me.regadpole.plumbot.api.platform.PlatformContext
+import me.regadpole.plumbot.api.platform.PlatformScheduler
+import me.regadpole.plumbot.api.platform.PlatformType
+import java.lang.reflect.Proxy
+import java.nio.file.Path
+import java.nio.file.Paths
+
+internal class FakeQqOfficialMessages : QqOfficialMessageApi {
+    val groupSends = mutableListOf<Pair<String, JsonObject>>()
+    val userSends = mutableListOf<Pair<String, JsonObject>>()
+    val acks = mutableListOf<Pair<String, Int>>()
+    var groupResponse: JsonObject? = JsonObject().apply { addProperty("id", "m-1") }
+    var userResponse: JsonObject? = JsonObject().apply { addProperty("id", "u-1") }
+    var groupInfo: JsonObject? = null
+    var sendFailure: Throwable? = null
+    var ackFailure: Throwable? = null
+
+    override suspend fun sendGroup(groupOpenid: String, body: JsonObject): JsonObject? {
+        sendFailure?.let { throw it }
+        groupSends += groupOpenid to body
+        return groupResponse
+    }
+
+    override suspend fun sendC2C(userOpenid: String, body: JsonObject): JsonObject? {
+        sendFailure?.let { throw it }
+        userSends += userOpenid to body
+        return userResponse
+    }
+
+    override suspend fun ackInteraction(interactionId: String, code: Int) {
+        ackFailure?.let { throw it }
+        acks += interactionId to code
+    }
+
+    override suspend fun groupInfo(groupOpenid: String): JsonObject? = groupInfo
+}
+
+internal class FakeQqOfficialGatewayLoop : QqOfficialGatewayLoop {
+    var starts = 0
+    var stops = 0
+
+    override fun start(scope: CoroutineScope): Job {
+        starts++
+        return scope.launch { }
+    }
+
+    override fun stop() {
+        stops++
+    }
+}
+
+/** 只实现适配器实际会触及的成员；其余由代理返回类型默认值。 */
+internal fun fakePlatformContext(logs: MutableList<String> = mutableListOf()): PlatformContext {
+    val emptyConfig = proxyOf<PlatformConfig> { method, _ ->
+        when (method.returnType) {
+            java.lang.String::class.java -> null
+            java.lang.Boolean.TYPE -> false
+            java.lang.Integer.TYPE -> 0
+            java.lang.Long.TYPE -> 0L
+            else -> null
+        }
+    }
+    return proxyOf<PlatformContext> { method, args ->
+        when (method.name) {
+            "config", "datasource" -> emptyConfig
+            "dataDirectory" -> Paths.get("build/tmp/qqofficial-test")
+            "platformType" -> PlatformType.BUKKIT
+            "log" -> { logs += (args?.getOrNull(1) as? String).orEmpty(); null }
+            "isPluginAvailable" -> true
+            "toString" -> "FakePlatformContext"
+            "hashCode" -> 0
+            "equals" -> false
+            else -> when (method.returnType) {
+                java.lang.Boolean.TYPE -> false
+                java.lang.Integer.TYPE -> 0
+                java.lang.Long.TYPE -> 0L
+                java.lang.Double.TYPE -> 0.0
+                else -> null
+            }
+        }
+    }
+}
+
+private inline fun <reified T> proxyOf(
+    crossinline resolve: (java.lang.reflect.Method, Array<out Any?>?) -> Any?
+): T {
+    val handler = java.lang.reflect.InvocationHandler { _, method, args -> resolve(method, args) }
+    @Suppress("UNCHECKED_CAST")
+    return Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java), handler) as T
+}

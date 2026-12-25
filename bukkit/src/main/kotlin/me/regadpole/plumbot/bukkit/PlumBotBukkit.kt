@@ -7,6 +7,7 @@ import me.regadpole.plumbot.DebugProvider
 import me.regadpole.plumbot.PlumBot
 import me.regadpole.plumbot.adapter.milky.MilkyFactory
 import me.regadpole.plumbot.adapter.milky.MilkyLibraryLoader
+import me.regadpole.plumbot.adapter.qqofficial.QqOfficialFactory
 import me.regadpole.plumbot.adapter.miraimc.MiraiMCFactory
 import me.regadpole.plumbot.adapter.onebot.OneBotFactory
 import me.regadpole.plumbot.api.PlumBotAPI
@@ -103,6 +104,7 @@ class PlumBotBukkit: JavaPlugin(), PlumBot{
         // Milky 与 OneBot 并列注册、单类型生效：bot.type 不是 milky 时工厂永远不会被
         // create()，也就不会触发 Saltify 的下载。两者的支持面互斥，不并行运行。
         BotProvider.registerFactory(MilkyFactory)
+        BotProvider.registerFactory(QqOfficialFactory)
 
 
         val apiImpl = me.regadpole.plumbot.internal.createPlumBotApi(this)

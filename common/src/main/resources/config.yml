@@ -47,6 +47,8 @@ bot:
         sandbox: false
         # 单次 HTTP API 调用超时（毫秒）
         request_timeout_ms: 15000
+        # 内联键盘按钮（QQ 卡片消息的按钮需要开放平台审核通过）；未通过审核时保持 false
+        keyboard_enabled: false
 
 # groups（机器人响应的群 / 频道 ID）:
 groups:

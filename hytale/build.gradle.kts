@@ -13,6 +13,7 @@ dependencies {
     implementation(project(":adapter:onebot"))
     // Milky 适配器：与 OneBot 同构，Saltify/Ktor 走 compileOnly + 运行期 Libby 装载
     implementation(project(":adapter:milky"))
+    implementation(project(":adapter:qqofficial"))
     testImplementation(kotlin("test"))
 
     compileOnly("com.hypixel.hytale:Server:+")

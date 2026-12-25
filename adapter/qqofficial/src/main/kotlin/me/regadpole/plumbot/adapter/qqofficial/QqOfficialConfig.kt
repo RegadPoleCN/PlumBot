@@ -17,7 +17,13 @@ internal data class QqOfficialConfig(
     val appId: String,
     val appSecret: String,
     val sandbox: Boolean,
-    val requestTimeoutMs: Long
+    val requestTimeoutMs: Long,
+    /**
+     * 是否启用内联键盘按钮。QQ 官方要求自定义键盘先通过平台审核，未审核的机器人只能发
+     * 文本/Markdown；默认关闭，避免把平台拒绝包装成“发送失败”。开启后才向 BotUi 上报
+     * 回调按钮能力。
+     */
+    val keyboardEnabled: Boolean = false
 ) {
     /** HTTP API 根地址；沙箱和正式环境只差主机名。 */
     val apiBaseUrl: String
@@ -48,7 +54,8 @@ internal data class QqOfficialConfig(
                 appId = config.getString("bot", "qqofficial", "app_id").orEmpty().trim(),
                 appSecret = config.getString("bot", "qqofficial", "app_secret").orEmpty().trim(),
                 sandbox = config.getBoolean("bot", "qqofficial", "sandbox"),
-                requestTimeoutMs = timeout
+                requestTimeoutMs = timeout,
+                keyboardEnabled = config.getBoolean("bot", "qqofficial", "keyboard_enabled")
             )
         }
     }

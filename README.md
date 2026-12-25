@@ -80,6 +80,7 @@ admins: ["10001"]         # 可执行管理指令的账号
 - `groups` 与 `admins` 必填；未列出的群不会收到任何消息。
 - 使用 MiraiMC 时改 `bot.type: "miraimc"`，并配置 `bot.miraimc.botId`。
 - 使用 Milky 时改 `bot.type: "milky"`，并配置 `bot.milky.base_url`（支持 `host:port` 或完整的 `http://` / `https://` URL）与 `bot.milky.access_token`。首次启用会下载约 5.4 MB 运行期依赖到 `plugins/PlumBot/libs/`，不启用就永远不会下载。
+- 使用 QQ 官方机器人时改 `bot.type: "qqofficial"`，填写 `bot.qqofficial.app_id` / `app_secret`；`sandbox: true` 用于沙箱联调。只有开放平台审核通过内联键盘后，才把 `keyboard_enabled` 改为 `true`，否则按钮能力保持关闭。
 
 ### 4. 重载并验证
 
