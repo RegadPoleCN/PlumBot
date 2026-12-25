@@ -31,7 +31,7 @@
 
 ```yaml
 bot:
-    type: "onebot"          # onebot | miraimc | milky
+    type: "onebot"          # onebot | miraimc | milky | qqofficial
     onebot:
         address: "localhost:8080"
         token: ""
@@ -45,14 +45,23 @@ bot:
         request_timeout_ms: 15000
         image_transport: "base64"
         image_max_bytes: 2097152
+    qqofficial:
+        app_id: ""
+        app_secret: ""
+        sandbox: false
+        request_timeout_ms: 15000
 ```
 
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `type` | `onebot` | 用哪个适配器：`onebot` / `miraimc` / `milky` |
+| `type` | `onebot` | 用哪个适配器：`onebot` / `miraimc` / `milky` / `qqofficial` |
 | `onebot.address` | `localhost:8080` | OneBot 11 WebSocket 地址，`host:port` 或 `ws://host:port` |
 | `onebot.token` | `""` | 访问令牌，留空不鉴权 |
 | `miraimc.botId` | `10000` | MiraiMC 的机器人账号 |
+| `qqofficial.app_id` | `""` | QQ 开放平台机器人 AppID |
+| `qqofficial.app_secret` | `""` | QQ 开放平台机器人 AppSecret；明文保存，注意配置文件权限 |
+| `qqofficial.sandbox` | `false` | 使用沙箱环境 `sandbox.api.sgroup.qq.com`；正式环境为 `false` |
+| `qqofficial.request_timeout_ms` | `15000` | 单次 HTTP API 调用超时（毫秒），非正数回落默认值 |
 
 `type` 选哪个、怎么接协议端，见 [setup.md](setup.md#1-机器人接入)。
 

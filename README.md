@@ -133,7 +133,7 @@ admins: ["10001"]         # 可执行管理指令的账号
 | 段 | 作用 |
 |---|---|
 | `server.name` | 状态卡片与跨服消息中显示的服务器名 |
-| `bot.type` | `onebot` / `miraimc` / `milky`，对应 `bot.onebot.*` / `bot.miraimc.*` / `bot.milky.*` |
+| `bot.type` | `onebot` / `miraimc` / `milky` / `qqofficial`，对应 `bot.onebot.*` / `bot.miraimc.*` / `bot.milky.*` / `bot.qqofficial.*` |
 | `groups` / `admins` / `command.*` | 响应的群、管理员账号、指令前缀与触发词 |
 | `feature.*` | 功能开关：消息转发、白名单、进退服通知、状态、远程控制台 |
 | `render.*` | 出图开关 `render.outputs.<功能>`、引擎、文本样式、头像缓存 |

@@ -50,5 +50,6 @@ include(":hytale")
 include(":adapter:onebot")
 include(":adapter:miraimc")
 include(":adapter:milky")
+include(":adapter:qqofficial")
 
 rootProject.name = "PlumBot-V3"

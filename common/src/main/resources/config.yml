@@ -11,7 +11,7 @@ server:
 
 # 机器人接入
 bot:
-    # onebot（OneBot 11 实现）、miraimc（MiraiMC）或 milky（Milky）
+    # onebot（OneBot 11 实现）、miraimc（MiraiMC）、milky（Milky）或 qqofficial（QQ 官方机器人）
     type: "onebot"
     onebot:
         # OneBot 11 WebSocket 地址（host:port 或 ws://host:port）
@@ -37,6 +37,16 @@ bot:
         image_transport: "base64"
         # base64 直发的图片上限（字节），超限回落纯文本
         image_max_bytes: 2097152
+    # type 为 qqofficial 时生效。凭据来自 QQ 开放平台机器人详情页。
+    qqofficial:
+        # 机器人 AppID
+        app_id: ""
+        # 机器人 AppSecret；明文保存，请限制配置文件权限，禁止提交到仓库
+        app_secret: ""
+        # 使用沙箱环境（sandbox.api.sgroup.qq.com）；正式环境填 false
+        sandbox: false
+        # 单次 HTTP API 调用超时（毫秒）
+        request_timeout_ms: 15000
 
 # groups（机器人响应的群 / 频道 ID）:
 groups:
