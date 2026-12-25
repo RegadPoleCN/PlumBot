@@ -16,8 +16,8 @@ internal enum class UiDedupeResult { ACQUIRED, DUPLICATE, FULL }
  * restarts. An entry stays after completion (and after a handler failure) until TTL expiry.
  */
 internal class UiEventDedup(
-    private val ttlMillis: Long = 60 * 60 * 1000L,
-    private val maxEntries: Int = 100_000,
+    ttlMillis: Long = 60 * 60 * 1000L,
+    maxEntries: Int = 100_000,
     private val audit: UiAudit = UiAudit()
 ) {
     private data class Key(val botInstanceId: String, val eventId: String)
@@ -27,9 +27,20 @@ internal class UiEventDedup(
     private val lock = Any()
     private val entries = LinkedHashMap<Key, Entry>()
 
+    @Volatile private var ttlMillis: Long = ttlMillis
+    @Volatile private var maxEntries: Int = maxEntries
+
     init {
         require(ttlMillis > 0) { "ttlMillis must be positive" }
         require(maxEntries > 0) { "maxEntries must be positive" }
+    }
+
+    /** Applies a reloaded bot-ui.dedupe snapshot. Existing entries keep their original expiresAt. */
+    fun reconfigure(ttlMillis: Long, maxEntries: Int) {
+        require(ttlMillis > 0) { "ttlMillis must be positive" }
+        require(maxEntries > 0) { "maxEntries must be positive" }
+        this.ttlMillis = ttlMillis
+        this.maxEntries = maxEntries
     }
 
     /**

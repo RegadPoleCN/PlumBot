@@ -139,8 +139,25 @@ admins: ["10001"]         # 可执行管理指令的账号
 | `render.*` | 出图开关 `render.outputs.<功能>`、引擎、文本样式、头像缓存 |
 | `filter.*` | 敏感词动作、云端词库地址、本地补充与豁免词 |
 | `database.*` | `sqlite`（默认）或 `mysql`，连接参数在 `datasource.yml` |
+| `bot-ui.*` | Bot UI 动作授权有效期、持久化作用域、交互上下文、去重与审计配置（见下） |
 
 完整默认值与注释见 [config.yml](common/src/main/resources/config.yml)。`config_version` 由程序维护，缺失的键会在启动时自动补齐。
+
+### Bot UI 配置（`bot-ui`）
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `bot-ui.builtin-command-owner` | `catalog` | 内置指令所有者：`catalog` 统一走命令目录，`legacy` 仅作临时兼容 |
+| `bot-ui.action.default-ttl` | `15m` | `ActionSpec.ttl=null` 的 Submit 与 RunCommand 默认有效期（`s/m/h/d`） |
+| `bot-ui.action.max-ttl` | `24h` | 动作有效期上限，超出截断并 warning/审计 |
+| `bot-ui.action.max-active` | `10000` | 每个 botScope 的持久 ACTIVE 未过期 grant 上限，满时发送前失败 |
+| `bot-ui.persistence.scope` | `default` | 与 `bot.type` 组成 botScope；同库多服务器/多 bot 必须各自唯一，修改后旧按钮失效 |
+| `bot-ui.persistence.retention` | `24h` | 过期/终态 grant 的保留期，`0` 表示到期/终态即可删除 |
+| `bot-ui.interaction.context-ttl` | `5m` | respond/followUp 上下文有效期 |
+| `bot-ui.dedupe.ttl` | `1h` | 事件去重窗口 |
+| `bot-ui.dedupe.max-entries` | `100000` | 去重表上限；满时淘汰最旧终态条目，无法淘汰则拒绝新事件并审计 |
+| `bot-ui.audit.enabled` | `true` | 结构化审计/诊断日志开关（不影响安全校验） |
+| `bot-ui.limits.*` | 未设置 | 可选，只可进一步收紧模型/核心上限，不得放宽；可用键见 [config.yml](common/src/main/resources/config.yml) |
 
 ## 图片渲染（可选）
 

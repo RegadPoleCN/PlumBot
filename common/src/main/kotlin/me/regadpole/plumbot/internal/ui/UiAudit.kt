@@ -83,3 +83,20 @@ internal class UiAudit(
         }
     }
 }
+
+/** One-line, bounded rendering for the structured audit/diagnostic log (§10.2). */
+internal object UiAuditFormatter {
+    fun format(record: UiAuditRecord): String {
+        val parts = mutableListOf("[PlumBot] [BotUi] ${record.code}")
+        record.reason?.let { parts += "reason=$it" }
+        record.actionId?.let { parts += "actionId=${sanitize(it.value, 96)}" }
+        record.commandId?.let { parts += "commandId=${sanitize(it.value, 96)}" }
+        record.pluginKey?.let { parts += "plugin=${sanitize(it, 96)}" }
+        record.pluginVersion?.let { parts += "version=${sanitize(it, 32)}" }
+        record.detail?.let { parts += "detail=${sanitize(it, 256)}" }
+        return parts.joinToString(" ")
+    }
+
+    private fun sanitize(value: String, maxChars: Int): String =
+        value.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').take(maxChars)
+}

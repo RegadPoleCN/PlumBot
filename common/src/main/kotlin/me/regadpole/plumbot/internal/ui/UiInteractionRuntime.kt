@@ -93,12 +93,23 @@ internal class UiInteractionRuntime(
     private val audit: UiAudit = UiAudit(),
     private val dedup: UiEventDedup = UiEventDedup(audit = audit),
     private val now: () -> Long = System::currentTimeMillis,
-    private val contextTtlMillis: Long = 5 * 60 * 1000L,
-    private val maxPayloadBytes: Int = 8192
+    contextTtlMillis: Long = 5 * 60 * 1000L,
+    maxPayloadBytes: Int = 8192
 ) {
     private class ContextHandle(val context: UiResponseContext, val pluginKeys: Set<String>)
 
     private val contexts = CopyOnWriteArrayList<ContextHandle>()
+
+    @Volatile private var contextTtlMillis: Long = contextTtlMillis
+    @Volatile private var maxPayloadBytes: Int = maxPayloadBytes
+
+    /** Applies a reloaded bot-ui snapshot to contexts created after this point. */
+    fun reconfigure(contextTtlMillis: Long, maxPayloadBytes: Int) {
+        require(contextTtlMillis > 0) { "contextTtlMillis must be positive" }
+        require(maxPayloadBytes > 0) { "maxPayloadBytes must be positive" }
+        this.contextTtlMillis = contextTtlMillis
+        this.maxPayloadBytes = maxPayloadBytes
+    }
 
     /** Called when a plugin is disabled/reloaded: close every context it owns. */
     fun closeContextsForPlugin(pluginKey: String) {

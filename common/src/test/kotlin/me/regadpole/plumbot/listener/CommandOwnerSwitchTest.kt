@@ -32,16 +32,15 @@ class CommandOwnerSwitchTest {
     ).also { if (owner != null) it["bot-ui.builtin-command-owner"] = owner }
 
     @Test
-    fun `owner defaults to legacy and answers help without catalog-only config`() {
-        // Only the prefix is configured: a catalog build would reject six empty trigger lists.
-        val ctx = FakePlatformContext(mapOf("command.prefix" to "/"))
+    fun `owner defaults to catalog when no bot-ui key exists`() {
+        val ctx = FakePlatformContext(fullConfig())
         val bot = FakeBot(ctx)
         DefaultBotHandler(ctx, bot).onGroupMessage("/help", "10000", "20000")
-        assertTrue(bot.sentMessages.isNotEmpty(), "default owner must take the old help path")
+        assertTrue(bot.sentMessages.isNotEmpty(), "default owner must take the catalog help path")
     }
 
     @Test
-    fun `unknown owner warns once and falls back to legacy`() {
+    fun `unknown owner warns once and falls back to catalog`() {
         val ctx = FakePlatformContext(fullConfig("bogus"))
         val bot = FakeBot(ctx)
         val handler = DefaultBotHandler(ctx, bot)

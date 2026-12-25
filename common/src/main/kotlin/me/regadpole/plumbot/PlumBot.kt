@@ -178,6 +178,7 @@ interface PlumBot {
         )
 
         config = requireConfigFile(YamlConfigurator.createConfig(dataDirectory, "config.yml", platform), "config.yml")
+        me.regadpole.plumbot.internal.ui.BotUiCore.reloadConfig()
         platform.configureLogging(config)
         BotIdGuard.validate(config) { message -> log(LogLevel.WARN, message) }
         datasource = requireConfigFile(YamlConfigurator.createConfig(dataDirectory, "datasource.yml", platform), "datasource.yml")

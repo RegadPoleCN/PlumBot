@@ -79,6 +79,7 @@ class AvatarUsageTemplateTest {
             "feature.message.prefix" to "#",
             "feature.bind.enable" to true,
             "command.prefix" to "/",
+            "bot-ui.builtin-command-owner" to "legacy",
             "groups" to listOf("10000"),
             // 命令键来自配置子节点（子配置在测试里折叠为同一层，故按叶子名取值）
             "addBind" to listOf("申请白名单"),

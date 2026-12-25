@@ -18,6 +18,8 @@ import me.regadpole.plumbot.bot.command.WhitelistCommandService
 import me.regadpole.plumbot.bot.requireCapability
 import me.regadpole.plumbot.api.platform.PlatformContext
 import me.regadpole.plumbot.internal.LogLevel
+import me.regadpole.plumbot.internal.ui.BotUiCore
+import me.regadpole.plumbot.internal.ui.BuiltinCommandOwner
 import me.regadpole.plumbot.render.RenderRoute
 import java.util.concurrent.ConcurrentHashMap
 
@@ -53,8 +55,6 @@ class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHan
      */
     private val regexCache = ConcurrentHashMap<String, Regex>()
 
-    private enum class BuiltinCommandOwner { LEGACY, CATALOG }
-
     @Volatile
     private var warnedUnknownCommandOwner = false
 
@@ -62,14 +62,14 @@ class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHan
     private fun builtinCommandOwner(): BuiltinCommandOwner {
         val raw = commandService.config.getString("bot-ui", "builtin-command-owner")?.trim()?.lowercase()
         return when (raw) {
-            "catalog" -> BuiltinCommandOwner.CATALOG
-            null, "", "legacy" -> BuiltinCommandOwner.LEGACY
+            "catalog", null, "" -> BuiltinCommandOwner.CATALOG
+            "legacy" -> BuiltinCommandOwner.LEGACY
             else -> {
                 if (!warnedUnknownCommandOwner) {
                     warnedUnknownCommandOwner = true
-                    context.log(LogLevel.WARN, "[PlumBot] bot-ui.builtin-command-owner 的值无效：$raw（仅 legacy | catalog），按 legacy 处理")
+                    context.log(LogLevel.WARN, "[PlumBot] bot-ui.builtin-command-owner 的值无效：$raw（仅 legacy | catalog），按 catalog 处理")
                 }
-                BuiltinCommandOwner.LEGACY
+                BuiltinCommandOwner.CATALOG
             }
         }
     }
@@ -181,6 +181,7 @@ class DefaultBotHandler(private val context: PlatformContext, bot: IBot): BotHan
                 }
                 return
             }
+            if (BotUiCore.handleTextMessage(commandService.bot, groupId, userId, null, message)) return
             messageForwardService.forward(message, groupId, userId)
             return
         }

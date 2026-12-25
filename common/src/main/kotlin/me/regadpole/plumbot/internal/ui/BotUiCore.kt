@@ -32,6 +32,9 @@ object BotUiCore {
 
     internal fun install(target: BotUiRuntime) { runtime = target }
 
+    /** Re-read the @Volatile config snapshot after PlumBot.config is replaced (startup/reload). */
+    internal fun reloadConfig() { runtime?.reloadConfig() }
+
     internal fun uninstall(target: BotUiRuntime) {
         if (runtime === target) runtime = null
     }

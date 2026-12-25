@@ -59,6 +59,40 @@ command:
         remote_console: ["cmd", "console", "执行"]
         avatar: ["avatar", "头像"]
 
+# Bot UI：结构化消息、交互动作与指令目录（实验性）
+bot-ui:
+    # 内置指令的执行所有者：catalog（默认，统一走命令目录）或 legacy（临时兼容旧路径）
+    builtin-command-owner: "catalog"
+    action:
+        # ActionSpec.ttl 为 null 的 Submit 动作与 RunCommand 的默认有效期（s/m/h/d）
+        default-ttl: "15m"
+        # 管理员上限；超过会被截断并返回 warning/审计
+        max-ttl: "24h"
+        # 每个 botScope 的持久 ACTIVE 且未过期 grant 上限；满时发送前失败
+        max-active: 10000
+    persistence:
+        # 与 bot.type 组成 botScope；同一数据库多服务器/多 bot 必须各自唯一
+        scope: "default"
+        # 过期/终态 grant 在数据库保留多久后清理（s/m/h/d；0 表示到期/终态即可删除）
+        retention: "24h"
+    interaction:
+        # respond/followUp 上下文有效期（s/m/h/d）
+        context-ttl: "5m"
+    dedupe:
+        # 事件去重窗口（s/m/h/d）
+        ttl: "1h"
+        # 去重表条目上限；满时淘汰最旧终态条目，无法淘汰则拒绝新事件并审计
+        max-entries: 100000
+    audit:
+        # 结构化审计/诊断日志开关（不影响安全校验）
+        enabled: true
+    # limits 可选：管理员可进一步收紧模型/核心硬上限，不得放宽。未列出的键用核心默认值。
+    # 可用键：max-title-length, max-text-length, max-fields, max-field-name-length,
+    # max-field-value-length, max-images-per-message, max-image-bytes, max-actions-per-row,
+    # max-actions-per-message, max-button-label-length, max-url-length, max-payload-bytes。
+    # limits:
+    #     max-text-length: 800
+
 # 功能开关。enable 控制功能是否启用；是否出图见 render.outputs。
 feature:
     # 机器人上线 / 下线广播

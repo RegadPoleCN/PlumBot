@@ -13,6 +13,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import me.regadpole.plumbot.PlumBot
 import me.regadpole.plumbot.api.ExperimentalApi
+import me.regadpole.plumbot.internal.LogLevel
 import me.regadpole.plumbot.api.ListenerHandle
 import me.regadpole.plumbot.api.Plugin
 import me.regadpole.plumbot.api.PlumBotApiProvider
@@ -37,6 +38,7 @@ import me.regadpole.plumbot.api.ui.ConversationKind
 import me.regadpole.plumbot.api.ui.ConversationRef
 import me.regadpole.plumbot.api.ui.SendResult
 import me.regadpole.plumbot.api.ui.UiCapabilities
+import me.regadpole.plumbot.api.ui.UiLimits
 import me.regadpole.plumbot.api.ui.UiInteractionEvent
 import me.regadpole.plumbot.api.ui.InteractionContext
 import me.regadpole.plumbot.api.ui.UiMessage
@@ -76,21 +78,22 @@ internal class BotUiRuntime(
     private val maxPayloadBytes: Int = 8192,
     private val defaultActionTtlMillis: Long = UiGrantDefaults.DEFAULT_TTL_MILLIS,
     private val maxActionTtlMillis: Long = UiGrantDefaults.MAX_TTL_MILLIS,
-    private val maxActive: Int = UiGrantDefaults.MAX_ACTIVE
+    private val maxActive: Int = UiGrantDefaults.MAX_ACTIVE,
+    private val configProvider: (() -> UiConfig)? = null
 ) : UiInteractionEnvironment {
 
     constructor(plugin: PlumBot) : this(
         adminCheck = { raw -> plugin.config.isAdminId(raw) },
         botScopeProvider = {
             val type = BotProvider.getBot()?.metadata?.type ?: "unknown"
-            val rawScope = plugin.config.getString("bot-ui", "persistence", "scope")?.trim()
-            val scope = if (rawScope.isNullOrEmpty()) "default" else rawScope
-            type + ":" + scope
+            type + ":" + UiConfig.read(plugin.config).persistenceScope
         },
         prefixProvider = {
             val raw = plugin.config.getString("command", "prefix")?.trim()
             if (raw.isNullOrEmpty()) "/" else raw
-        }
+        },
+        audit = UiAudit(sink = { record -> plugin.log(LogLevel.DEBUG, UiAuditFormatter.format(record)) }),
+        configProvider = { UiConfig.read(plugin.config) { message -> plugin.log(LogLevel.WARN, message) } }
     )
 
     private data class PluginInfo(val generation: PluginGeneration, val version: String)
@@ -98,6 +101,14 @@ internal class BotUiRuntime(
     private data class ActionEntry(val generation: PluginGeneration, val snapshot: UiActionRuntimeSnapshot)
     private data class CommandMeta(val pluginKey: String, val pluginVersion: String, val generation: PluginGeneration)
     private data class SubscriberRecord(val generation: PluginGeneration, val handler: (UiInteractionEvent) -> Unit)
+
+    @Volatile private var uiConfig: UiConfig = UiConfig(
+        actionDefaultTtlMillis = defaultActionTtlMillis,
+        actionMaxTtlMillis = maxActionTtlMillis,
+        actionMaxActive = maxActive,
+        interactionContextTtlMillis = contextTtlMillis,
+        limits = UiLimits(maxPayloadBytes = maxPayloadBytes)
+    )
 
     private val closed = AtomicBoolean(false)
     private val pluginInfo = ConcurrentHashMap<String, PluginInfo>()
@@ -121,6 +132,23 @@ internal class BotUiRuntime(
     )
     private val lifecycleHook: ListenerHandle = PluginLifecycleRegistry.addPluginDisabledHook { generation ->
         onPluginDisabled(generation)
+    }
+
+    init {
+        configProvider?.let { provider -> applyConfig(provider()) }
+    }
+
+    /** Re-applies a reloaded bot-ui snapshot. Messages already in flight keep the snapshot they read. */
+    internal fun reloadConfig() {
+        val provider = configProvider ?: return
+        applyConfig(provider())
+    }
+
+    private fun applyConfig(config: UiConfig) {
+        uiConfig = config
+        audit.enabled = config.auditEnabled
+        dedup.reconfigure(config.dedupeTtlMillis, config.dedupeMaxEntries)
+        interactionRuntime.reconfigure(config.interactionContextTtlMillis, config.limits.maxPayloadBytes)
     }
 
     // ----- UiInteractionEnvironment (read by the click-validation pipeline) -----
@@ -355,7 +383,7 @@ internal class BotUiRuntime(
         senderPluginVersion: String,
         session: UiInteractionSession?
     ): UiResponseContext {
-        val expiresAt = now() + contextTtlMillis
+        val expiresAt = now() + uiConfig.interactionContextTtlMillis
         return UiResponseContext(
             target = target,
             actor = actor,
@@ -380,6 +408,7 @@ internal class BotUiRuntime(
         followUp: Boolean,
         message: UiMessage
     ): SendResult {
+        val config = uiConfig
         val attachment = BotUiCore.attachmentForInstance(target.botInstanceId) ?: throw BotNotReadyException()
         if (attachment.bot.state != BotState.ONLINE) throw BotNotReadyException()
         val handle = UiConversationHandle(target, target.kind, target.rawId, target.botInstanceId)
@@ -388,9 +417,9 @@ internal class BotUiRuntime(
             botScope = botScopeProvider(),
             senderPluginKey = senderPluginKey,
             senderPluginVersion = senderPluginVersion,
-            defaultActionTtlMillis = defaultActionTtlMillis,
-            maxActionTtlMillis = maxActionTtlMillis,
-            maxActive = maxActive,
+            defaultActionTtlMillis = config.actionDefaultTtlMillis,
+            maxActionTtlMillis = config.actionMaxTtlMillis,
+            maxActive = config.actionMaxActive,
             now = now,
             commandAccess = { id -> findCommand(id)?.access }
         )
@@ -407,6 +436,7 @@ internal class BotUiRuntime(
             message = message,
             requester = actor,
             grantStoreAvailable = grantStoreAvailable(),
+            configuredLimits = config.limits,
             commandExists = { id -> findCommand(id) != null },
             actionSpec = { id -> findAction(senderPluginKey, id)?.spec },
             policy = UiPlannerPolicy(commandPrefix = prefixProvider()),
@@ -433,6 +463,7 @@ internal class BotUiRuntime(
 
     private suspend fun sendScoped(scope: ScopedBotUi, target: ConversationRef, message: UiMessage, requester: ActorRef?): SendResult {
         requireValid(scope.generation)
+        val config = uiConfig
         val attachment = attachmentForTarget(target)
         if (requester != null) validateRequester(requester, attachment)
         val ref = target as ConversationRefImpl
@@ -442,9 +473,9 @@ internal class BotUiRuntime(
             botScope = botScopeProvider(),
             senderPluginKey = scope.pluginKey,
             senderPluginVersion = scope.pluginVersion,
-            defaultActionTtlMillis = defaultActionTtlMillis,
-            maxActionTtlMillis = maxActionTtlMillis,
-            maxActive = maxActive,
+            defaultActionTtlMillis = config.actionDefaultTtlMillis,
+            maxActionTtlMillis = config.actionMaxTtlMillis,
+            maxActive = config.actionMaxActive,
             now = now,
             commandAccess = { id -> findCommand(id)?.access }
         )
@@ -454,6 +485,7 @@ internal class BotUiRuntime(
             message = message,
             requester = requester,
             grantStoreAvailable = grantStoreAvailable(),
+            configuredLimits = config.limits,
             commandExists = { id -> findCommand(id) != null },
             actionSpec = { id -> findAction(scope.pluginKey, id)?.spec },
             policy = UiPlannerPolicy(commandPrefix = prefixProvider()),
@@ -463,11 +495,13 @@ internal class BotUiRuntime(
 
     private suspend fun capabilitiesScoped(scope: ScopedBotUi, target: ConversationRef): UiCapabilities {
         requireValid(scope.generation)
+        val config = uiConfig
         val attachment = attachmentForTarget(target)
         val ref = target as ConversationRefImpl
         val handle = UiConversationHandle(ref, ref.kind, ref.rawId, ref.botInstanceId)
         return UiCapabilitiesResolver.resolve(
             adapterCapabilities = attachment.adapter.capabilities(handle),
+            configuredLimits = config.limits,
             grantStoreAvailable = grantStoreAvailable()
         )
     }
@@ -480,7 +514,7 @@ internal class BotUiRuntime(
         val ttl = spec.ttl
         if (ttl != null && ttl.toMillis() <= 0) throw UiValidationException("ActionSpec.ttl 必须为正", listOf("ttl"))
         val key = ActionKey(scope.pluginKey, id)
-        val snapshot = UiActionRuntimeSnapshot(scope.pluginKey, scope.pluginVersion, spec, ttl?.toMillis() ?: defaultActionTtlMillis)
+        val snapshot = UiActionRuntimeSnapshot(scope.pluginKey, scope.pluginVersion, spec, ttl?.toMillis() ?: uiConfig.actionDefaultTtlMillis)
         val entry = ActionEntry(scope.generation, snapshot)
         synchronized(actionLock) {
             val old = actionEntries[key]
