@@ -215,7 +215,15 @@ val cmd = ui.registerCommand(
 
 adapter 若实现 `NativeCommandSurface`，核心会把目录投影为平台原生命令（名称净化、长度截断、非法字符替换、重名去重）。`nativeName`/`nativeDescription` 只是偏好，平台约束可能改写；别名不会全部投影。
 
-v1 的 QQ 官方 adapter **没有**原生指令面（`nativeCommands=null`）：QQ 指令面板的开放条件/真机行为未验证，按“未开放”处理。QQ 插件指令仍可通过文本前缀触发。其他 adapter 支持时，文本与原生共用同一 handler；`source` 只用于审计/呈现，不能改变业务语义。
+`NativeCommandProjection` 除 `textPrompt`（展示提示，含参数占位符）外，还携带 `insertText`（用户点击后实际填入的文本：prefix + 首个触发词，不含参数占位符）、`adminOnly`（对应 `CommandAccess.BOT_ADMIN`）与 `builtIn`（目录中的内置命令）。平台约束可能按 `insertText` 的显示宽度过滤或截断。
+
+QQ 官方 adapter 原生指令面默认关闭：只有 `bot.qqofficial.native_panels_enabled=true` 或 `c2c_menu_enabled=true` 时 `nativeCommands` 才非空，否则为 `null` 且零请求。开启后：
+
+- `native_panels_enabled`：经 `/v2/panels` 对账，只创建/更新 remark 为 `plumbot:<scope>` 的 PlumBot 自有面板（空期望不新建、已有其它面板不碰、不自动删）。群 scope 含内置+插件命令，单聊 scope 只含插件命令；面板最多 20 项，`insertText` 为空/含空白/显示宽度超过 14（CJK/全角按 2、ASCII 按 1）的投影跳过，描述按显示宽度截断 30。
+- `c2c_menu_enabled`：经 `PUT /v2/menu` 整份覆盖机器人 QQ 开放平台全局单聊菜单，`send_message` 菜单项只取非内置且 `insertText` 显示宽度 ≤10 的投影，最多 10 项，不足 1 项不 PUT。开启前确认它会影响该机器人的全局单聊菜单。
+- 两者受平台能力约束、默认关闭；关闭不改动平台已有面板/菜单。以上真机行为未验证，未获平台资格前保持关闭。
+
+其他 adapter 支持时，文本与原生共用同一 handler；`source` 只用于审计/呈现，不能改变业务语义。
 
 ## 6. 配置与依赖
 
@@ -264,17 +272,19 @@ bot-ui:
 |---|---|---|
 | 纯文本 | ✅ | ✅ |
 | 标题/字段/分隔线 | 降级为文本或丢弃 warning | 标题/字段/分隔线支持 |
-| 图片 | 旧 API 支持；Bot UI 不支持 | 当前不报告 `images` |
+| 图片 | 旧 API 支持；Bot UI 不支持 | `images_enabled=true`（默认）时报告 `images`，`image_max_bytes` 默认 5 MiB（上限 20 MiB） |
 | 链接/回调按钮 | ❌ | `bot.qqofficial.keyboard_enabled=true` 且平台审核通过后开放 |
-| 原生指令面 | ❌ | ❌（未验证，按无原生面处理） |
+| 原生指令面 | ❌ | `native_panels_enabled` / `c2c_menu_enabled` 为 true 时提供，默认关闭（见 5.2） |
 
 QQ 官方额外约束：
 
 - `keyboard_enabled` 默认 `false`。QQ 自定义键盘需要平台审核；未审核就上报按钮能力会把平台拒绝伪装成发送失败，所以默认关闭。开启前先确认机器人资格与审核状态。
+- `images_enabled` 默认 `true`（富媒体 `msg_type=7` 分片上传）；关闭时 `ui.capabilities.images=false`，图片在发送前被拒绝。`markdown_images_enabled` 默认 `true`，仅在同时开启 `images_enabled` 与 `keyboard_enabled`、且消息含动作和本地图片时，把图片经 `/v2/media-images` 上传后以 `qqbot-media://` 内嵌到同一条 `msg_type=2` Markdown + 键盘消息；任一上传阶段失败整条回退旧的分条路径（不混用），发送已开始后不回退；关闭时零 `/v2/media-images*` 请求。
 - 群被动回复窗口 60 分钟、每条消息最多 5 次回复（管理员为群主/管理员时 50 次）；主动消息有独立配额且用户可关闭。适配器内部维护窗口，插件不要假设无限回复。
 - 按钮点击走 QQ 交互回调；`ONE_SHOT` 的消费与 `respond` 语义不变。没有键盘能力时 `Submit` 发送前失败，`RunCommand` 按核心规则降级为“请发送：/xxx”文本。
 - 群 @ 用 `<qqbot-at-user id="..." />`，@全体用 `<qqbot-at-everyone />`；这些是 adapter 的呈现细节，不要写进 `UiMessage` 的平台字段。
-- 真机/沙箱验证清单：群/单聊权限、被动回复窗口与 `msg_seq`、按钮回调实际可用性、指令面板开放条件、Markdown/图片/长度限制、平台重投 eventId、ACK/首响截止。未验证项不得在能力表里报告为可用。
+- 平台受控能力默认关闭：`group_info_enabled`（群资料，白名单 11253）、`member_query_enabled`（成员查询内邀）、`bot_state_enabled`（群状态，影响 5/50 次被动上限与 @全体/主动本地预检）、`native_panels_enabled` / `c2c_menu_enabled`（面板/菜单）。获授权前不要开启；关闭时零受控接口请求且不报告对应能力。
+- 真机/沙箱验收尚未执行：群/单聊权限、被动回复窗口与 `msg_seq`、按钮回调实际可用性、指令面板开放条件、Markdown/图片/长度限制、平台重投 eventId、ACK/首响截止。未验证项不得在能力表里报告为可用。
 
 ## 9. 禁做清单
 

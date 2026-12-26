@@ -64,7 +64,8 @@ internal class QqOfficialGatewayLoopImpl(
 /**
  * QQ 官方机器人适配器。
  *
- * 能力上报刻意保守：图片、群成员查询和原生指令面板没有实现/没有开放 API，保持关闭；
+ * 能力上报按配置开关动态决定：images_enabled 控制图片，member_query_enabled 控制群成员查询，
+ * native_panels_enabled / c2c_menu_enabled 启用 QQ 原生指令面；这些平台受控开关默认关闭。
  * 内联键盘按钮受平台审核控制，只有配置 `bot.qqofficial.keyboard_enabled=true` 时才上报。
  * 未上报的能力由核心 UiPlanner 降级为文本，而不是在适配器里静默丢弃。
  */
@@ -136,7 +137,7 @@ internal class QqOfficialAdapter(
         } catch (t: Throwable) {
             transitionTo(
                 BotState.FAILED,
-                "启动失败：" + (t.message ?: t.javaClass.simpleName) + "\n" + t.stackTraceToString()
+                "启动失败：" + t.javaClass.simpleName + "\n" + t.stackTraceToString()
             )
             throw t
         }
@@ -150,7 +151,7 @@ internal class QqOfficialAdapter(
         try {
             gatewayLoop.start(scope)
         } catch (t: Throwable) {
-            markFailed("QQ 网关启动失败：" + (t.message ?: t.javaClass.simpleName))
+            markFailed("QQ 网关启动失败：" + t.javaClass.simpleName)
             throw t
         }
     }
@@ -173,7 +174,7 @@ internal class QqOfficialAdapter(
         val groups = try {
             context.config.getGroups()
         } catch (t: Throwable) {
-            context.log(LogLevel.DEBUG, "[QQ] 群缓存预热取群列表失败：" + (t.message ?: t.javaClass.simpleName))
+            context.log(LogLevel.DEBUG, "[QQ] 群缓存预热取群列表失败：" + t.javaClass.simpleName)
             return
         }
         if (groups.isEmpty()) return
@@ -415,7 +416,7 @@ internal class QqOfficialAdapter(
                 "qqofficial",
                 "send-image",
                 targetId,
-                "[QQ] 图片发送异常（" + targetId + "）：" + (t.message ?: t.javaClass.simpleName)
+                "[QQ] 图片发送异常（" + targetId + "）：" + t.javaClass.simpleName
             )
             true
         }
@@ -483,7 +484,7 @@ internal class QqOfficialAdapter(
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            context.log(LogLevel.WARN, "[QQ] 事件处理失败：" + (t.message ?: t.javaClass.simpleName))
+            context.log(LogLevel.WARN, "[QQ] 事件处理失败：" + t.javaClass.simpleName)
         }
     }
 
@@ -592,7 +593,7 @@ internal class QqOfficialAdapter(
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            context.log(LogLevel.DEBUG, "[QQ] 单聊快捷菜单 ACK 失败：" + (t.message ?: t.javaClass.simpleName))
+            context.log(LogLevel.DEBUG, "[QQ] 单聊快捷菜单 ACK 失败：" + t.javaClass.simpleName)
         }
         val userOpenid = QqOfficialJson.stringOrNull(data, "user_openid") ?: "unknown"
         val count = quickMenuCounts.merge(userOpenid, 1) { old, _ -> old + 1 } ?: 1
@@ -740,7 +741,7 @@ internal class QqOfficialAdapter(
                 "qqofficial",
                 "send",
                 target,
-                "[QQ] " + label + "发送失败（" + target + "）：" + (t.message ?: t.javaClass.simpleName)
+                "[QQ] " + label + "发送失败（" + target + "）：" + t.javaClass.simpleName
             )
         }
     }
@@ -765,7 +766,7 @@ internal class QqOfficialInteractionSession(
     override suspend fun defer() {
         val failure = ack(0)
         if (failure != null) {
-            throw BotMessageSendException("QQ 交互 ACK 失败：" + (failure.message ?: failure.javaClass.simpleName), failure)
+            throw BotMessageSendException("QQ 交互 ACK 失败：" + failure.javaClass.simpleName, failure)
         }
     }
 

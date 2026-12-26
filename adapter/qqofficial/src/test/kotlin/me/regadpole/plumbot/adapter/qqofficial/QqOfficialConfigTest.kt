@@ -125,8 +125,9 @@ class QqOfficialConfigTest {
     fun missingCredentialsAreReportedWithoutLeakingSecret() {
         val config = cfg("bot.qqofficial.app_id" to "123456")
         assertEquals(listOf("app_secret"), config.missingCredentials)
-        assertTrue(config.redactedSummary.startsWith("production, app_id=123456, "))
+        assertTrue(config.redactedSummary.startsWith("production, app_id=12***56, intents="))
         assertFalse(config.redactedSummary.contains("secret"))
+        assertFalse(config.redactedSummary.contains("123456"))
     }
 
     @Test
@@ -140,6 +141,7 @@ class QqOfficialConfigTest {
         assertTrue(summary.contains("botState=false"))
         assertTrue(summary.contains("panels=false"))
         assertTrue(summary.contains("menu=false"))
+        assertTrue(summary.contains("intents=" + QqOfficialConfig.DEFAULT_GATEWAY_INTENTS))
     }
 
     @Test

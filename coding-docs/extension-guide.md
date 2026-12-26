@@ -146,7 +146,7 @@ class MyPlugin : JavaPlugin() {
 - `getBotUi(plugin)` 返回绑定当前插件代际的 facade。插件停用/重载后旧 facade 抛 `UiInteractionClosedException`，重新启用要在 `onEnable` 重新获取；注册/订阅返回的句柄可主动 `close()`，生命周期也会统一关闭。
 - 发送目标 `ConversationRef` 只能来自 `CommandInvocation.target` 或 `UiInteractionEvent.target`，插件不能构造；主动给任意群发纯文本仍用 `PlumBotAPI.sendGroupMessage`。
 - 发送前看 `ui.capabilities(target)`；平台不支持时核心降级并返回 `DEGRADED`，无法保持语义时抛 `UiUnsupportedException`/`UiValidationException`，不要静默丢掉按钮或字段。
-- 回调按钮要求动作已注册且平台有回调能力；QQ 官方 adapter 需要 `bot.qqofficial.keyboard_enabled=true` 且平台审核通过，v1 没有原生指令面。
+- 回调按钮要求动作已注册且平台有回调能力；QQ 官方 adapter 需要 `bot.qqofficial.keyboard_enabled=true` 且平台审核通过。QQ 官方原生指令面默认关闭，只有 `bot.qqofficial.native_panels_enabled=true` 或 `c2c_menu_enabled=true` 且平台具备相应能力时才提供（前者仅维护 `plumbot:*` 自有面板，后者整份覆盖机器人全局单聊菜单）。
 - `ActionSpec.revision` 在 payload 结构/语义变化时递增；`ONE_SHOT` 跨重启至多消费一次，`respond` 成功后追加消息用 `followUp`。
 - `eventId` 只用于核心去重，不是业务幂等键；业务状态仍要自己保证。
 

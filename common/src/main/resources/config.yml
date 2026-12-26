@@ -43,13 +43,57 @@ bot:
         app_id: ""
         # 机器人 AppSecret；明文保存，请限制配置文件权限，禁止提交到仓库
         app_secret: ""
-        # 使用沙箱环境（sandbox.api.sgroup.qq.com）；正式环境填 false
+        # 历史沙箱兼容：true 且未配置 api_base_url 时用 sandbox.api.sgroup.qq.com 并启动告警；正式环境填 false
         sandbox: false
+        # HTTP API 根地址；留空默认 https://api.bot.qq.com（必须 https，仅回环测试允许 http）
+        api_base_url: ""
+        # AppAccessToken 地址；留空默认 api_base_url + /app/getAppAccessToken
+        token_url: ""
         # 单次 HTTP API 调用超时（毫秒）
         request_timeout_ms: 15000
-        # 内联键盘按钮（QQ 卡片消息的按钮需要开放平台审核通过）；未通过审核时保持 false
+        # 上传（大图分片）单次请求超时（毫秒）
+        upload_timeout_ms: 30000
+        # 内联键盘按钮（需要 QQ 开放平台审核通过）；未通过审核时保持 false
         keyboard_enabled: false
-
+        # 富媒体图片（msg_type=7）与分片上传；关闭时不报告图片能力
+        images_enabled: true
+        # 同条 Markdown + 键盘消息内嵌本地图片（需同时开启 images_enabled 与 keyboard_enabled）；上传失败整条回退旧路
+        markdown_images_enabled: true
+        # 图片字节上限（1..20971520，默认 5 MiB）
+        image_max_bytes: 5242880
+        # 群资料 GET /v2/groups/{id}/info（平台白名单，未获权限保持 false）
+        group_info_enabled: false
+        # 群成员查询与缓存预热（内邀能力，未获权限保持 false）
+        member_query_enabled: false
+        # 成员预热最多翻页数（1..100，每页至多 30 人）
+        member_preload_max_pages: 10
+        # 群 bot_state（被动次数上限/主动开关/管理员权限，平台白名单）
+        bot_state_enabled: false
+        # QQ 指令面板同步（group 群面板与单聊面板；只管理 remark 为 plumbot:* 的 PlumBot 自有面板）
+        native_panels_enabled: false
+        # 单聊快捷菜单同步（整份覆盖机器人 QQ 开放平台全局单聊菜单）
+        c2c_menu_enabled: false
+        # 单聊文本指令入口（内置指令在单聊不派发，插件指令可用）
+        c2c_commands_enabled: true
+        # 主动消息本地治理（配额/静默时段，超限时本地拒绝）
+        proactive_governance_enabled: true
+        # 主动消息本地配额（Bot 维度每分钟、单会话每分钟、单群/单好友每日）
+        proactive_bot_qpm: 30
+        proactive_per_relationship_qpm: 20
+        proactive_per_group_daily: 1000
+        proactive_per_friend_daily: 1000
+        # 主动消息静默时段（Asia/Shanghai 00:00:00–05:59:59）
+        proactive_quiet_hours_enabled: true
+        # 每群每日 @全体 次数上限（0 表示本地禁用）
+        at_all_daily_limit: 1
+        # 事件去重 TTL（毫秒）与条目上限
+        event_dedupe_ttl_ms: 3600000
+        event_dedupe_max_entries: 10000
+        # 失败重试：最大尝试次数（含首次，1..10）、基础/最大延迟（毫秒）、抖动比例（0..1）
+        retry_max_attempts: 3
+        retry_base_delay_ms: 1000
+        retry_max_delay_ms: 30000
+        retry_jitter_ratio: 0.2
 # groups（机器人响应的群 / 频道 ID）:
 groups:
     - "10000"

@@ -51,7 +51,9 @@ internal class QqOfficialApiException(
     cause: Throwable? = null
 ) : RuntimeException(
     "QQ 官方 API 调用失败（HTTP " + error.statusCode +
-        (if (error.code != null) ", code " + error.code else "") + "）：" + error.message,
+        (if (error.code != null) ", code " + error.code else "") +
+        ", disposition=" + error.disposition +
+        (if (error.traceId != null) ", traceId=" + error.traceId else "") + "）",
     cause
 )
 

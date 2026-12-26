@@ -77,7 +77,7 @@ internal class JdkQqOfficialSocketFactory(
             Thread.currentThread().interrupt()
             throw CancellationException("连接 QQ 网关被中断")
         } catch (e: Exception) {
-            throw QqOfficialTransportException("连接 QQ 网关失败：" + (e.message ?: e.javaClass.simpleName), e)
+            throw QqOfficialTransportException("连接 QQ 网关失败：" + e.javaClass.simpleName, e)
         }
     }
 
@@ -328,11 +328,9 @@ internal class QqOfficialGateway(
                         }
                     }
                 } catch (e: QqOfficialApiException) {
-                    if (e.error.retryable) {
-                        reason = e.error.message
-                    } else {
+                    reason = e.error.logSummary(1)
+                    if (!e.error.retryable) {
                         fatal = true
-                        reason = e.error.message
                     }
                 } catch (e: QqOfficialTransportException) {
                     reason = e.message ?: "网关连接失败"
@@ -398,5 +396,5 @@ internal class QqOfficialGateway(
         }
     }
 
-    private fun safeMessage(t: Throwable): String = t.message?.take(256) ?: t.javaClass.simpleName
+    private fun safeMessage(t: Throwable): String = t.javaClass.simpleName
 }

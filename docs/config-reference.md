@@ -51,6 +51,7 @@ bot:
         sandbox: false
         request_timeout_ms: 15000
         keyboard_enabled: false
+        # 其余开关与默认值见下方 bot.qqofficial
 ```
 
 | 键 | 默认 | 说明 |
@@ -61,13 +62,15 @@ bot:
 | `miraimc.botId` | `10000` | MiraiMC 的机器人账号 |
 | `qqofficial.app_id` | `""` | QQ 开放平台机器人 AppID |
 | `qqofficial.app_secret` | `""` | QQ 开放平台机器人 AppSecret；明文保存，注意配置文件权限 |
-| `qqofficial.sandbox` | `false` | 使用沙箱环境 `sandbox.api.sgroup.qq.com`；正式环境为 `false` |
+| `qqofficial.sandbox` | `false` | 仅摘要与默认域选择：`true` 且未配置 `api_base_url` 时回落历史兼容域 `https://sandbox.api.sgroup.qq.com` 并启动告警；正式环境为 `false` |
 | `qqofficial.request_timeout_ms` | `15000` | 单次 HTTP API 调用超时（毫秒），非正数回落默认值 |
 | `qqofficial.keyboard_enabled` | `false` | 是否发送内联键盘按钮（Link/回调按钮）。需要开放平台审核通过；未开启时不宣称按钮能力，带按钮的消息会明确失败 |
 
+`qqofficial` 的图片、群状态、原生面板、主动治理与重试等全部开关见下方 [bot.qqofficial](#botqqofficial)。
+
 `type` 选哪个、怎么接协议端，见 [setup.md](setup.md#1-机器人接入)。
 
-> 三端都支持 `onebot` 与 `milky`；`miraimc` 仅 Paper/Spigot 与 Velocity 支持，Hytale 写 `miraimc` 不生效。
+> 三端都支持 `onebot`、`milky` 与 `qqofficial`；`miraimc` 仅 Paper/Spigot 与 Velocity 支持，Hytale 写 `miraimc` 不生效。
 
 ### bot.milky
 
@@ -89,6 +92,58 @@ bot:
 
 - **图片超限直接放弃**，不降采样：超过 `image_max_bytes` 的图记一次 `RENDER_SEND_FAILED` 并回落纯文本，不会为了塞进去而重编码。
 - **只处理群消息**：好友私聊与临时会话事件一律忽略，与 OneBot 适配器行为一致。
+
+### bot.qqofficial
+
+`type: "qqofficial"` 时才读。凭据来自 QQ 开放平台机器人详情页。敏感值只应通过本地配置注入，不要提交到仓库或写入日志。
+
+连接与凭据：
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `app_id` | `""` | QQ 开放平台机器人 AppID（必填） |
+| `app_secret` | `""` | QQ 开放平台机器人 AppSecret（必填）；明文保存，请限制配置文件权限 |
+| `sandbox` | `false` | 仅用于摘要和默认域名选择：`true` 且未配置 `api_base_url` 时回落历史兼容域 `https://sandbox.api.sgroup.qq.com` 并启动告警（官方文档未给出沙箱域名） |
+| `api_base_url` | `""` | HTTP API 根地址；留空使用 `https://api.bot.qq.com`。必须为 https URL（仅 `localhost` / `127.0.0.1` / `[::1]` 回环测试允许 http），不得含用户信息、查询串或片段，末尾 `/` 会被去掉；非法时 `create()` 抛 `IllegalStateException` |
+| `token_url` | `""` | AppAccessToken 地址；留空为 `api_base_url + "/app/getAppAccessToken"`，校验规则同上 |
+| `request_timeout_ms` | `15000` | 单次 HTTP API 调用超时（毫秒），非正数回落默认值 |
+| `upload_timeout_ms` | `30000` | 上传文件（大图分片）单次请求超时（毫秒） |
+| `keyboard_enabled` | `false` | 是否发送内联键盘按钮（Link / 回调按钮）。需开放平台审核通过；未开启时不报告按钮能力，带按钮的消息发送前明确失败 |
+
+图片与平台受控能力（受审核/白名单约束的开关均默认关闭，未获权限时不要打开）：
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `images_enabled` | `true` | 富媒体图片（`msg_type=7`）与分片上传；关闭时不报告 `images` 能力，图片在发送前被拒绝 |
+| `markdown_images_enabled` | `true` | 同条 Markdown + 键盘消息内嵌本地图片（需同时开启 `images_enabled` 与 `keyboard_enabled`，且消息含动作与本地图片）；图片经 `/v2/media-images` 上传后以 `qqbot-media://` 引用。任一上传阶段失败整条回退旧的分条路径，发送已开始后不回退；关闭时零 `/v2/media-images*` 请求 |
+| `image_max_bytes` | `5242880` | 图片字节上限，范围 1..20971520（默认 5 MiB） |
+| `group_info_enabled` | `false` | 群资料 `GET /v2/groups/{id}/info`（平台白名单，未获权限会返回 11253）。关闭时群名直接回落群 ID、零请求；开启后失败也回落群 ID |
+| `member_query_enabled` | `false` | 群成员查询、成员缓存与 `GROUP_MEMBER_QUERY` / `GROUP_MEMBER_CHECK` 能力（内邀能力）；关闭时 `fetchMember` 直接完成 null |
+| `member_preload_max_pages` | `10` | 成员预热最多翻页数，1..100（每页至多 30 人） |
+| `bot_state_enabled` | `false` | 群 `bot_state`（被动次数上限、主动消息开关、管理员权限），平台白名单；失败按保守默认（每消息 5 次、不本地预检）且限流日志 |
+| `native_panels_enabled` | `false` | QQ 群指令面板同步：只创建/更新 remark 为 `plumbot:<scope>` 的 PlumBot 自有面板，不碰其它面板、空期望不新建、不自动删；平台能力 |
+| `c2c_menu_enabled` | `false` | 单聊快捷菜单同步。**整份覆盖机器人 QQ 开放平台全局单聊菜单**（最多 10 项，不足 1 项不 PUT）；平台能力，确认影响后再开 |
+| `c2c_commands_enabled` | `true` | 单聊文本指令入口；内置指令在单聊不派发，插件指令可用 |
+
+主动消息治理与可靠性：
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `proactive_governance_enabled` | `true` | 主动消息本地治理（本地配额与静默时段）；超限时本地拒绝发送 |
+| `proactive_bot_qpm` | `30` | 主动消息 Bot 维度每分钟上限 |
+| `proactive_per_relationship_qpm` | `20` | 主动消息单会话每分钟上限 |
+| `proactive_per_group_daily` | `1000` | 主动消息单群每日上限 |
+| `proactive_per_friend_daily` | `1000` | 主动消息单好友每日上限 |
+| `proactive_quiet_hours_enabled` | `true` | 主动消息静默时段（Asia/Shanghai 00:00:00–05:59:59）内不主动发送 |
+| `at_all_daily_limit` | `1` | 每群每日 @全体 次数上限，0 表示本地禁用 |
+| `event_dedupe_ttl_ms` | `3600000` | 事件去重 TTL（毫秒） |
+| `event_dedupe_max_entries` | `10000` | 事件去重条目上限 |
+| `retry_max_attempts` | `3` | 失败重试最大尝试次数（含首次），1..10 |
+| `retry_base_delay_ms` | `1000` | 指数退避基础延迟（毫秒） |
+| `retry_max_delay_ms` | `30000` | 指数退避最大延迟（毫秒）；小于基础延迟时告警并回落默认值 |
+| `retry_jitter_ratio` | `0.2` | 重试抖动比例，0..1 |
+
+数值非法或越界时回落默认值并告警。审核/白名单类能力默认关闭：未获平台审批前保持关闭即可，关闭状态不发任何受控接口请求。真机/沙箱验收尚未执行，以上为当前实现事实。
 
 ---
 

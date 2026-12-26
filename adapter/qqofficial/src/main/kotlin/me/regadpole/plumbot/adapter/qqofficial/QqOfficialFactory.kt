@@ -55,7 +55,7 @@ object QqOfficialFactory : BotFactory {
         var adapterRef: QqOfficialAdapter? = null
 
         // 只申请真正使用的事件：群/单聊消息 1<<25、按钮交互 1<<26、群成员变更 1<<24。
-        val intents = (1L shl 25) or (1L shl 26) or (1L shl 24)
+        val intents = QqOfficialConfig.DEFAULT_GATEWAY_INTENTS
         val gateway = QqOfficialGateway(
             session = QqOfficialGatewaySession(intents),
             socketFactory = JdkQqOfficialSocketFactory(config.requestTimeoutMs),

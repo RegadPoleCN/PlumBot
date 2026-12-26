@@ -31,7 +31,7 @@
 | Velocity | `PlumBot-Velocity.jar` | Velocity 3.5+ |
 | Hytale | `PlumBot-Hytale.jar` | 服务端 0.5.3+ |
 
-聊天平台通过 **OneBot v11（正向 WebSocket）**、**MiraiMC** 或 **Milky** 接入；使用 MiraiMC 时需先安装并启用 MiraiMC，使用 Milky 时需自备 Milky 协议端。
+聊天平台通过 **OneBot v11（正向 WebSocket）**、**MiraiMC**、**Milky** 或 **QQ 官方机器人**接入；使用 MiraiMC 时需先安装并启用 MiraiMC，使用 Milky 时需自备 Milky 协议端，使用 QQ 官方机器人时需在 QQ 开放平台创建机器人应用。
 
 ## 功能
 
@@ -42,7 +42,7 @@
 - **事件通知**：进服、退服、换服、死亡、成就、踢出与机器人上下线。
 - **图片卡片**：AWT 或 Playwright 渲染，统一 17 条路由、13 个出图开关；渲染失败自动降级 AWT / 纯文本，不丢消息。
 - **敏感词过滤**：多模式匹配（Aho-Corasick），支持云端词库与本地快照回退。
-- **可扩展**：`:api` 公开契约、OneBot / MiraiMC / Milky 适配层，三个宿主共享同一套业务核心与渲染门户。
+- **可扩展**：`:api` 公开契约、OneBot / MiraiMC / Milky / QQ 官方机器人适配层，三个宿主共享同一套业务核心与渲染门户。
 - **持久化**：SQLite 开箱即用，MySQL 可选。
 
 ## 快速开始
@@ -67,7 +67,7 @@
 
 ```yaml
 bot:
-  type: "onebot"          # onebot / miraimc / milky
+  type: "onebot"          # onebot / miraimc / milky / qqofficial
   onebot:
     address: "127.0.0.1:8080"   # OneBot v11 正向 WebSocket 地址
     token: ""                   # 访问令牌，留空表示不鉴权
@@ -80,7 +80,7 @@ admins: ["10001"]         # 可执行管理指令的账号
 - `groups` 与 `admins` 必填；未列出的群不会收到任何消息。
 - 使用 MiraiMC 时改 `bot.type: "miraimc"`，并配置 `bot.miraimc.botId`。
 - 使用 Milky 时改 `bot.type: "milky"`，并配置 `bot.milky.base_url`（支持 `host:port` 或完整的 `http://` / `https://` URL）与 `bot.milky.access_token`。首次启用会下载约 5.4 MB 运行期依赖到 `plugins/PlumBot/libs/`，不启用就永远不会下载。
-- 使用 QQ 官方机器人时改 `bot.type: "qqofficial"`，填写 `bot.qqofficial.app_id` / `app_secret`；`sandbox: true` 用于沙箱联调。只有开放平台审核通过内联键盘后，才把 `keyboard_enabled` 改为 `true`，否则按钮能力保持关闭。
+- 使用 QQ 官方机器人时改 `bot.type: "qqofficial"`，填写 `bot.qqofficial.app_id` / `app_secret`（默认 API 域为 `https://api.bot.qq.com`，可用 `api_base_url` 覆盖）。`sandbox: true` 且未配置 `api_base_url` 时只会回落历史兼容域并启动告警，请以开放平台当前文档为准。`keyboard_enabled` 只有开放平台审核通过内联键盘后才可开启；群资料、成员查询、`bot_state`、原生指令面板与单聊快捷菜单等受审核/白名单约束的开关默认关闭，开启前请先确认资格（`c2c_menu_enabled` 会整份覆盖机器人全局单聊菜单）。完整开关与默认值见 [docs/config-reference.md](docs/config-reference.md#botqqofficial)。
 
 ### 4. 重载并验证
 

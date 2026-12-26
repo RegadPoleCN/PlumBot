@@ -239,7 +239,7 @@ internal class FakeQqOfficialGatewayLoop : QqOfficialGatewayLoop {
 }
 
 /** 只实现适配器实际会触及的成员；其余由代理返回类型默认值。 */
-internal fun fakePlatformContext(logs: MutableList<String> = mutableListOf(), groups: List<String> = emptyList()): PlatformContext {
+internal fun fakePlatformContext(logs: MutableList<String> = mutableListOf(), groups: List<String> = emptyList(), config: PlatformConfig? = null): PlatformContext {
     val emptyConfig = proxyOf<PlatformConfig> { method, _ ->
         when (method.name) {
             "getIdList", "getStringList" -> groups
@@ -254,7 +254,7 @@ internal fun fakePlatformContext(logs: MutableList<String> = mutableListOf(), gr
     }
     return proxyOf<PlatformContext> { method, args ->
         when (method.name) {
-            "getConfig", "getDatasource", "config", "datasource" -> emptyConfig
+            "getConfig", "getDatasource", "config", "datasource" -> config ?: emptyConfig
             "dataDirectory" -> Paths.get("build/tmp/qqofficial-test")
             "platformType" -> PlatformType.BUKKIT
             "log" -> { logs += (args?.getOrNull(1) as? String).orEmpty(); null }

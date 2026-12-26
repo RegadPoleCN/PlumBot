@@ -6,6 +6,15 @@ package me.regadpole.plumbot.adapter.qqofficial
 import me.regadpole.plumbot.api.platform.PlatformConfig
 import java.net.URI
 
+private fun maskQqOfficialAppId(value: String): String {
+    val trimmed = value.trim()
+    return when {
+        trimmed.isEmpty() -> "<unset>"
+        trimmed.length <= 4 -> "***"
+        else -> trimmed.take(2) + "***" + trimmed.takeLast(2)
+    }
+}
+
 /**
  * `bot.qqofficial` 段的强类型视图。
  *
@@ -92,10 +101,10 @@ internal data class QqOfficialConfig(
             ",proactiveGovernance=" + proactiveGovernanceEnabled +
             ",quietHours=" + proactiveQuietHoursEnabled
 
-    /** 日志用：只暴露环境与应用 ID，永远不会包含 AppSecret。 */
+    /** 日志用：环境、掩码后的应用 ID、网关 intent 与开关摘要，永远不会包含 AppSecret。 */
     val redactedSummary: String
-        get() = (if (sandbox) "sandbox" else "production") + ", app_id=" + appId.ifBlank { "<unset>" } +
-            ", " + switchSummary
+        get() = (if (sandbox) "sandbox" else "production") + ", app_id=" + maskQqOfficialAppId(appId) +
+            ", intents=" + DEFAULT_GATEWAY_INTENTS + ", " + switchSummary
 
     companion object {
         const val PRODUCTION_API_BASE = "https://api.bot.qq.com"
@@ -116,6 +125,7 @@ internal data class QqOfficialConfig(
         const val DEFAULT_RETRY_BASE_DELAY_MS = 1_000L
         const val DEFAULT_RETRY_MAX_DELAY_MS = 30_000L
         const val DEFAULT_RETRY_JITTER_RATIO = 0.2
+        const val DEFAULT_GATEWAY_INTENTS: Long = (1L shl 25) or (1L shl 26) or (1L shl 24)
         private val LOOPBACK_HOSTS = setOf("localhost", "127.0.0.1", "::1", "[::1]")
 
         fun from(config: PlatformConfig, warn: (String) -> Unit = {}): QqOfficialConfig {

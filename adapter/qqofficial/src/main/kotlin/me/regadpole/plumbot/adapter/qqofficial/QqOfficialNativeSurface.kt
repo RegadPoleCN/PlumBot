@@ -203,7 +203,7 @@ internal class QqOfficialNativeSurface(
         is QqOfficialApiException ->
             "httpStatus=" + t.error.statusCode + ", errCode=" + (t.error.code ?: "-") +
                 ", traceId=" + (t.error.traceId ?: "-")
-        else -> "error=" + t.javaClass.simpleName + (t.message?.let { ": " + it.take(200) } ?: "")
+        else -> "error=" + t.javaClass.simpleName
     }
 
     private data class OwnedPanel(val panelId: String, val version: Int?)
