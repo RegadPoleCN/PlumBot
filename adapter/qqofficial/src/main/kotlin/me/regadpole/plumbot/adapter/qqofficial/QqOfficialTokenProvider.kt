@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicReference
  * QQ 开放平台 AppAccessToken 缓存。
  *
  * token 只存在于 adapter 内存中，不写配置、不写日志、不进入 common。
- * 并发首次获取/过期刷新由 Mutex 合并为一次网络请求。
+ * 并发首次获取/过期刷新由 Mutex 合并为一次网络请求。100001 是唯一可重试的 token 业务码。
  */
 internal class QqOfficialAccessTokenProvider(
     private val appId: String,
@@ -22,7 +22,8 @@ internal class QqOfficialAccessTokenProvider(
     private val clock: () -> Long = System::currentTimeMillis,
     private val refreshSkewMillis: Long = 60_000L,
     /** 默认指向统一域名下的 token 端点；测试可显式传 token_url 覆盖。 */
-    private val tokenUrl: String = QqOfficialConfig.PRODUCTION_API_BASE + "/app/getAppAccessToken"
+    private val tokenUrl: String = QqOfficialConfig.PRODUCTION_API_BASE + "/app/getAppAccessToken",
+    private val retryPolicy: QqOfficialRetryPolicy = QqOfficialRetryPolicy()
 ) {
 
     private data class CachedToken(val value: String, val refreshAtMillis: Long)
@@ -37,7 +38,7 @@ internal class QqOfficialAccessTokenProvider(
         if (!forceRefresh && existing != null && now < existing.refreshAtMillis) {
             return existing.value
         }
-        val fresh = requestToken(now)
+        val fresh = retryPolicy.execute { requestToken(clock()) }
         cached.set(fresh)
         fresh.value
     }
@@ -64,13 +65,14 @@ internal class QqOfficialAccessTokenProvider(
                 QqOfficialErrorClassifier.classify(
                     response.statusCode,
                     response.body,
-                    response.header("Retry-After")
+                    response.header("Retry-After"),
+                    response.header("X-Tps-trace-ID")
                 )
             )
         }
         val json = QqOfficialJson.parseObject(response.body)
             ?: throw invalidResponse("token 响应不是 JSON 对象")
-        QqOfficialErrorClassifier.businessError(response.statusCode, json)?.let {
+        QqOfficialErrorClassifier.businessError(response.statusCode, json, response.header("X-Tps-trace-ID"))?.let {
             throw QqOfficialApiException(it)
         }
         val token = QqOfficialJson.stringOrNull(json, "access_token")?.trim()
@@ -89,7 +91,7 @@ internal class QqOfficialAccessTokenProvider(
                 statusCode = 200,
                 code = null,
                 message = message,
-                kind = QqOfficialErrorKind.PERMANENT
+                disposition = QqOfficialErrorDisposition.PERMANENT
             )
         )
 }

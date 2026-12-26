@@ -44,8 +44,13 @@ object QqOfficialFactory : BotFactory {
         context.log(LogLevel.INFO, "[QQ] 启动 QQ 官方机器人（" + config.redactedSummary + "）")
 
         val transport = JdkQqOfficialHttpTransport(config)
-        val tokens = QqOfficialAccessTokenProvider(config.appId, config.appSecret, transport, tokenUrl = config.tokenUrl)
-        val openApi = QqOfficialOpenApi(config, transport, tokens)
+        val retryPolicy = QqOfficialRetryPolicy(config)
+        val tokens = QqOfficialAccessTokenProvider(config.appId, config.appSecret, transport, tokenUrl = config.tokenUrl, retryPolicy = retryPolicy)
+        val openApi = QqOfficialOpenApi(
+            config, transport, tokens,
+            retryPolicy = retryPolicy,
+            onWarning = { message -> context.log(LogLevel.WARN, "[QQ] " + message) }
+        )
         val messages = QqOfficialOpenApiMessageApi(openApi)
         var adapterRef: QqOfficialAdapter? = null
 

@@ -80,7 +80,7 @@ class QqOfficialTokenProviderTest {
         }
         val provider = QqOfficialAccessTokenProvider("app", "secret", transport)
         val error = assertFailsWith<QqOfficialApiException> { provider.get() }
-        assertEquals(QqOfficialErrorKind.AUTHENTICATION, error.error.kind)
+        assertEquals(QqOfficialErrorDisposition.AUTH_FAILED, error.error.disposition)
     }
 
     @Test
@@ -90,7 +90,7 @@ class QqOfficialTokenProviderTest {
         }
         val provider = QqOfficialAccessTokenProvider("app", "secret", transport)
         val error = assertFailsWith<QqOfficialApiException> { provider.get() }
-        assertEquals(QqOfficialErrorKind.PERMISSION, error.error.kind)
+        assertEquals(QqOfficialErrorDisposition.PERMANENT, error.error.disposition)
         assertEquals(11253, error.error.code)
     }
 
@@ -102,6 +102,45 @@ class QqOfficialTokenProviderTest {
             val error = assertFailsWith<QqOfficialApiException> { provider.get() }
             assertTrue(!error.message.orEmpty().contains("super-secret"))
             assertTrue(!error.message.orEmpty().contains("my-secret-app"))
+        }
+    }
+
+    @Test
+    fun usesConfiguredTokenUrl() = runBlocking {
+        val transport = FakeQqOfficialTransport().apply { handler = { tokenResponse("t") } }
+        val provider = QqOfficialAccessTokenProvider("app", "secret", transport, tokenUrl = "https://example.test/custom/token")
+        assertEquals("t", provider.get())
+        assertEquals("https://example.test/custom/token", transport.requests.single().url)
+    }
+
+    @Test
+    fun retriesTokenCode100001WithBoundedBackoff() = runBlocking {
+        var calls = 0
+        val sleeps = mutableListOf<Long>()
+        val transport = FakeQqOfficialTransport().apply {
+            handler = {
+                calls++
+                if (calls == 1) response(body = """{"code":100001,"message":"busy"}""") else tokenResponse("t")
+            }
+        }
+        val policy = QqOfficialRetryPolicy(3, 10, 1000, 0.0, { sleeps += it }, { 0.5 })
+        val provider = QqOfficialAccessTokenProvider("app", "secret", transport, retryPolicy = policy)
+        assertEquals("t", provider.get())
+        assertEquals(2, calls)
+        assertEquals(listOf(10L), sleeps)
+    }
+
+    @Test
+    fun permanentTokenCodesDoNotRetry() = runBlocking {
+        for (code in listOf(100007, 100016, 10004)) {
+            var calls = 0
+            val transport = FakeQqOfficialTransport().apply {
+                handler = { calls++; response(body = "{\"code\":$code}") }
+            }
+            val provider = QqOfficialAccessTokenProvider("app", "secret", transport, retryPolicy = QqOfficialRetryPolicy(3, 1, 10, 0.0, {}, { 0.5 }))
+            val error = assertFailsWith<QqOfficialApiException> { provider.get() }
+            assertEquals(QqOfficialErrorDisposition.AUTH_FAILED, error.error.disposition)
+            assertEquals(1, calls)
         }
     }
 }
