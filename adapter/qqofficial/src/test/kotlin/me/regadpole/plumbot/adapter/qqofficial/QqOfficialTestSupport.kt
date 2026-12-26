@@ -21,10 +21,15 @@ internal class FakeQqOfficialMessages : QqOfficialMessageApi {
     val userSends = mutableListOf<Pair<String, JsonObject>>()
     val acks = mutableListOf<Pair<String, Int>>()
     var groupResponse: JsonObject? = JsonObject().apply { addProperty("id", "m-1") }
+    val groupResponseQueue = ArrayDeque<JsonObject?>()
     var userResponse: JsonObject? = JsonObject().apply { addProperty("id", "u-1") }
     var groupInfo: JsonObject? = null
     var sendFailure: Throwable? = null
     var ackFailure: Throwable? = null
+    val groupSendAttempts = mutableListOf<Pair<String, JsonObject>>()
+    val userSendAttempts = mutableListOf<Pair<String, JsonObject>>()
+    val groupSendFailures = ArrayDeque<Throwable>()
+    val userSendFailures = ArrayDeque<Throwable>()
 
     val groupUploadPrepares = mutableListOf<Pair<String, JsonObject>>()
     val userUploadPrepares = mutableListOf<Pair<String, JsonObject>>()
@@ -52,12 +57,17 @@ internal class FakeQqOfficialMessages : QqOfficialMessageApi {
     var deleteMediaImageFailure: Throwable? = null
 
     override suspend fun sendGroup(groupOpenid: String, body: JsonObject): JsonObject? {
+        groupSendAttempts += groupOpenid to body
+        groupSendFailures.removeFirstOrNull()?.let { throw it }
         sendFailure?.let { throw it }
         groupSends += groupOpenid to body
+        if (groupResponseQueue.isNotEmpty()) return groupResponseQueue.removeFirst()
         return groupResponse
     }
 
     override suspend fun sendC2C(userOpenid: String, body: JsonObject): JsonObject? {
+        userSendAttempts += userOpenid to body
+        userSendFailures.removeFirstOrNull()?.let { throw it }
         sendFailure?.let { throw it }
         userSends += userOpenid to body
         return userResponse

@@ -41,15 +41,29 @@ class QqOfficialAdapterTest {
     )
 
     @Test
-    fun capabilitiesKeepUnverifiedFeaturesDisabled() {
+    fun capabilitiesExposeEnabledImagesAndConfiguredLimits() {
         val capabilities = adapter(keyboardEnabled = false).reportedCapabilities()
         assertTrue(capabilities.title)
         assertTrue(capabilities.text)
         assertTrue(capabilities.fields)
-        assertFalse(capabilities.images)
+        assertTrue(capabilities.images)
         assertFalse(capabilities.linkButtons)
         assertFalse(capabilities.submitButtons)
         assertFalse(capabilities.runCommandButtons)
+        assertEquals(10, capabilities.limits.maxButtonLabelLength)
+        assertEquals(apiConfig().imageMaxBytes.toLong(), capabilities.limits.maxImageBytes)
+    }
+
+    @Test
+    fun disablingImagesHidesTheImageCapability() {
+        val capabilities = QqOfficialAdapter(
+            context = context,
+            config = apiConfig().copy(imagesEnabled = false),
+            messages = FakeQqOfficialMessages(),
+            gatewayLoop = FakeQqOfficialGatewayLoop(),
+            keyboardEnabled = false
+        ).reportedCapabilities()
+        assertFalse(capabilities.images)
     }
 
     @Test
@@ -95,7 +109,8 @@ class QqOfficialAdapterTest {
         val first = assertFailsWith<BotMessageSendException> {
             adapter(wrapped).sendTo(ConversationKind.GROUP, "g-1", textMessage())
         }
-        assertTrue(first.message.orEmpty().contains("boom"))
+        assertTrue(first.message.orEmpty().contains("error=IllegalStateException"))
+        assertFalse(first.message.orEmpty().contains("boom"))
 
         val typed = BotMessageSendException("typed")
         val second = FakeQqOfficialMessages().apply { sendFailure = typed }

@@ -49,7 +49,8 @@ internal class QqOfficialOpenApi(
         method: String,
         path: String,
         body: JsonObject? = null,
-        retryOnUnauthorized: Boolean = true
+        retryOnUnauthorized: Boolean = true,
+        maxAttempts: Int = retryPolicy.maxAttempts
     ): JsonObject? {
         require(path.startsWith('/')) { "OpenAPI path 必须以 / 开头" }
         val serializedBody = body?.let(gson::toJson)
@@ -74,7 +75,7 @@ internal class QqOfficialOpenApi(
                     )
                 )
             } catch (e: QqOfficialTransportException) {
-                if (attemptsUsed >= retryPolicy.maxAttempts) {
+                if (attemptsUsed >= maxAttempts) {
                     warn("QQ 官方 API 传输异常，已达上限：attempt=" + attemptsUsed)
                     throw e
                 }
@@ -104,7 +105,7 @@ internal class QqOfficialOpenApi(
                     continue
                 }
                 if (error.disposition == QqOfficialErrorDisposition.RETRY) {
-                    if (attemptsUsed >= retryPolicy.maxAttempts) {
+                    if (attemptsUsed >= maxAttempts) {
                         warn(error.logSummary(attemptsUsed))
                         throw QqOfficialApiException(error)
                     }
@@ -130,7 +131,7 @@ internal class QqOfficialOpenApi(
                     continue
                 }
                 if (business.disposition == QqOfficialErrorDisposition.RETRY) {
-                    if (attemptsUsed >= retryPolicy.maxAttempts) {
+                    if (attemptsUsed >= maxAttempts) {
                         warn(business.logSummary(attemptsUsed))
                         throw QqOfficialApiException(business)
                     }
@@ -171,12 +172,12 @@ internal class QqOfficialOpenApi(
     }
 
     /** 发送群消息；响应体可能为空，不能因为缺少 id 就判定失败。 */
-    suspend fun sendGroupMessage(groupOpenid: String, body: JsonObject): JsonObject? =
-        request("POST", "/v2/groups/" + encodeSegment(groupOpenid) + "/messages", body)
+    suspend fun sendGroupMessage(groupOpenid: String, body: JsonObject, maxAttempts: Int = retryPolicy.maxAttempts): JsonObject? =
+        request("POST", "/v2/groups/" + encodeSegment(groupOpenid) + "/messages", body, maxAttempts = maxAttempts)
 
     /** 发送单聊消息。 */
-    suspend fun sendC2CMessage(userOpenid: String, body: JsonObject): JsonObject? =
-        request("POST", "/v2/users/" + encodeSegment(userOpenid) + "/messages", body)
+    suspend fun sendC2CMessage(userOpenid: String, body: JsonObject, maxAttempts: Int = retryPolicy.maxAttempts): JsonObject? =
+        request("POST", "/v2/users/" + encodeSegment(userOpenid) + "/messages", body, maxAttempts = maxAttempts)
 
     /**
      * 回应按钮交互（ACK）。QQ 只允许 ACK 一次，且指令按钮的 ACK 窗口约 3 秒；

@@ -27,12 +27,26 @@ class QqOfficialInteractionSessionTest {
         plainTextOnly = true
     )
 
+    private fun sender(messages: FakeQqOfficialMessages, keyboardEnabled: Boolean): QqOfficialSender {
+        val config = apiConfig()
+        return QqOfficialSender(
+            config = config,
+            messages = messages,
+            passiveWindow = QqOfficialPassiveWindow(),
+            proactiveGuard = QqOfficialProactiveGuard(config),
+            keyboardEnabled = keyboardEnabled
+        )
+    }
+
     private fun session(
         messages: FakeQqOfficialMessages = FakeQqOfficialMessages(),
         kind: ConversationKind = ConversationKind.GROUP,
         rawConversationId: String = "g-1",
         keyboardEnabled: Boolean = false
-    ) = QqOfficialInteractionSession(messages, "i-1", kind, rawConversationId, "evt-1", keyboardEnabled)
+    ) = QqOfficialInteractionSession(
+        messages, "i-1", kind, rawConversationId, "evt-1", keyboardEnabled,
+        sender(messages, keyboardEnabled)
+    )
 
     @Test
     fun deferAcknowledgesExactlyOnce() = runBlocking {

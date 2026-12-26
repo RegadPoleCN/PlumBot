@@ -14,10 +14,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.bot.BotAdapterMetadata
+import me.regadpole.plumbot.api.bot.BotCapability
 import me.regadpole.plumbot.api.bot.MemberInfo
 import me.regadpole.plumbot.api.exception.BotMessageSendException
 import me.regadpole.plumbot.api.platform.LogLevel
@@ -28,12 +30,14 @@ import me.regadpole.plumbot.api.ui.UiCapabilities
 import me.regadpole.plumbot.api.ui.UiLimits
 import me.regadpole.plumbot.bot.AbstractBotAdapter
 import me.regadpole.plumbot.bot.BotEventDispatcher
+import me.regadpole.plumbot.bot.ui.spi.AdapterImage
 import me.regadpole.plumbot.bot.ui.spi.AdapterSendResult
 import me.regadpole.plumbot.bot.ui.spi.InboundInteraction
 import me.regadpole.plumbot.bot.ui.spi.PlannedMessage
 import me.regadpole.plumbot.bot.ui.spi.UiConversationHandle
 import me.regadpole.plumbot.bot.ui.spi.UiInteractionSession
 import me.regadpole.plumbot.internal.ui.BotUiCore
+import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -66,10 +70,21 @@ internal class QqOfficialAdapter(
     private val gatewayLoop: QqOfficialGatewayLoop,
     private val keyboardEnabled: Boolean = config.keyboardEnabled,
     private val passiveWindow: QqOfficialPassiveWindow = QqOfficialPassiveWindow(),
-    private val proactiveGuard: QqOfficialProactiveGuard = QqOfficialProactiveGuard(config)
+    private val proactiveGuard: QqOfficialProactiveGuard = QqOfficialProactiveGuard(config),
+    private val sender: QqOfficialSender = QqOfficialSender(
+        config = config,
+        messages = messages,
+        passiveWindow = passiveWindow,
+        proactiveGuard = proactiveGuard,
+        keyboardEnabled = keyboardEnabled,
+        onWarning = { message -> context.logRateLimited(LogLevel.WARN, "qqofficial", "send-warning", "adapter", message) }
+    )
 ) : AbstractBotAdapter() {
 
-    override val metadata: BotAdapterMetadata = QqOfficialFactory.metadata
+    override val metadata: BotAdapterMetadata
+        get() = if (config.imagesEnabled) QqOfficialFactory.metadata.copy(
+            capabilities = QqOfficialFactory.metadata.capabilities + BotCapability.IMAGE_SEND
+        ) else QqOfficialFactory.metadata
 
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var gatewayScope: CoroutineScope? = null
@@ -120,27 +135,19 @@ internal class QqOfficialAdapter(
 
     internal fun groupNameFuture(groupId: String): CompletableFuture<String> = loadGroupName(groupId)
 
-    private fun leaseTarget(conversationId: String, maxReplies: Int): QqOfficialReplyTarget? {
-        val lease = passiveWindow.acquire(conversationId, maxReplies) ?: return null
-        return QqOfficialReplyTarget.PassiveMessage(lease.messageId, lease.seq)
-    }
-
     override fun sendGroupMsg(targetId: String, message: String) {
         if (message.isBlank()) return
-        val body = QqOfficialOutbound.buildText(message, leaseTarget(targetId, QqOfficialPassiveWindow.GROUP_MAX_REPLIES) ?: QqOfficialReplyTarget.Active)
-        ioScope.launch { sendLogged("群消息", "group:" + targetId) { messages.sendGroup(targetId, body) } }
+        ioScope.launch { sendLogged("群消息", "group:" + targetId) { sender.sendText(ConversationKind.GROUP, targetId, message) } }
     }
 
     override fun sendUserMsg(targetId: String, message: String) {
         if (message.isBlank()) return
-        val body = QqOfficialOutbound.buildText(message, leaseTarget(targetId, QqOfficialPassiveWindow.C2C_MAX_REPLIES) ?: QqOfficialReplyTarget.Active)
-        ioScope.launch { sendLogged("单聊消息", "user:" + targetId) { messages.sendC2C(targetId, body) } }
+        ioScope.launch { sendLogged("单聊消息", "user:" + targetId) { sender.sendText(ConversationKind.DIRECT, targetId, message) } }
     }
 
     override fun sendGroupMsgAt(targetId: String, userId: String, message: String) {
         val content = "<qqbot-at-user id=\"" + escapeMarkdownAttribute(userId) + "\" /> " + message
-        val body = QqOfficialOutbound.buildMarkdown(content, leaseTarget(targetId, QqOfficialPassiveWindow.GROUP_MAX_REPLIES) ?: QqOfficialReplyTarget.Active)
-        ioScope.launch { sendLogged("群 @ 消息", "group:" + targetId) { messages.sendGroup(targetId, body) } }
+        ioScope.launch { sendLogged("群 @ 消息", "group:" + targetId) { sender.sendMarkdown(ConversationKind.GROUP, targetId, content) } }
     }
 
     override fun sendGroupMsgAtAll(targetId: String, message: String) {
@@ -150,54 +157,68 @@ internal class QqOfficialAdapter(
             context.log(LogLevel.WARN, "[QQ] @全体被本地治理拦截：" + denied.description)
             return
         }
-        val body = QqOfficialOutbound.buildMarkdown(
-            "<qqbot-at-everyone /> " + message,
-            leaseTarget(targetId, QqOfficialPassiveWindow.GROUP_MAX_REPLIES) ?: QqOfficialReplyTarget.Active
-        )
-        ioScope.launch { sendLogged("群 @全体消息", "group:" + targetId) { messages.sendGroup(targetId, body) } }
+        ioScope.launch { sendLogged("群 @全体消息", "group:" + targetId) { sender.sendMarkdown(ConversationKind.GROUP, targetId, "<qqbot-at-everyone /> " + message) } }
     }
 
     override fun capabilities(target: UiConversationHandle): UiCapabilities = reportedCapabilities()
 
-    internal fun reportedCapabilities(): UiCapabilities = UiCapabilities(
-        title = true,
-        text = true,
-        fields = true,
-        images = false,
-        divider = true,
-        linkButtons = keyboardEnabled,
-        submitButtons = keyboardEnabled,
-        runCommandButtons = keyboardEnabled,
-        limits = UiLimits()
-    )
+    internal fun reportedCapabilities(): UiCapabilities {
+        val baseLimits = UiLimits().copy(maxButtonLabelLength = 10)
+        val limits = if (config.imagesEnabled) baseLimits.copy(maxImageBytes = config.imageMaxBytes.toLong()) else baseLimits
+        return UiCapabilities(
+            title = true,
+            text = true,
+            fields = true,
+            images = config.imagesEnabled,
+            divider = true,
+            linkButtons = keyboardEnabled,
+            submitButtons = keyboardEnabled,
+            runCommandButtons = keyboardEnabled,
+            limits = limits
+        )
+    }
 
     override suspend fun send(target: UiConversationHandle, message: PlannedMessage): AdapterSendResult =
         sendTo(target.kind, target.rawId, message)
 
-    internal suspend fun sendTo(kind: ConversationKind, rawId: String, message: PlannedMessage): AdapterSendResult {
-        val limit = if (kind == ConversationKind.GROUP) QqOfficialPassiveWindow.GROUP_MAX_REPLIES else QqOfficialPassiveWindow.C2C_MAX_REPLIES
-        val body = QqOfficialOutbound.build(
-            message,
-            leaseTarget(rawId, limit) ?: QqOfficialReplyTarget.Active,
-            keyboardEnabled
-        )
-        try {
-            val response = when (kind) {
-                ConversationKind.GROUP -> messages.sendGroup(rawId, body)
-                ConversationKind.DIRECT -> messages.sendC2C(rawId, body)
-                ConversationKind.CHANNEL -> throw BotMessageSendException("QQ 官方适配器不支持频道会话")
-            }
-            return AdapterSendResult(
-                accepted = true,
-                rawMessageId = response?.let { QqOfficialJson.stringOrNull(it, "id") }
-            )
+    internal suspend fun sendTo(kind: ConversationKind, rawId: String, message: PlannedMessage): AdapterSendResult =
+        sender.sendPlanned(kind, rawId, message)
+
+    override fun sendGroupImage(targetId: String, imageFile: File): Boolean =
+        sendLegacyImage(ConversationKind.GROUP, targetId, AdapterImage.LocalFile(imageFile))
+
+    override fun sendGroupImage(targetId: String, imageBytes: ByteArray): Boolean =
+        sendLegacyImage(ConversationKind.GROUP, targetId, AdapterImage.Bytes(imageBytes))
+
+    override fun sendUserImage(targetId: String, imageFile: File): Boolean =
+        sendLegacyImage(ConversationKind.DIRECT, targetId, AdapterImage.LocalFile(imageFile))
+
+    override fun sendUserImage(targetId: String, imageBytes: ByteArray): Boolean =
+        sendLegacyImage(ConversationKind.DIRECT, targetId, AdapterImage.Bytes(imageBytes))
+
+    private fun sendLegacyImage(kind: ConversationKind, targetId: String, image: AdapterImage): Boolean {
+        if (!config.imagesEnabled) return false
+        return try {
+            runBlocking(Dispatchers.IO) { sender.sendImage(kind, targetId, image).accepted }
         } catch (e: CancellationException) {
             throw e
         } catch (e: BotMessageSendException) {
-            throw e
-        } catch (e: Throwable) {
-            throw BotMessageSendException("QQ 消息发送失败：" + (e.message ?: e.javaClass.simpleName), e)
+            false
+        } catch (t: Throwable) {
+            context.logRateLimited(
+                LogLevel.WARN,
+                "qqofficial",
+                "send-image",
+                targetId,
+                "[QQ] 图片发送异常（" + targetId + "）：" + (t.message ?: t.javaClass.simpleName)
+            )
+            true
         }
+    }
+
+    override fun onDetached() {
+        passiveWindow.clear()
+        proactiveGuard.clear()
     }
 
     internal fun onGatewayState(state: QqOfficialGatewayState) {
@@ -287,7 +308,8 @@ internal class QqOfficialAdapter(
             kind = kind,
             rawConversationId = rawConversationId,
             eventId = eventId,
-            keyboardEnabled = keyboardEnabled
+            keyboardEnabled = keyboardEnabled,
+            sender = sender
         )
         BotUiCore.handleInteraction(
             this,
@@ -349,7 +371,8 @@ internal class QqOfficialInteractionSession(
     private val kind: ConversationKind,
     private val rawConversationId: String,
     private val eventId: String,
-    private val keyboardEnabled: Boolean
+    private val keyboardEnabled: Boolean,
+    private val sender: QqOfficialSender
 ) : UiInteractionSession {
     private val ackMutex = Mutex()
     private val acked = AtomicBoolean(false)
@@ -371,28 +394,7 @@ internal class QqOfficialInteractionSession(
 
     private suspend fun send(message: PlannedMessage): AdapterSendResult {
         ack(0)
-        val body = QqOfficialOutbound.build(
-            message,
-            QqOfficialReplyTarget.PassiveEvent(eventId),
-            keyboardEnabled
-        )
-        try {
-            val response = when (kind) {
-                ConversationKind.GROUP -> messages.sendGroup(rawConversationId, body)
-                ConversationKind.DIRECT -> messages.sendC2C(rawConversationId, body)
-                ConversationKind.CHANNEL -> throw BotMessageSendException("QQ 官方适配器不支持频道会话")
-            }
-            return AdapterSendResult(
-                accepted = true,
-                rawMessageId = response?.let { QqOfficialJson.stringOrNull(it, "id") }
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: BotMessageSendException) {
-            throw e
-        } catch (t: Throwable) {
-            throw BotMessageSendException("QQ 交互回复失败：" + (t.message ?: t.javaClass.simpleName), t)
-        }
+        return sender.sendInteraction(kind, rawConversationId, eventId, message)
     }
 
     private suspend fun ack(code: Int): Throwable? = ackMutex.withLock {

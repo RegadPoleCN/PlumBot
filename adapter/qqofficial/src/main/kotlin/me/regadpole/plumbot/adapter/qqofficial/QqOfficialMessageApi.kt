@@ -46,10 +46,10 @@ internal class QqOfficialOpenApiMessageApi(
     private val api: QqOfficialOpenApi
 ) : QqOfficialMessageApi {
     override suspend fun sendGroup(groupOpenid: String, body: JsonObject): JsonObject? =
-        api.sendGroupMessage(groupOpenid, body)
+        api.sendGroupMessage(groupOpenid, body, maxAttempts = 1)
 
     override suspend fun sendC2C(userOpenid: String, body: JsonObject): JsonObject? =
-        api.sendC2CMessage(userOpenid, body)
+        api.sendC2CMessage(userOpenid, body, maxAttempts = 1)
 
     override suspend fun ackInteraction(interactionId: String, code: Int) {
         api.ackInteraction(interactionId, code)
