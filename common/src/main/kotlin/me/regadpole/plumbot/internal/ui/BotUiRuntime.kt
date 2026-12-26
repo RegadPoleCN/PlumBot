@@ -349,7 +349,14 @@ internal class BotUiRuntime(
         }
     }
 
-    fun handleTextMessage(bot: IBot, rawGroupId: String, rawUserId: String, rawMessageId: String?, message: String): Boolean {
+    fun handleTextMessage(
+        bot: IBot,
+        rawGroupId: String,
+        rawUserId: String,
+        rawMessageId: String?,
+        message: String,
+        conversationKind: ConversationKind = ConversationKind.GROUP
+    ): Boolean {
         if (closed.get()) return false
         val attachment = BotUiCore.attachmentForBot(bot) ?: return false
         val prefix = prefixProvider()
@@ -358,10 +365,11 @@ internal class BotUiRuntime(
         if (CommandTextParser.parse(message, prefix) == null) return false
         val match = catalog.matchText(message, prefix) ?: return false
         val snapshot = findCommand(match.spec.id) ?: return false
+        if (conversationKind != ConversationKind.GROUP && snapshot.builtin) return false
         val eventId = rawMessageId ?: UUID.randomUUID().toString()
         val eventIdStable = rawMessageId != null
         dispatcher.launch {
-            try { dispatchText(attachment, snapshot, match.arguments, rawGroupId, rawUserId, eventId, eventIdStable) }
+            try { dispatchText(attachment, snapshot, match.arguments, rawGroupId, rawUserId, eventId, eventIdStable, conversationKind) }
             catch (e: CancellationException) { throw e }
             catch (_: Throwable) { }
         }
@@ -375,7 +383,8 @@ internal class BotUiRuntime(
         rawGroupId: String,
         rawUserId: String,
         eventId: String,
-        eventIdStable: Boolean
+        eventIdStable: Boolean,
+        conversationKind: ConversationKind
     ) {
         val botId = attachment.botInstanceId
         var claimed = false
@@ -393,7 +402,7 @@ internal class BotUiRuntime(
                 audit.emit(UiAuditRecord(UiAuditCode.COMMAND_DENIED, commandId = snapshot.commandId, pluginKey = snapshot.pluginKey, pluginVersion = snapshot.pluginVersion))
                 return
             }
-            val target = ConversationRefImpl(botId, ConversationKind.GROUP, rawGroupId)
+            val target = ConversationRefImpl(botId, conversationKind, rawGroupId)
             val context = createReplyContext(target, actor, eventId, snapshot.pluginKey, snapshot.pluginVersion, null, snapshot.builtin)
             val invocation = UiReplyCommandInvocation(snapshot.commandId, arguments, target, actor, eventId, CommandSource.TEXT, context)
             try { snapshot.handler(invocation) } catch (e: CancellationException) { throw e } catch (_: Throwable) {

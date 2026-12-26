@@ -36,6 +36,7 @@ import me.regadpole.plumbot.bot.BotEventDispatcher
 import me.regadpole.plumbot.bot.ui.spi.AdapterImage
 import me.regadpole.plumbot.bot.ui.spi.AdapterSendResult
 import me.regadpole.plumbot.bot.ui.spi.InboundInteraction
+import me.regadpole.plumbot.bot.ui.spi.NativeCommandSurface
 import me.regadpole.plumbot.bot.ui.spi.PlannedMessage
 import me.regadpole.plumbot.bot.ui.spi.UiConversationHandle
 import me.regadpole.plumbot.bot.ui.spi.UiInteractionSession
@@ -98,7 +99,25 @@ internal class QqOfficialAdapter(
             return QqOfficialFactory.metadata.copy(capabilities = caps)
         }
 
+    override val nativeCommands: NativeCommandSurface? get() = nativeSurface
+
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val nativeSurface: QqOfficialNativeSurface? =
+        if (config.nativePanelsEnabled || config.c2cMenuEnabled) {
+            QqOfficialNativeSurface(
+                config = config,
+                messages = messages,
+                scope = ioScope,
+                onWarning = { message ->
+                    context.logRateLimited(
+                        LogLevel.WARN, "qqofficial", "native-surface", "native-surface", "[QQ] " + message
+                    )
+                },
+                onDebug = { message -> context.log(LogLevel.DEBUG, "[QQ] " + message) }
+            )
+        } else {
+            null
+        }
     private val isPreloaded = AtomicBoolean(false)
     private val eventDeduper = QqOfficialEventDeduper(
         ttlMillis = config.eventDedupeTtlMs,
@@ -503,7 +522,7 @@ internal class QqOfficialAdapter(
         if (!messageId.isNullOrBlank()) passiveWindow.remember(userOpenid, messageId)
         val content = QqOfficialJson.stringOrNull(data, "content").orEmpty()
         if (config.c2cCommandsEnabled && content.isNotBlank()) {
-            // C10 将把 conversationKind 参数接到 BotUiCore.handleTextMessage；这里先完成窗口记录。
+            BotUiCore.handleTextMessage(this, userOpenid, userOpenid, messageId, content, ConversationKind.DIRECT)
         }
     }
 

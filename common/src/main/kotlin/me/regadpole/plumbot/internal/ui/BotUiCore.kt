@@ -8,6 +8,7 @@ package me.regadpole.plumbot.internal.ui
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.bot.IBot
 import me.regadpole.plumbot.api.ui.CommandSpec
+import me.regadpole.plumbot.api.ui.ConversationKind
 import me.regadpole.plumbot.bot.ui.spi.BotUiAdapter
 import me.regadpole.plumbot.bot.ui.spi.InboundInteraction
 import me.regadpole.plumbot.bot.ui.spi.InboundNativeCommand
@@ -113,8 +114,15 @@ object BotUiCore {
      * Entry point for text-message command matching when the catalog owner is active.
      * Returns true when a command was recognized and its asynchronous invocation was scheduled.
      */
-    fun handleTextMessage(bot: IBot, rawGroupId: String, rawUserId: String, rawMessageId: String?, message: String): Boolean {
-        return runtime?.handleTextMessage(bot, rawGroupId, rawUserId, rawMessageId, message) ?: false
+    fun handleTextMessage(
+        bot: IBot,
+        rawGroupId: String,
+        rawUserId: String,
+        rawMessageId: String?,
+        message: String,
+        conversationKind: ConversationKind = ConversationKind.GROUP
+    ): Boolean {
+        return runtime?.handleTextMessage(bot, rawGroupId, rawUserId, rawMessageId, message, conversationKind) ?: false
     }
 
     /** Re-project the current command catalog into the adapter native command surface. */

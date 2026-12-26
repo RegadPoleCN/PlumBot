@@ -58,7 +58,13 @@ data class NativeCommandProjection(
     val name: String,
     val description: String,
     val textPrompt: String,
-    val argumentsOptionName: String?
+    val argumentsOptionName: String?,
+    /** Text inserted into the input box when the user taps this native command (without placeholders). */
+    val insertText: String = textPrompt,
+    /** Only bot administrators may see/use this native command. */
+    val adminOnly: Boolean = false,
+    /** True for PlumBot's own built-in commands (not plugin commands). */
+    val builtIn: Boolean = false
 )
 
 /** Core-to-adapter planned message. It never contains plugin payloads or signing secrets. */

@@ -38,6 +38,19 @@ internal class FakeQqOfficialMessages : QqOfficialMessageApi {
     val memberCalls = mutableListOf<Pair<String, String>>()
     val memberResponses = ArrayDeque<JsonObject?>()
     val memberFailures = ArrayDeque<Throwable>()
+    val panelListCalls = mutableListOf<Triple<String, String?, Int?>>()
+    val panelCreateCalls = mutableListOf<JsonObject>()
+    val panelUpdateCalls = mutableListOf<Pair<String, JsonObject>>()
+    val menuPutCalls = mutableListOf<JsonObject>()
+    var panelListResponse: JsonObject? = JsonObject().apply {
+        addProperty("is_end", true)
+        add("records", com.google.gson.JsonArray())
+    }
+    val panelListResponses = ArrayDeque<JsonObject?>()
+    val panelListFailures = ArrayDeque<Throwable>()
+    val panelCreateFailures = ArrayDeque<Throwable>()
+    val panelUpdateFailures = ArrayDeque<Throwable>()
+    val menuPutFailures = ArrayDeque<Throwable>()
     var sendFailure: Throwable? = null
     var ackFailure: Throwable? = null
     val groupSendAttempts = mutableListOf<Pair<String, JsonObject>>()
@@ -117,6 +130,31 @@ internal class FakeQqOfficialMessages : QqOfficialMessageApi {
         memberFailures.removeFirstOrNull()?.let { throw it }
         if (memberResponses.isNotEmpty()) return memberResponses.removeFirst()
         return memberResponse
+    }
+
+    override suspend fun listPanels(scope: String, cursor: String?, limit: Int?): JsonObject? {
+        panelListCalls += Triple(scope, cursor, limit)
+        panelListFailures.removeFirstOrNull()?.let { throw it }
+        if (panelListResponses.isNotEmpty()) return panelListResponses.removeFirst()
+        return panelListResponse
+    }
+
+    override suspend fun createPanel(body: JsonObject): JsonObject? {
+        panelCreateCalls += body
+        panelCreateFailures.removeFirstOrNull()?.let { throw it }
+        return JsonObject().apply { addProperty("panel_id", "p-created") }
+    }
+
+    override suspend fun updatePanel(panelId: String, body: JsonObject): JsonObject? {
+        panelUpdateCalls += panelId to body
+        panelUpdateFailures.removeFirstOrNull()?.let { throw it }
+        return JsonObject().apply { addProperty("version", 2) }
+    }
+
+    override suspend fun putMenu(body: JsonObject): JsonObject? {
+        menuPutCalls += body
+        menuPutFailures.removeFirstOrNull()?.let { throw it }
+        return JsonObject()
     }
 
     override suspend fun uploadPrepare(groupOpenid: String, body: JsonObject): JsonObject? {

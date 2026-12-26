@@ -6,6 +6,7 @@
 package me.regadpole.plumbot.bot.command
 
 import me.regadpole.plumbot.api.ExperimentalApi
+import me.regadpole.plumbot.api.ui.CommandAccess
 import me.regadpole.plumbot.api.ui.CommandArgumentMode
 import me.regadpole.plumbot.api.ui.CommandId
 import me.regadpole.plumbot.api.ui.CommandSpec
@@ -116,5 +117,19 @@ class NativeCommandProjectorTest {
         assertEquals("input", NativeCommandProjector.project(listOf(spec), constraints.copy(argumentsOptionName = "input")).single().argumentsOptionName)
         assertEquals("arguments", NativeCommandProjector.project(listOf(spec), constraints.copy(argumentsOptionName = " ")).single().argumentsOptionName)
         assertFalse(NativeCommandProjector.project(listOf(spec), constraints.copy(supportsArgumentsOption = false)).single().argumentsOptionName != null)
+    }
+
+    @Test
+    fun insertTextAdminOnlyAndBuiltInMetadataAreProjected() {
+        val ordinary = spec("demo:go", "go")
+        val admin = spec("demo:admin", "admin").copy(access = CommandAccess.BOT_ADMIN)
+        val projected = NativeCommandProjector.project(listOf(ordinary, admin), constraints)
+
+        assertEquals(listOf("/go [参数]", "/admin [参数]"), projected.map { it.textPrompt })
+        assertEquals(listOf("/go", "/admin"), projected.map { it.insertText })
+        assertFalse(projected[0].adminOnly)
+        assertTrue(projected[1].adminOnly)
+        assertFalse(projected[0].builtIn)
+        assertFalse(projected[1].builtIn)
     }
 }

@@ -6,6 +6,7 @@
 package me.regadpole.plumbot.bot.command
 
 import me.regadpole.plumbot.api.ExperimentalApi
+import me.regadpole.plumbot.api.ui.CommandAccess
 import me.regadpole.plumbot.api.ui.CommandArgumentMode
 import me.regadpole.plumbot.api.ui.CommandId
 import me.regadpole.plumbot.api.ui.CommandSpec
@@ -24,7 +25,10 @@ internal object NativeCommandProjector {
         catalog: CommandCatalogImpl,
         constraints: NativeCommandConstraints,
         prefix: String = "/"
-    ): List<NativeCommandProjection> = project(catalog.allSpecs(), constraints, prefix)
+    ): List<NativeCommandProjection> =
+        project(catalog.allSpecs(), constraints, prefix).map {
+            if (catalog.isBuiltin(it.commandId)) it.copy(builtIn = true) else it
+        }
 
     fun project(
         specs: List<CommandSpec>,
@@ -34,14 +38,17 @@ internal object NativeCommandProjector {
         val regex = runCatching { Regex(constraints.nameRegex) }.getOrElse { Regex("^[a-z0-9_-]+$") }
         val used = HashSet<String>()
         return specs.map { spec ->
+            val prompt = textPrompt(spec, prefix)
             NativeCommandProjection(
                 commandId = spec.id,
                 name = allocateName(spec, constraints, regex, used),
                 description = describe(spec, constraints.maxDescriptionLength),
-                textPrompt = textPrompt(spec, prefix),
+                textPrompt = prompt,
                 argumentsOptionName = if (constraints.supportsArgumentsOption) {
                     constraints.argumentsOptionName.ifBlank { "arguments" }
-                } else null
+                } else null,
+                insertText = insertText(spec, prefix),
+                adminOnly = spec.access == CommandAccess.BOT_ADMIN
             )
         }
     }
@@ -143,4 +150,7 @@ internal object NativeCommandProjector {
             CommandArgumentMode.REQUIRED -> base + " <参数>"
         }
     }
+
+    private fun insertText(spec: CommandSpec, prefix: String): String =
+        prefix + (spec.triggers.firstOrNull() ?: spec.id.value)
 }

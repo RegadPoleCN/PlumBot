@@ -22,6 +22,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -269,6 +270,11 @@ class BotUiRuntimeTest {
         })
         val surface = bot.nativeCommands as RuntimeTestSurface
         assertTrue(surface.synced.last().any { it.commandId == commandId })
+        val projection = surface.synced.last().first { it.commandId == commandId }
+        assertEquals("/native", projection.insertText)
+        assertEquals("/native [参数]", projection.textPrompt)
+        assertFalse(projection.adminOnly)
+        assertFalse(projection.builtIn)
         val session = RuntimeTestSession()
         runtime.launchNativeCommand(attachment, InboundNativeCommand("n1", true, ConversationKind.GROUP, "g1", "u1", commandId, "abc", session))
         awaitRuntime { calls.size == 1 && session.respondCalls.size == 1 }
@@ -364,6 +370,9 @@ class BotUiRuntimeTest {
         assertEquals("plumbot:help", all.first().id.value)
         assertTrue(all.any { it.id.value == "demo:help" })
         assertTrue(ui.commands.find(CommandId("plumbot:help"))!!.builtIn)
+        val builtinProjection = (bot.nativeCommands as RuntimeTestSurface).synced.last().first { it.commandId == CommandId("plumbot:help") }
+        assertTrue(builtinProjection.builtIn)
+        assertEquals("/help", builtinProjection.insertText)
         assertTrue(runtime.handleTextMessage(bot, "g1", "u1", "m-help", "/help"))
         awaitRuntime { calls.get() == 1 }
 
@@ -398,5 +407,53 @@ class BotUiRuntimeTest {
         assertTrue(bot.sentPlans.any { plan -> plan.blocks.any { it is AdapterBlock.Text && it.text == "pong" } })
         runtime.clearBuiltins(owner)
         Unit
+    }
+
+    @Test
+    fun `direct text plugin command gets a DIRECT target and can respond`() = runBlocking {
+        val plugin = RuntimeTestPlugin("DirectPlugin")
+        val ui = runtime.resolve(plugin)
+        val bot = RuntimeTestBot()
+        BotUiCore.onBotAttached(bot)
+        val captured = java.util.concurrent.atomic.AtomicReference<CommandInvocation?>(null)
+        ui.registerCommand(CommandSpec(
+            id = CommandId("directplugin:demo"), displayName = "Direct", triggers = listOf("directcmd"),
+            description = "demo", argumentMode = CommandArgumentMode.NONE
+        ) { invocation ->
+            captured.set(invocation)
+            invocation.respond(UiMessage(elements = listOf(UiElement.Text("direct reply"))))
+        })
+
+        assertTrue(runtime.handleTextMessage(bot, "user-1", "user-1", "md-1", "/directcmd", ConversationKind.DIRECT))
+        awaitRuntime { captured.get() != null && bot.sentPlans.isNotEmpty() }
+        assertEquals(ConversationKind.DIRECT, captured.get()!!.target.kind)
+        assertEquals(ConversationKind.DIRECT, bot.targets.last().kind)
+        assertEquals("user-1", bot.targets.last().rawId)
+        assertTrue(bot.sentPlans.last().blocks.any { it is AdapterBlock.Text && it.text == "direct reply" })
+    }
+
+    @Test
+    fun `direct text never matches builtins while a plugin command still works`() = runBlocking {
+        val plugin = RuntimeTestPlugin("DirectBuiltinPlugin")
+        val ui = runtime.resolve(plugin)
+        val bot = RuntimeTestBot()
+        BotUiCore.onBotAttached(bot)
+        val builtinCalls = java.util.concurrent.atomic.AtomicInteger(0)
+        val pluginCalls = java.util.concurrent.atomic.AtomicInteger(0)
+        runtime.installBuiltins(Any(), listOf(CommandSpec(
+            id = CommandId("plumbot:help"), displayName = "帮助", triggers = listOf("help"),
+            argumentMode = CommandArgumentMode.NONE, handler = { builtinCalls.incrementAndGet() }
+        )))
+        ui.registerCommand(CommandSpec(
+            id = CommandId("directbuiltinplugin:help"), displayName = "Plugin Help", triggers = listOf("pluginhelp"),
+            argumentMode = CommandArgumentMode.NONE
+        ) { pluginCalls.incrementAndGet() })
+
+        assertFalse(runtime.handleTextMessage(bot, "user-1", "user-1", "md-b", "/help", ConversationKind.DIRECT))
+        delay(150)
+        assertEquals(0, builtinCalls.get())
+        assertTrue(runtime.handleTextMessage(bot, "user-1", "user-1", "md-p", "/pluginhelp", ConversationKind.DIRECT))
+        awaitRuntime { pluginCalls.get() == 1 }
+        assertEquals(0, builtinCalls.get())
     }
 }

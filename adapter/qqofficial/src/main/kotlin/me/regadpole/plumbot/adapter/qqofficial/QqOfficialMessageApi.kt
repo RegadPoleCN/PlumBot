@@ -24,6 +24,16 @@ internal interface QqOfficialMessageApi {
     /** GET /v2/groups/{group_openid}/members/{member_openid} 单个成员。 */
     suspend fun getMember(groupOpenid: String, memberOpenid: String): JsonObject?
 
+    // ---- 原生指令面板与单聊菜单 ----
+
+    suspend fun listPanels(scope: String, cursor: String? = null, limit: Int? = null): JsonObject?
+
+    suspend fun createPanel(body: JsonObject): JsonObject?
+
+    suspend fun updatePanel(panelId: String, body: JsonObject): JsonObject?
+
+    suspend fun putMenu(body: JsonObject): JsonObject?
+
     // ---- 富媒体分片上传（群聊 / 单聊完全隔离） ----
 
     suspend fun uploadPrepare(groupOpenid: String, body: JsonObject): JsonObject?
@@ -73,6 +83,16 @@ internal class QqOfficialOpenApiMessageApi(
 
     override suspend fun getMember(groupOpenid: String, memberOpenid: String): JsonObject? =
         api.getMember(groupOpenid, memberOpenid)
+
+    override suspend fun listPanels(scope: String, cursor: String?, limit: Int?): JsonObject? =
+        api.listPanels(scope, cursor, limit)
+
+    override suspend fun createPanel(body: JsonObject): JsonObject? = api.createPanel(body)
+
+    override suspend fun updatePanel(panelId: String, body: JsonObject): JsonObject? =
+        api.updatePanel(panelId, body)
+
+    override suspend fun putMenu(body: JsonObject): JsonObject? = api.putMenu(body)
 
     override suspend fun uploadPrepare(groupOpenid: String, body: JsonObject): JsonObject? =
         api.uploadPrepare(groupOpenid, body)
