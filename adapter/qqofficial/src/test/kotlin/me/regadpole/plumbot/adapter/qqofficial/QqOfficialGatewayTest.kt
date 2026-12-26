@@ -7,10 +7,13 @@ import com.google.gson.JsonObject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import me.regadpole.plumbot.internal.HealthCounters
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class QqOfficialGatewayTest {
@@ -21,6 +24,7 @@ class QqOfficialGatewayTest {
         val states = CopyOnWriteArrayList<QqOfficialGatewayState>()
         val events = CopyOnWriteArrayList<QqOfficialGatewayEvent>()
         val delays = CopyOnWriteArrayList<Long>()
+        val reconnectsBefore = HealthCounters.get(HealthCounters.Key.BOT_RECONNECTS)
         val gateway = QqOfficialGateway(
             session = QqOfficialGatewaySession(1L shl 25),
             socketFactory = factory,
@@ -50,6 +54,10 @@ class QqOfficialGatewayTest {
         assertEquals(1L, resume.get("seq").asLong)
         assertTrue(states.any { it is QqOfficialGatewayState.RETRYING })
         assertTrue(delays.isNotEmpty())
+        assertTrue(HealthCounters.get(HealthCounters.Key.BOT_RECONNECTS) > reconnectsBefore)
+        second.emit(dispatch("RESUMED", 2, "{}"))
+        waitUntil("online after resumed") { states.count { it == QqOfficialGatewayState.ONLINE } >= 2 }
+        assertTrue(events.none { it.type == "RESUMED" })
 
         gateway.stop()
         waitUntil("stopped state") { states.lastOrNull() == QqOfficialGatewayState.STOPPED }
@@ -133,6 +141,52 @@ class QqOfficialGatewayTest {
         waitUntil("stopped") { states.lastOrNull() == QqOfficialGatewayState.STOPPED }
         job.join()
         assertEquals(1000, factory.sockets[0].closedCode)
+        assertEquals(1, factory.closeCount)
+    }
+
+    @Test
+    fun close4009ResumesWhile4900Resets() = runBlocking {
+        for ((code, expectedOp) in listOf(4009 to 6, 4900 to 2)) {
+            val factory = FakeSocketFactory()
+            val states = CopyOnWriteArrayList<QqOfficialGatewayState>()
+            val gateway = QqOfficialGateway(
+                session = QqOfficialGatewaySession(1L shl 25),
+                socketFactory = factory,
+                gatewayUrlProvider = { "wss://gateway.example/websocket" },
+                tokenProvider = { "token" },
+                onEvent = {},
+                onState = { states += it },
+                delayMillis = {}
+            )
+            val job = gateway.start(this)
+            waitUntil("socket $code") { factory.sockets.size == 1 }
+            val first = factory.sockets[0]
+            first.emit(hello())
+            waitUntil("identify $code") { first.frames().any { it.op() == 2 } }
+            first.emit(dispatch("READY", 1, """{"session_id":"sess-$code"}"""))
+            waitUntil("online $code") { states.contains(QqOfficialGatewayState.ONLINE) }
+            first.emitClosed(code, "close")
+            waitUntil("second socket $code") { factory.sockets.size == 2 }
+            val second = factory.sockets[1]
+            second.emit(hello())
+            waitUntil("reconnect frame $code") { second.frames().any { it.op() == expectedOp } }
+            assertEquals(expectedOp, second.frames().first { it.op() == 2 || it.op() == 6 }.op())
+            gateway.stop()
+            waitUntil("stopped $code") { states.lastOrNull() == QqOfficialGatewayState.STOPPED }
+            job.join()
+        }
+    }
+
+    @Test
+    fun jdkSocketFactoryReusesOneHttpClientAndRefusesAfterClose() = runBlocking {
+        val factory = JdkQqOfficialSocketFactory(1_000L)
+        assertSame(factory.httpClient, factory.httpClient)
+        factory.close()
+        factory.close()
+        val error = assertFailsWith<QqOfficialTransportException> {
+            factory.connect("wss://gateway.invalid/websocket") { }
+        }
+        assertTrue(error.message.orEmpty().contains("已关闭"))
     }
 
     private suspend fun waitUntil(what: String, condition: () -> Boolean) {
@@ -148,11 +202,16 @@ class QqOfficialGatewayTest {
 
     private class FakeSocketFactory : QqOfficialSocketFactory {
         val sockets = CopyOnWriteArrayList<FakeSocket>()
+        var closeCount = 0
         override suspend fun connect(url: String, onEvent: (QqOfficialSocketEvent) -> Unit): QqOfficialSocket {
             val socket = FakeSocket(onEvent)
             sockets += socket
             onEvent(QqOfficialSocketEvent.Open)
             return socket
+        }
+
+        override fun close() {
+            closeCount++
         }
     }
 

@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.regadpole.plumbot.internal.HealthCounters
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.WebSocket
@@ -44,6 +45,9 @@ internal sealed interface QqOfficialSocketEvent {
 
 internal fun interface QqOfficialSocketFactory {
     suspend fun connect(url: String, onEvent: (QqOfficialSocketEvent) -> Unit): QqOfficialSocket
+
+    /** 释放工厂持有的共享资源；默认无操作，供测试 fake 使用。 */
+    fun close() {}
 }
 
 /** JDK WebSocket 实现；只支持 wss（网关 url 已由 OpenApi 校验）。 */
@@ -51,16 +55,20 @@ internal class JdkQqOfficialSocketFactory(
     private val connectTimeoutMillis: Long
 ) : QqOfficialSocketFactory {
 
+    /** 一个工厂只建一个 HttpClient，所有重连复用同一实例。 */
+    internal val httpClient: HttpClient = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofMillis(connectTimeoutMillis))
+        .build()
+    private val closed = AtomicBoolean(false)
+
     override suspend fun connect(
         url: String,
         onEvent: (QqOfficialSocketEvent) -> Unit
     ): QqOfficialSocket = withContext(Dispatchers.IO) {
+        if (closed.get()) throw QqOfficialTransportException("网关 SocketFactory 已关闭")
         try {
-            val client = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofMillis(connectTimeoutMillis))
-                .build()
             val listener = JdkListener(onEvent)
-            val webSocket = client.newWebSocketBuilder()
+            val webSocket = httpClient.newWebSocketBuilder()
                 .connectTimeout(Duration.ofMillis(connectTimeoutMillis))
                 .buildAsync(URI(url), listener)
                 .get()
@@ -70,6 +78,12 @@ internal class JdkQqOfficialSocketFactory(
             throw CancellationException("连接 QQ 网关被中断")
         } catch (e: Exception) {
             throw QqOfficialTransportException("连接 QQ 网关失败：" + (e.message ?: e.javaClass.simpleName), e)
+        }
+    }
+
+    override fun close() {
+        if (closed.compareAndSet(false, true)) {
+            httpClient.close()
         }
     }
 
@@ -154,6 +168,7 @@ internal class QqOfficialGateway(
 
     private val gson = Gson()
     private val stopped = AtomicBoolean(true)
+    private val socketFactoryClosed = AtomicBoolean(false)
     private val socketRef = AtomicReference<QqOfficialSocket?>(null)
     private var job: Job? = null
 
@@ -169,7 +184,14 @@ internal class QqOfficialGateway(
     fun stop() {
         if (!stopped.compareAndSet(false, true)) return
         socketRef.getAndSet(null)?.close(1000, "PlumBot stopping")
+        closeSocketFactory()
         job?.cancel()
+    }
+
+    private fun closeSocketFactory() {
+        if (socketFactoryClosed.compareAndSet(false, true)) {
+            try { socketFactory.close() } catch (_: Exception) { }
+        }
     }
 
     private sealed interface LoopSignal {
@@ -278,12 +300,21 @@ internal class QqOfficialGateway(
                                     }
                                     QqOfficialSessionAction.StopHeartbeat -> stopHeartbeat()
                                     is QqOfficialSessionAction.Dispatch -> {
-                                        if (action.event.type == "READY") {
-                                            attempts = 0
-                                            authFailures = 0
-                                            notifyState(QqOfficialGatewayState.ONLINE)
+                                        when (action.event.type) {
+                                            "READY" -> {
+                                                attempts = 0
+                                                authFailures = 0
+                                                notifyState(QqOfficialGatewayState.ONLINE)
+                                                notifyEvent(action.event)
+                                            }
+                                            "RESUMED" -> {
+                                                // 续传成功也代表在线恢复；RESUMED 是网关层信号，不进入业务事件分发。
+                                                attempts = 0
+                                                authFailures = 0
+                                                notifyState(QqOfficialGatewayState.ONLINE)
+                                            }
+                                            else -> notifyEvent(action.event)
                                         }
-                                        notifyEvent(action.event)
                                     }
                                     is QqOfficialSessionAction.Reconnect -> {
                                         reconnectRequested = true
@@ -323,6 +354,10 @@ internal class QqOfficialGateway(
                 }
                 forceTokenRefresh = refreshToken
                 attempts++
+                HealthCounters.increment(HealthCounters.Key.BOT_RECONNECTS)
+                if (attempts == 1 || attempts % 20 == 0) {
+                    notifyDiagnostic("QQ 网关重连：attempt=" + attempts + ", reason=" + reason)
+                }
                 notifyState(QqOfficialGatewayState.RETRYING(attempts, reason))
                 try {
                     delayMillis(backoff.delayMillis(attempts))
@@ -331,6 +366,7 @@ internal class QqOfficialGateway(
                 }
             }
         } finally {
+            closeSocketFactory()
             notifyState(QqOfficialGatewayState.STOPPED)
             stopped.set(true)
         }

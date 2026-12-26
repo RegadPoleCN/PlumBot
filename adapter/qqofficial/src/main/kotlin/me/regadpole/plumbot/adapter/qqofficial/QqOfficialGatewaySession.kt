@@ -228,14 +228,15 @@ internal enum class QqOfficialDisconnectAction {
     FATAL
 }
 
-/** QQ 网关 close code 分类；未知码按可恢复处理，避免网络抖动导致机器人永久 FAILED。 */
+/** QQ 网关 close code 分类（官方 ws 表）；未知码保守 RESET_SESSION，不再默认 RESUME。 */
 internal object QqOfficialCloseCodes {
-    fun classify(code: Int): QqOfficialDisconnectAction = when (code) {
-        4004 -> QqOfficialDisconnectAction.REFRESH_TOKEN
-        4006, 4007, 4008, 4009 -> QqOfficialDisconnectAction.RESET_SESSION
-        4010, 4011, 4012, 4013, 4014 -> QqOfficialDisconnectAction.FATAL
-        4914, 4915, 4916 -> QqOfficialDisconnectAction.FATAL
-        else -> QqOfficialDisconnectAction.RESUME
+    fun classify(code: Int): QqOfficialDisconnectAction = when {
+        code == 4009 || code == 4008 -> QqOfficialDisconnectAction.RESUME
+        code == 4006 || code == 4007 -> QqOfficialDisconnectAction.RESET_SESSION
+        code in 4900..4913 -> QqOfficialDisconnectAction.RESET_SESSION
+        code == 4001 || code == 4002 || code in 4010..4014 || code == 4914 || code == 4915 || code == 4916 -> QqOfficialDisconnectAction.FATAL
+        code == 4004 -> QqOfficialDisconnectAction.REFRESH_TOKEN
+        else -> QqOfficialDisconnectAction.RESET_SESSION
     }
 }
 

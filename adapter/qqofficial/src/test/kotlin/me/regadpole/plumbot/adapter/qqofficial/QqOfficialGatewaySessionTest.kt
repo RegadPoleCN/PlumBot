@@ -163,16 +163,18 @@ class QqOfficialGatewaySessionTest {
 class QqOfficialCloseCodesTest {
 
     @Test
-    fun classifiesKnownCloseCodes() {
-        assertEquals(QqOfficialDisconnectAction.REFRESH_TOKEN, QqOfficialCloseCodes.classify(4004))
+    fun classifiesOfficialCloseCodeTableExactly() {
+        assertEquals(QqOfficialDisconnectAction.RESUME, QqOfficialCloseCodes.classify(4008))
+        assertEquals(QqOfficialDisconnectAction.RESUME, QqOfficialCloseCodes.classify(4009))
         assertEquals(QqOfficialDisconnectAction.RESET_SESSION, QqOfficialCloseCodes.classify(4006))
         assertEquals(QqOfficialDisconnectAction.RESET_SESSION, QqOfficialCloseCodes.classify(4007))
-        assertEquals(QqOfficialDisconnectAction.RESET_SESSION, QqOfficialCloseCodes.classify(4008))
-        assertEquals(QqOfficialDisconnectAction.RESET_SESSION, QqOfficialCloseCodes.classify(4009))
-        assertEquals(QqOfficialDisconnectAction.FATAL, QqOfficialCloseCodes.classify(4013))
-        assertEquals(QqOfficialDisconnectAction.FATAL, QqOfficialCloseCodes.classify(4915))
-        assertEquals(QqOfficialDisconnectAction.RESUME, QqOfficialCloseCodes.classify(1006))
-        assertEquals(QqOfficialDisconnectAction.RESUME, QqOfficialCloseCodes.classify(9999))
+        for (code in 4900..4913) assertEquals(QqOfficialDisconnectAction.RESET_SESSION, QqOfficialCloseCodes.classify(code), "code $code")
+        for (code in listOf(4001, 4002, 4010, 4011, 4012, 4013, 4014, 4914, 4915, 4916)) {
+            assertEquals(QqOfficialDisconnectAction.FATAL, QqOfficialCloseCodes.classify(code), "code $code")
+        }
+        assertEquals(QqOfficialDisconnectAction.REFRESH_TOKEN, QqOfficialCloseCodes.classify(4004))
+        assertEquals(QqOfficialDisconnectAction.RESET_SESSION, QqOfficialCloseCodes.classify(1006))
+        assertEquals(QqOfficialDisconnectAction.RESET_SESSION, QqOfficialCloseCodes.classify(9999))
     }
 }
 
