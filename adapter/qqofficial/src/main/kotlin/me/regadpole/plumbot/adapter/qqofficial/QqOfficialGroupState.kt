@@ -26,22 +26,45 @@ internal data class QqOfficialGroupBotState(
 
 /**
  * 群状态的内存视图：由 bot_state 初始加载，并由 §4.6 的状态变更事件增量更新。
- * 只保存协议字段，不持久化；未知群返回 null（调用方走保守默认）。
+ * 只保存协议字段，不持久化；bot_state 缓存 TTL 5 分钟，过期后按保守默认处理。
  */
-internal class QqOfficialGroupStateStore {
-    private val states = ConcurrentHashMap<String, QqOfficialGroupBotState>()
+internal class QqOfficialGroupStateStore(
+    private val ttlMillis: Long = DEFAULT_STATE_TTL_MILLIS,
+    private val clock: () -> Long = System::currentTimeMillis
+) {
+    private data class Cached(val state: QqOfficialGroupBotState, val expiresAt: Long)
+
+    private val states = ConcurrentHashMap<String, Cached>()
     private val passiveWindowAvailable = ConcurrentHashMap.newKeySet<String>()
     private val c2cAllowed = ConcurrentHashMap<String, Boolean>()
     private val friends = ConcurrentHashMap.newKeySet<String>()
 
-    fun snapshot(groupOpenid: String): QqOfficialGroupBotState? = states[groupOpenid]
+    private fun cached(state: QqOfficialGroupBotState): Cached =
+        Cached(state, clock() + ttlMillis.coerceAtLeast(0))
+
+    fun snapshot(groupOpenid: String): QqOfficialGroupBotState? {
+        val item = states[groupOpenid] ?: return null
+        if (item.expiresAt <= clock()) {
+            states.remove(groupOpenid, item)
+            return null
+        }
+        return item.state
+    }
 
     fun update(groupOpenid: String, transform: (QqOfficialGroupBotState) -> QqOfficialGroupBotState) {
-        states.compute(groupOpenid) { _, old -> transform(old ?: QqOfficialGroupBotState()) }
+        states.compute(groupOpenid) { _, old ->
+            val current = old?.takeIf { it.expiresAt > clock() }?.state ?: QqOfficialGroupBotState()
+            cached(transform(current))
+        }
     }
 
     fun put(groupOpenid: String, state: QqOfficialGroupBotState) {
-        states[groupOpenid] = state
+        states[groupOpenid] = cached(state)
+    }
+
+    /** 事件驱动的失效：只移除缓存，不触碰被动窗口/关系标记。 */
+    fun invalidate(groupOpenid: String) {
+        states.remove(groupOpenid)
     }
 
     fun setRecvMsgSetting(groupOpenid: String, setting: String) =
@@ -88,7 +111,22 @@ internal class QqOfficialGroupStateStore {
         c2cAllowed.clear()
         friends.clear()
     }
+
+    companion object {
+        const val DEFAULT_STATE_TTL_MILLIS: Long = 5 * 60 * 1000L
+    }
 }
+
+/** 解析 GET /v2/groups/{group_openid}/bot_state 的响应。 */
+internal fun parseQqOfficialGroupBotState(data: com.google.gson.JsonObject): QqOfficialGroupBotState =
+    QqOfficialGroupBotState(
+        memberOpenid = QqOfficialJson.stringOrNull(data, "member_openid"),
+        joinedAt = QqOfficialJson.stringOrNull(data, "joined_at"),
+        allowProactiveMsg = QqOfficialJson.booleanOrNull(data, "allow_proactive_msg"),
+        recvMsgSetting = QqOfficialJson.stringOrNull(data, "recv_msg_setting"),
+        memberRole = QqOfficialJson.stringOrNull(data, "member_role"),
+        adminPermissions = parseQqOfficialAdminPermissions(data).orEmpty()
+    )
 
 internal fun parseQqOfficialAdminPermissions(data: com.google.gson.JsonObject): Map<String, Boolean>? {
     val array = data.getAsJsonArray("admin_permissions") ?: return null

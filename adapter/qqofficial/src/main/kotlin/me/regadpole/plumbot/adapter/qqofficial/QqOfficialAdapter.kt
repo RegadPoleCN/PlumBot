@@ -20,6 +20,8 @@ import kotlinx.coroutines.sync.withLock
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.bot.BotAdapterMetadata
 import me.regadpole.plumbot.api.bot.BotCapability
+import me.regadpole.plumbot.api.bot.BotState
+import me.regadpole.plumbot.api.bot.IBot
 import me.regadpole.plumbot.api.bot.MemberInfo
 import me.regadpole.plumbot.api.exception.BotMessageSendException
 import me.regadpole.plumbot.api.platform.LogLevel
@@ -28,6 +30,7 @@ import me.regadpole.plumbot.api.platform.logRateLimited
 import me.regadpole.plumbot.api.ui.ConversationKind
 import me.regadpole.plumbot.api.ui.UiCapabilities
 import me.regadpole.plumbot.api.ui.UiLimits
+import me.regadpole.plumbot.config.getGroups
 import me.regadpole.plumbot.bot.AbstractBotAdapter
 import me.regadpole.plumbot.bot.BotEventDispatcher
 import me.regadpole.plumbot.bot.ui.spi.AdapterImage
@@ -37,6 +40,7 @@ import me.regadpole.plumbot.bot.ui.spi.PlannedMessage
 import me.regadpole.plumbot.bot.ui.spi.UiConversationHandle
 import me.regadpole.plumbot.bot.ui.spi.UiInteractionSession
 import me.regadpole.plumbot.internal.ui.BotUiCore
+import me.regadpole.plumbot.listener.DefaultBotHandler
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
@@ -71,23 +75,31 @@ internal class QqOfficialAdapter(
     private val keyboardEnabled: Boolean = config.keyboardEnabled,
     private val passiveWindow: QqOfficialPassiveWindow = QqOfficialPassiveWindow(),
     private val proactiveGuard: QqOfficialProactiveGuard = QqOfficialProactiveGuard(config),
+    internal val groupState: QqOfficialGroupStateStore = QqOfficialGroupStateStore(),
     private val sender: QqOfficialSender = QqOfficialSender(
         config = config,
         messages = messages,
         passiveWindow = passiveWindow,
         proactiveGuard = proactiveGuard,
         keyboardEnabled = keyboardEnabled,
-        onWarning = { message -> context.logRateLimited(LogLevel.WARN, "qqofficial", "send-warning", "adapter", message) }
+        onWarning = { message -> context.logRateLimited(LogLevel.WARN, "qqofficial", "send-warning", "adapter", message) },
+        groupMaxReplies = { group -> groupState.snapshot(group)?.maxPassiveReplies ?: QqOfficialPassiveWindow.GROUP_MAX_REPLIES }
     )
 ) : AbstractBotAdapter() {
 
     override val metadata: BotAdapterMetadata
-        get() = if (config.imagesEnabled) QqOfficialFactory.metadata.copy(
-            capabilities = QqOfficialFactory.metadata.capabilities + BotCapability.IMAGE_SEND
-        ) else QqOfficialFactory.metadata
+        get() {
+            val caps = QqOfficialFactory.metadata.capabilities.toMutableSet()
+            if (config.imagesEnabled) caps += BotCapability.IMAGE_SEND
+            if (config.memberQueryEnabled) {
+                caps += BotCapability.GROUP_MEMBER_QUERY
+                caps += BotCapability.GROUP_MEMBER_CHECK
+            }
+            return QqOfficialFactory.metadata.copy(capabilities = caps)
+        }
 
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    internal val groupState = QqOfficialGroupStateStore()
+    private val isPreloaded = AtomicBoolean(false)
     private val eventDeduper = QqOfficialEventDeduper(
         ttlMillis = config.eventDedupeTtlMs,
         maxEntries = config.eventDedupeMaxEntries
@@ -95,7 +107,25 @@ internal class QqOfficialAdapter(
     private val quickMenuCounts = java.util.concurrent.ConcurrentHashMap<String, Int>()
     @Volatile private var gatewayScope: CoroutineScope? = null
 
+    /** 与 Milky 相同：事件通道异步建立，基类 start() 的同步 preload 会太早；改由首次 ONLINE 触发。 */
+    override fun start(): IBot {
+        transitionTo(BotState.CONNECTING)
+        resetLoadAnnouncement()
+        handler = DefaultBotHandler(context, this)
+        try {
+            doStart()
+        } catch (t: Throwable) {
+            transitionTo(
+                BotState.FAILED,
+                "启动失败：" + (t.message ?: t.javaClass.simpleName) + "\n" + t.stackTraceToString()
+            )
+            throw t
+        }
+        return this
+    }
+
     override fun doStart() {
+        isPreloaded.set(false)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         gatewayScope = scope
         try {
@@ -114,17 +144,153 @@ internal class QqOfficialAdapter(
         groupState.clear()
         eventDeduper.clear()
         quickMenuCounts.clear()
+        isPreloaded.set(false)
         ioScope.cancel()
     }
 
-    override fun preloadGroupCaches() = Unit
+    override fun preloadGroupCaches() {
+        if (!config.botStateEnabled && !config.memberQueryEnabled && !config.groupInfoEnabled) return
+        if (!isPreloaded.compareAndSet(false, true)) return
+        val groups = try {
+            context.config.getGroups()
+        } catch (t: Throwable) {
+            context.log(LogLevel.DEBUG, "[QQ] 群缓存预热取群列表失败：" + (t.message ?: t.javaClass.simpleName))
+            return
+        }
+        if (groups.isEmpty()) return
+        ioScope.launch {
+            for (groupOpenid in groups) {
+                if (config.botStateEnabled) refreshBotState(groupOpenid)
+                if (config.memberQueryEnabled) preloadGroupMembers(groupOpenid)
+                if (config.groupInfoEnabled) {
+                    try {
+                        getGroupName(groupOpenid)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        context.log(LogLevel.DEBUG, "[QQ] 群名预热失败：group=" + groupOpenid + " " + describeStateError(t))
+                    }
+                }
+            }
+        }
+    }
 
-    override fun fetchMember(groupId: String, userId: String): CompletableFuture<MemberInfo?> =
-        CompletableFuture.completedFuture(null)
+    private suspend fun refreshBotState(groupOpenid: String) {
+        try {
+            val data = messages.botState(groupOpenid) ?: return
+            val state = parseQqOfficialGroupBotState(data)
+            groupState.put(groupOpenid, state)
+            if (state.allowProactiveMsg != null) proactiveGuard.setGroupAllowed(groupOpenid, state.allowProactiveMsg)
+            proactiveGuard.updateGroupFromBotState(groupOpenid, state.memberRole, state.allowsAtAll)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: QqOfficialApiException) {
+            val detail = "[QQ] bot_state 获取失败：group=" + groupOpenid + " " + describeStateError(e)
+            if (e.error.code == 11253) {
+                context.logRateLimited(LogLevel.WARN, "qqofficial", "bot-state-11253", "bot-state", detail)
+            } else {
+                context.log(LogLevel.DEBUG, detail)
+            }
+        } catch (t: Throwable) {
+            context.log(LogLevel.DEBUG, "[QQ] bot_state 获取失败：group=" + groupOpenid + " " + describeStateError(t))
+        }
+    }
+
+    private suspend fun preloadGroupMembers(groupOpenid: String) {
+        var cursor: String? = null
+        var pages = 0
+        while (pages < config.memberPreloadMaxPages) {
+            val page = try {
+                messages.listMembers(groupOpenid, cursor, 30)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: QqOfficialApiException) {
+                if (e.error.code == 40103002) {
+                    context.logRateLimited(
+                        LogLevel.DEBUG, "qqofficial", "member-preload-40103002", "member-preload",
+                        "[QQ] 成员列表限流：group=" + groupOpenid + " " + describeStateError(e)
+                    )
+                } else {
+                    context.log(LogLevel.DEBUG, "[QQ] 成员列表预热失败：group=" + groupOpenid + " " + describeStateError(e))
+                }
+                return
+            } catch (t: Throwable) {
+                context.log(LogLevel.DEBUG, "[QQ] 成员列表预热失败：group=" + groupOpenid + " " + describeStateError(t))
+                return
+            }
+            if (page == null) return
+            val members = page.getAsJsonArray("members") ?: return
+            for (element in members) {
+                val item = element as? JsonObject ?: continue
+                val memberOpenid = QqOfficialJson.stringOrNull(item, "member_openid") ?: continue
+                val username = QqOfficialJson.stringOrNull(item, "username")?.takeIf { it.isNotBlank() } ?: memberOpenid
+                primeGroupMember(
+                    groupOpenid,
+                    MemberInfo(
+                        userId = memberOpenid,
+                        name = username,
+                        card = username,
+                        role = QqOfficialJson.stringOrNull(item, "member_role") ?: "member"
+                    )
+                )
+            }
+            pages++
+            val next = QqOfficialJson.stringOrNull(page, "next_cursor")
+            if (next.isNullOrBlank() || next == cursor) break
+            cursor = next
+        }
+    }
+
+    private fun describeStateError(t: Throwable): String = when (t) {
+        is QqOfficialApiException -> "httpStatus=" + t.error.statusCode + ", errCode=" + (t.error.code ?: "-") +
+            ", traceId=" + (t.error.traceId ?: "-") + ", disposition=" + t.error.disposition
+        is QqOfficialTransportException -> "transport=" + t.javaClass.simpleName
+        else -> "error=" + t.javaClass.simpleName
+    }
+
+    override fun fetchMember(groupId: String, userId: String): CompletableFuture<MemberInfo?> {
+        val future = CompletableFuture<MemberInfo?>()
+        if (!config.memberQueryEnabled || !ioScope.isActive) {
+            future.complete(null)
+            return future
+        }
+        ioScope.launch {
+            val member = try {
+                val data = messages.getMember(groupId, userId)
+                if (data == null) null else {
+                    val memberOpenid = QqOfficialJson.stringOrNull(data, "member_openid") ?: userId
+                    val username = QqOfficialJson.stringOrNull(data, "username")?.takeIf { it.isNotBlank() } ?: memberOpenid
+                    MemberInfo(
+                        userId = memberOpenid,
+                        name = username,
+                        card = username,
+                        role = QqOfficialJson.stringOrNull(data, "member_role") ?: "member"
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: QqOfficialApiException) {
+                if (e.error.code == 40103002) {
+                    context.logRateLimited(
+                        LogLevel.DEBUG, "qqofficial", "member-query-40103002", "member-query",
+                        "[QQ] 成员查询限流：group=" + groupId + " " + describeStateError(e)
+                    )
+                } else {
+                    context.log(LogLevel.DEBUG, "[QQ] 成员查询失败：group=" + groupId + " " + describeStateError(e))
+                }
+                null
+            } catch (t: Throwable) {
+                context.log(LogLevel.DEBUG, "[QQ] 成员查询失败：group=" + groupId + " " + describeStateError(t))
+                null
+            }
+            future.complete(member)
+        }
+        return future
+    }
 
     override fun loadGroupName(groupId: String): CompletableFuture<String> {
         val future = CompletableFuture<String>()
-        if (!ioScope.isActive) {
+        if (!config.groupInfoEnabled || !ioScope.isActive) {
             future.complete(groupId)
             return future
         }
@@ -134,7 +300,16 @@ internal class QqOfficialAdapter(
                 info?.let { QqOfficialJson.stringOrNull(it, "group_name") ?: QqOfficialJson.stringOrNull(it, "groupName") }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: QqOfficialApiException) {
+                val detail = "[QQ] 群信息获取失败：group=" + groupId + " " + describeStateError(e)
+                if (e.error.code == 11253) {
+                    context.logRateLimited(LogLevel.WARN, "qqofficial", "group-info-11253", "group-info", detail)
+                } else {
+                    context.log(LogLevel.DEBUG, detail)
+                }
+                null
             } catch (t: Throwable) {
+                context.log(LogLevel.DEBUG, "[QQ] 群信息获取失败：group=" + groupId + " " + describeStateError(t))
                 null
             }
             future.complete(name?.takeIf { it.isNotBlank() } ?: groupId)
@@ -143,6 +318,8 @@ internal class QqOfficialAdapter(
     }
 
     internal fun groupNameFuture(groupId: String): CompletableFuture<String> = loadGroupName(groupId)
+    internal fun fetchMemberFuture(groupId: String, userId: String): CompletableFuture<MemberInfo?> =
+        fetchMember(groupId, userId)
 
     override fun sendGroupMsg(targetId: String, message: String) {
         if (message.isBlank()) return
@@ -239,8 +416,12 @@ internal class QqOfficialAdapter(
             QqOfficialGatewayState.ONLINE -> {
                 markOnline()
                 BotUiCore.syncNativeCommands(this)
+                preloadGroupCaches()
             }
-            is QqOfficialGatewayState.RETRYING -> markRetrying(state.reason)
+            is QqOfficialGatewayState.RETRYING -> {
+                isPreloaded.set(false)
+                markRetrying(state.reason)
+            }
             is QqOfficialGatewayState.FAILED -> markFailed(state.reason)
             QqOfficialGatewayState.STOPPED -> Unit
         }
@@ -249,6 +430,13 @@ internal class QqOfficialAdapter(
     internal fun onGatewayEvent(event: QqOfficialGatewayEvent) {
         if (!ioScope.isActive) return
         ioScope.launch { dispatchGatewayEvent(event) }
+    }
+
+    private fun scheduleBotStateRefresh(groupOpenid: String) {
+        if (!config.botStateEnabled || !ioScope.isActive) return
+        // 群状态变更事件先使旧缓存失效，再异步重拉；拉取失败时按保守默认处理。
+        groupState.invalidate(groupOpenid)
+        ioScope.launch { refreshBotState(groupOpenid) }
     }
 
     private suspend fun dispatchGatewayEvent(event: QqOfficialGatewayEvent) {
@@ -423,6 +611,7 @@ internal class QqOfficialAdapter(
         context.log(LogLevel.INFO, "[QQ] 机器人加入群：group=" + groupOpenid)
         groupState.clearGroup(groupOpenid)
         groupState.markPassiveWindowAvailable(groupOpenid)
+        scheduleBotStateRefresh(groupOpenid)
     }
 
     private fun handleGroupDelRobot(event: QqOfficialGatewayEvent) {
@@ -443,6 +632,7 @@ internal class QqOfficialAdapter(
             return
         }
         groupState.setRecvMsgSetting(groupOpenid, setting)
+        scheduleBotStateRefresh(groupOpenid)
         context.log(
             LogLevel.DEBUG,
             "[QQ] 群接收范围变更：group=" + groupOpenid + " setting=" + setting +
@@ -456,6 +646,7 @@ internal class QqOfficialAdapter(
         val allowed = QqOfficialJson.booleanOrNull(data, "allow_proactive_msg") ?: return
         groupState.setAllowProactive(groupOpenid, allowed)
         proactiveGuard.onGroupBotProactiveMsgChange(groupOpenid, allowed)
+        scheduleBotStateRefresh(groupOpenid)
         context.log(LogLevel.DEBUG, "[QQ] 群主动消息开关变更：group=" + groupOpenid + " allowed=" + allowed)
     }
 
@@ -468,6 +659,7 @@ internal class QqOfficialAdapter(
             groupState.setMemberRole(groupOpenid, role, parseQqOfficialAdminPermissions(data))
             val state = groupState.snapshot(groupOpenid)
             proactiveGuard.updateGroupFromBotState(groupOpenid, state?.memberRole, state?.allowsAtAll == true)
+            scheduleBotStateRefresh(groupOpenid)
             context.log(LogLevel.DEBUG, "[QQ] 机器人角色变更：group=" + groupOpenid + " role=" + role)
         } else {
             invalidateGroupMember(groupOpenid, memberOpenid)
@@ -487,6 +679,7 @@ internal class QqOfficialAdapter(
         }
         val state = groupState.snapshot(groupOpenid)
         proactiveGuard.updateGroupFromBotState(groupOpenid, state?.memberRole, state?.allowsAtAll == true)
+        scheduleBotStateRefresh(groupOpenid)
         context.log(LogLevel.DEBUG, "[QQ] 机器人权限变更：group=" + groupOpenid)
     }
 

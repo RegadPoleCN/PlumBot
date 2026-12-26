@@ -24,6 +24,20 @@ internal class FakeQqOfficialMessages : QqOfficialMessageApi {
     val groupResponseQueue = ArrayDeque<JsonObject?>()
     var userResponse: JsonObject? = JsonObject().apply { addProperty("id", "u-1") }
     var groupInfo: JsonObject? = null
+    val groupInfoCalls = mutableListOf<String>()
+    val groupInfoFailures = ArrayDeque<Throwable>()
+    var botStateResponse: JsonObject? = null
+    val botStateCalls = mutableListOf<String>()
+    val botStateResponses = ArrayDeque<JsonObject?>()
+    val botStateFailures = ArrayDeque<Throwable>()
+    var memberListResponse: JsonObject? = null
+    val memberListCalls = mutableListOf<Triple<String, String?, Int?>>()
+    val memberListResponses = ArrayDeque<JsonObject?>()
+    val memberListFailures = ArrayDeque<Throwable>()
+    var memberResponse: JsonObject? = null
+    val memberCalls = mutableListOf<Pair<String, String>>()
+    val memberResponses = ArrayDeque<JsonObject?>()
+    val memberFailures = ArrayDeque<Throwable>()
     var sendFailure: Throwable? = null
     var ackFailure: Throwable? = null
     val groupSendAttempts = mutableListOf<Pair<String, JsonObject>>()
@@ -78,7 +92,32 @@ internal class FakeQqOfficialMessages : QqOfficialMessageApi {
         acks += interactionId to code
     }
 
-    override suspend fun groupInfo(groupOpenid: String): JsonObject? = groupInfo
+    override suspend fun groupInfo(groupOpenid: String): JsonObject? {
+        groupInfoCalls += groupOpenid
+        groupInfoFailures.removeFirstOrNull()?.let { throw it }
+        return groupInfo
+    }
+
+    override suspend fun botState(groupOpenid: String): JsonObject? {
+        botStateCalls += groupOpenid
+        botStateFailures.removeFirstOrNull()?.let { throw it }
+        if (botStateResponses.isNotEmpty()) return botStateResponses.removeFirst()
+        return botStateResponse
+    }
+
+    override suspend fun listMembers(groupOpenid: String, cursor: String?, limit: Int?): JsonObject? {
+        memberListCalls += Triple(groupOpenid, cursor, limit)
+        memberListFailures.removeFirstOrNull()?.let { throw it }
+        if (memberListResponses.isNotEmpty()) return memberListResponses.removeFirst()
+        return memberListResponse
+    }
+
+    override suspend fun getMember(groupOpenid: String, memberOpenid: String): JsonObject? {
+        memberCalls += groupOpenid to memberOpenid
+        memberFailures.removeFirstOrNull()?.let { throw it }
+        if (memberResponses.isNotEmpty()) return memberResponses.removeFirst()
+        return memberResponse
+    }
 
     override suspend fun uploadPrepare(groupOpenid: String, body: JsonObject): JsonObject? {
         groupUploadPrepares += groupOpenid to body
@@ -162,19 +201,22 @@ internal class FakeQqOfficialGatewayLoop : QqOfficialGatewayLoop {
 }
 
 /** 只实现适配器实际会触及的成员；其余由代理返回类型默认值。 */
-internal fun fakePlatformContext(logs: MutableList<String> = mutableListOf()): PlatformContext {
+internal fun fakePlatformContext(logs: MutableList<String> = mutableListOf(), groups: List<String> = emptyList()): PlatformContext {
     val emptyConfig = proxyOf<PlatformConfig> { method, _ ->
-        when (method.returnType) {
+        when (method.name) {
+            "getIdList", "getStringList" -> groups
+            else -> when (method.returnType) {
             java.lang.String::class.java -> null
             java.lang.Boolean.TYPE -> false
             java.lang.Integer.TYPE -> 0
             java.lang.Long.TYPE -> 0L
             else -> null
+            }
         }
     }
     return proxyOf<PlatformContext> { method, args ->
         when (method.name) {
-            "config", "datasource" -> emptyConfig
+            "getConfig", "getDatasource", "config", "datasource" -> emptyConfig
             "dataDirectory" -> Paths.get("build/tmp/qqofficial-test")
             "platformType" -> PlatformType.BUKKIT
             "log" -> { logs += (args?.getOrNull(1) as? String).orEmpty(); null }

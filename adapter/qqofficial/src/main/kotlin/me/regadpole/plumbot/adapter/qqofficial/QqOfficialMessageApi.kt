@@ -15,6 +15,15 @@ internal interface QqOfficialMessageApi {
 
     suspend fun groupInfo(groupOpenid: String): JsonObject?
 
+    /** GET /v2/groups/{group_openid}/bot_state（需 group_info_enabled / bot_state_enabled 门控调用方）。 */
+    suspend fun botState(groupOpenid: String): JsonObject?
+
+    /** GET /v2/groups/{group_openid}/members 分页成员列表。 */
+    suspend fun listMembers(groupOpenid: String, cursor: String? = null, limit: Int? = null): JsonObject?
+
+    /** GET /v2/groups/{group_openid}/members/{member_openid} 单个成员。 */
+    suspend fun getMember(groupOpenid: String, memberOpenid: String): JsonObject?
+
     // ---- 富媒体分片上传（群聊 / 单聊完全隔离） ----
 
     suspend fun uploadPrepare(groupOpenid: String, body: JsonObject): JsonObject?
@@ -56,6 +65,14 @@ internal class QqOfficialOpenApiMessageApi(
     }
 
     override suspend fun groupInfo(groupOpenid: String): JsonObject? = api.groupInfo(groupOpenid)
+
+    override suspend fun botState(groupOpenid: String): JsonObject? = api.botState(groupOpenid)
+
+    override suspend fun listMembers(groupOpenid: String, cursor: String?, limit: Int?): JsonObject? =
+        api.listMembers(groupOpenid, cursor, limit)
+
+    override suspend fun getMember(groupOpenid: String, memberOpenid: String): JsonObject? =
+        api.getMember(groupOpenid, memberOpenid)
 
     override suspend fun uploadPrepare(groupOpenid: String, body: JsonObject): JsonObject? =
         api.uploadPrepare(groupOpenid, body)

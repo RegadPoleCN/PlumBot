@@ -24,10 +24,11 @@ class QqOfficialAdapterTest {
 
     private fun adapter(
         messages: FakeQqOfficialMessages = FakeQqOfficialMessages(),
-        keyboardEnabled: Boolean = false
+        keyboardEnabled: Boolean = false,
+        config: QqOfficialConfig = apiConfig()
     ) = QqOfficialAdapter(
         context = context,
-        config = apiConfig(),
+        config = config,
         messages = messages,
         gatewayLoop = FakeQqOfficialGatewayLoop(),
         keyboardEnabled = keyboardEnabled
@@ -125,9 +126,9 @@ class QqOfficialAdapterTest {
         val messages = FakeQqOfficialMessages().apply {
             groupInfo = json("""{"group_name":"测试群"}""")
         }
-        assertEquals("测试群", adapter(messages).groupNameFuture("g-1").get(2, TimeUnit.SECONDS))
+        assertEquals("测试群", adapter(messages, config = apiConfig().copy(groupInfoEnabled = true)).groupNameFuture("g-1").get(2, TimeUnit.SECONDS))
 
         val missing = FakeQqOfficialMessages().apply { groupInfo = null }
-        assertEquals("g-1", adapter(missing).groupNameFuture("g-1").get(2, TimeUnit.SECONDS))
+        assertEquals("g-1", adapter(missing, config = apiConfig().copy(groupInfoEnabled = true)).groupNameFuture("g-1").get(2, TimeUnit.SECONDS))
     }
 }
