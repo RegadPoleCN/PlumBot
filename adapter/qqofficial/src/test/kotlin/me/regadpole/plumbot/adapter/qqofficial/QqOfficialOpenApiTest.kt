@@ -16,7 +16,7 @@ class QqOfficialOpenApiTest {
         transport: FakeQqOfficialTransport,
         config: QqOfficialConfig = apiConfig()
     ): Pair<QqOfficialOpenApi, QqOfficialAccessTokenProvider> {
-        val tokens = QqOfficialAccessTokenProvider(config.appId, config.appSecret, transport)
+        val tokens = QqOfficialAccessTokenProvider(config.appId, config.appSecret, transport, tokenUrl = config.tokenUrl)
         return QqOfficialOpenApi(config, transport, tokens) to tokens
     }
 
@@ -24,7 +24,7 @@ class QqOfficialOpenApiTest {
         apiHandler: suspend (QqOfficialHttpRequest) -> QqOfficialHttpResponse
     ): FakeQqOfficialTransport = FakeQqOfficialTransport().apply {
         handler = { request ->
-            if (request.url == QqOfficialConfig.TOKEN_URL) tokenResponse("token-1")
+            if (request.url.endsWith("/app/getAppAccessToken")) tokenResponse("token-1")
             else apiHandler(request)
         }
     }
@@ -33,7 +33,7 @@ class QqOfficialOpenApiTest {
     fun sendsBearerTokenAndUnionAppIdHeader() = runBlocking {
         val transport = tokenThen { request ->
             assertEquals("GET", request.method)
-            assertEquals("https://api.sgroup.qq.com/users/@me", request.url)
+            assertEquals("https://api.bot.qq.com/users/@me", request.url)
             assertEquals("QQBot token-1", request.headers["Authorization"])
             response(body = """{"id":"bot-1","username":"plum"}""")
         }
@@ -42,7 +42,7 @@ class QqOfficialOpenApiTest {
         assertEquals("bot-1", self.get("id").asString)
         assertEquals(2, transport.requests.size)
         val tokenRequest = transport.requests.first()
-        assertEquals(QqOfficialConfig.TOKEN_URL, tokenRequest.url)
+        assertEquals(apiConfig().tokenUrl, tokenRequest.url)
         val tokenBody = json(tokenRequest.body.orEmpty())
         assertEquals("123456", tokenBody.get("appId").asString)
         assertEquals("secret", tokenBody.get("clientSecret").asString)
@@ -54,7 +54,7 @@ class QqOfficialOpenApiTest {
         var apiCalls = 0
         val transport = FakeQqOfficialTransport().apply {
             handler = { request ->
-                if (request.url == QqOfficialConfig.TOKEN_URL) {
+                if (request.url.endsWith("/app/getAppAccessToken")) {
                     tokenCalls++
                     tokenResponse("token-" + tokenCalls)
                 } else {

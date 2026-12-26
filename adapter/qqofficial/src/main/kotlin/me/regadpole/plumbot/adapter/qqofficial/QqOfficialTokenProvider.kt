@@ -20,7 +20,9 @@ internal class QqOfficialAccessTokenProvider(
     private val appSecret: String,
     private val transport: QqOfficialHttpTransport,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val refreshSkewMillis: Long = 60_000L
+    private val refreshSkewMillis: Long = 60_000L,
+    /** 默认指向统一域名下的 token 端点；测试可显式传 token_url 覆盖。 */
+    private val tokenUrl: String = QqOfficialConfig.PRODUCTION_API_BASE + "/app/getAppAccessToken"
 ) {
 
     private data class CachedToken(val value: String, val refreshAtMillis: Long)
@@ -52,7 +54,7 @@ internal class QqOfficialAccessTokenProvider(
         val response = transport.execute(
             QqOfficialHttpRequest(
                 method = "POST",
-                url = QqOfficialConfig.TOKEN_URL,
+                url = tokenUrl,
                 headers = mapOf("Content-Type" to "application/json", "Accept" to "application/json"),
                 body = gson.toJson(body)
             )

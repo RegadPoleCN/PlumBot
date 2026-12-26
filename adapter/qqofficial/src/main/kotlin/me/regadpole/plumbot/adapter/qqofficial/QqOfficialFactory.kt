@@ -32,7 +32,11 @@ object QqOfficialFactory : BotFactory {
     )
 
     override fun create(context: PlatformContext): IBot {
-        val config = QqOfficialConfig.from(context.config)
+        val config = try {
+            QqOfficialConfig.from(context.config) { message -> context.log(LogLevel.WARN, "[QQ] " + message) }
+        } catch (failure: IllegalArgumentException) {
+            throw IllegalStateException(failure.message ?: "bot.qqofficial 配置无效", failure)
+        }
         val missing = config.missingCredentials
         if (missing.isNotEmpty()) {
             throw IllegalStateException("bot.qqofficial 缺少必填配置：" + missing.joinToString(", "))
@@ -40,7 +44,7 @@ object QqOfficialFactory : BotFactory {
         context.log(LogLevel.INFO, "[QQ] 启动 QQ 官方机器人（" + config.redactedSummary + "）")
 
         val transport = JdkQqOfficialHttpTransport(config)
-        val tokens = QqOfficialAccessTokenProvider(config.appId, config.appSecret, transport)
+        val tokens = QqOfficialAccessTokenProvider(config.appId, config.appSecret, transport, tokenUrl = config.tokenUrl)
         val openApi = QqOfficialOpenApi(config, transport, tokens)
         val messages = QqOfficialOpenApiMessageApi(openApi)
         var adapterRef: QqOfficialAdapter? = null
