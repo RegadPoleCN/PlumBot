@@ -26,6 +26,31 @@ internal class FakeQqOfficialMessages : QqOfficialMessageApi {
     var sendFailure: Throwable? = null
     var ackFailure: Throwable? = null
 
+    val groupUploadPrepares = mutableListOf<Pair<String, JsonObject>>()
+    val userUploadPrepares = mutableListOf<Pair<String, JsonObject>>()
+    val groupUploadPartFinishes = mutableListOf<Pair<String, JsonObject>>()
+    val userUploadPartFinishes = mutableListOf<Pair<String, JsonObject>>()
+    val groupFilesMerges = mutableListOf<Pair<String, JsonObject>>()
+    val userFilesMerges = mutableListOf<Pair<String, JsonObject>>()
+    val putPresignedCalls = mutableListOf<FakeQqOfficialPresignedCall>()
+    val mediaImagePrepares = mutableListOf<JsonObject>()
+    val mediaImageCompletes = mutableListOf<JsonObject>()
+    val mediaImageListCalls = mutableListOf<String?>()
+    val mediaImageDeletes = mutableListOf<String>()
+
+    var uploadPrepareResponse: JsonObject? = null
+    var uploadPartFinishResponse: JsonObject? = null
+    var mergeFilesResponse: JsonObject? = null
+    var mediaImagePrepareResponse: JsonObject? = null
+    var mediaImageCompleteResponse: JsonObject? = null
+    val mediaImageListResponses = ArrayDeque<JsonObject>()
+    var mediaImageListDefault: JsonObject = JsonObject().apply { add("images", com.google.gson.JsonArray()) }
+    var putPresignedResponse: QqOfficialHttpResponse = response(headers = mapOf("ETag" to listOf("deadbeef")))
+    val putPresignedFailures = ArrayDeque<Throwable>()
+    val mediaImagePrepareFailures = ArrayDeque<Throwable>()
+    val mediaImageCompleteFailures = ArrayDeque<Throwable>()
+    var deleteMediaImageFailure: Throwable? = null
+
     override suspend fun sendGroup(groupOpenid: String, body: JsonObject): JsonObject? {
         sendFailure?.let { throw it }
         groupSends += groupOpenid to body
@@ -44,7 +69,73 @@ internal class FakeQqOfficialMessages : QqOfficialMessageApi {
     }
 
     override suspend fun groupInfo(groupOpenid: String): JsonObject? = groupInfo
+
+    override suspend fun uploadPrepare(groupOpenid: String, body: JsonObject): JsonObject? {
+        groupUploadPrepares += groupOpenid to body
+        return uploadPrepareResponse
+    }
+
+    override suspend fun uploadPartFinish(groupOpenid: String, body: JsonObject): JsonObject? {
+        groupUploadPartFinishes += groupOpenid to body
+        return uploadPartFinishResponse
+    }
+
+    override suspend fun mergeFiles(groupOpenid: String, body: JsonObject): JsonObject? {
+        groupFilesMerges += groupOpenid to body
+        return mergeFilesResponse
+    }
+
+    override suspend fun uploadPrepareC2C(userOpenid: String, body: JsonObject): JsonObject? {
+        userUploadPrepares += userOpenid to body
+        return uploadPrepareResponse
+    }
+
+    override suspend fun uploadPartFinishC2C(userOpenid: String, body: JsonObject): JsonObject? {
+        userUploadPartFinishes += userOpenid to body
+        return uploadPartFinishResponse
+    }
+
+    override suspend fun mergeFilesC2C(userOpenid: String, body: JsonObject): JsonObject? {
+        userFilesMerges += userOpenid to body
+        return mergeFilesResponse
+    }
+
+    override suspend fun putPresigned(url: String, bytes: ByteArray, contentType: String, timeoutMillis: Long): QqOfficialHttpResponse {
+        putPresignedCalls += FakeQqOfficialPresignedCall(url, bytes.copyOf(), contentType, timeoutMillis)
+        putPresignedFailures.removeFirstOrNull()?.let { throw it }
+        return putPresignedResponse
+    }
+
+    override suspend fun mediaImagePrepare(body: JsonObject): JsonObject? {
+        mediaImagePrepares += body
+        mediaImagePrepareFailures.removeFirstOrNull()?.let { throw it }
+        return mediaImagePrepareResponse
+    }
+
+    override suspend fun mediaImageComplete(body: JsonObject): JsonObject? {
+        mediaImageCompletes += body
+        mediaImageCompleteFailures.removeFirstOrNull()?.let { throw it }
+        return mediaImageCompleteResponse
+    }
+
+    override suspend fun listMediaImages(cursor: String?): JsonObject? {
+        mediaImageListCalls += cursor
+        return if (mediaImageListResponses.isEmpty()) mediaImageListDefault else mediaImageListResponses.removeFirst()
+    }
+
+    override suspend fun deleteMediaImage(imageId: String) {
+        deleteMediaImageFailure?.let { throw it }
+        mediaImageDeletes += imageId
+    }
 }
+
+internal class FakeQqOfficialPresignedCall(
+    val url: String,
+    val bytes: ByteArray,
+    val contentType: String,
+    val timeoutMillis: Long
+)
+
 
 internal class FakeQqOfficialGatewayLoop : QqOfficialGatewayLoop {
     var starts = 0
