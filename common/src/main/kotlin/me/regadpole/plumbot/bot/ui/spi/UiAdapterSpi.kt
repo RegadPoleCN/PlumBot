@@ -72,7 +72,7 @@ data class PlannedMessage(
 sealed interface AdapterBlock {
     data class Text(val text: String, val markdown: Boolean) : AdapterBlock
     data class Fields(val fields: List<Pair<String, String>>) : AdapterBlock
-    data class Image(val image: AdapterImage) : AdapterBlock
+    data class Image(val image: AdapterImage, val alt: String? = null) : AdapterBlock
     data object Divider : AdapterBlock
 }
 

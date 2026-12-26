@@ -12,6 +12,7 @@ import me.regadpole.plumbot.api.exception.BotMessageSendException
 import me.regadpole.plumbot.api.exception.UiValidationException
 import me.regadpole.plumbot.api.ui.DeliveryMode
 import me.regadpole.plumbot.api.ui.UiCapabilities
+import me.regadpole.plumbot.api.ui.ImageSource
 import me.regadpole.plumbot.api.ui.UiElement
 import me.regadpole.plumbot.api.ui.UiMessage
 import me.regadpole.plumbot.api.ui.UiWarning
@@ -153,4 +154,21 @@ class UiSendPipelineTest {
         }
         assertEquals(0, adapter.calls)
     }
+    @Test
+    fun image_alt_is_forwarded_to_adapter_block_and_defaults_to_null() = runBlocking {
+        val adapter = RecordingAdapter()
+        val message = UiMessage(elements = listOf(UiElement.Image(ImageSource.Bytes(byteArrayOf(1)), "猫")))
+        UiSendPipeline.sendUiMessage(adapter, handle(), message)
+        val image = adapter.lastMessage!!.blocks.filterIsInstance<AdapterBlock.Image>().single()
+        assertEquals("猫", image.alt)
+
+        val defaultAdapter = RecordingAdapter()
+        UiSendPipeline.sendUiMessage(
+            defaultAdapter,
+            handle(),
+            UiMessage(elements = listOf(UiElement.Image(ImageSource.Bytes(byteArrayOf(1)))))
+        )
+        assertNull(defaultAdapter.lastMessage!!.blocks.filterIsInstance<AdapterBlock.Image>().single().alt)
+    }
+
 }

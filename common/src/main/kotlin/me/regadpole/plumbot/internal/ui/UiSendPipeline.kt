@@ -255,7 +255,8 @@ internal object UiSendPipeline {
                     when (val source = block.source) {
                         is ImageSource.LocalFile -> AdapterImage.LocalFile(source.file)
                         is ImageSource.Bytes -> AdapterImage.Bytes(source.bytes)
-                    }
+                    },
+                    alt = block.alt
                 )
                 is PlannedBlock.Divider -> AdapterBlock.Divider
             }
