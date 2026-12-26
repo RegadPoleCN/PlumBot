@@ -91,6 +91,14 @@ internal class QqOfficialPassiveWindow(
         }
     }
 
+    /** 群被移出机器人时清掉该会话的全部被动窗口与在途租约。 */
+    fun clearConversation(conversationId: String) {
+        synchronized(lock) {
+            entries.remove(conversationId)
+            activeLeases.removeAll { it.conversationId == conversationId }
+        }
+    }
+
     fun clear() {
         synchronized(lock) {
             entries.clear()

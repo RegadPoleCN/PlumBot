@@ -37,7 +37,15 @@ internal object QqOfficialJson {
 
     fun int(element: JsonElement?): Int? = long(element)?.takeIf { it in Int.MIN_VALUE..Int.MAX_VALUE }?.toInt()
 
+    fun boolean(element: JsonElement?): Boolean? {
+        if (element == null || element is JsonNull || !element.isJsonPrimitive) return null
+        val primitive = element.asJsonPrimitive
+        return if (primitive.isBoolean) primitive.asBoolean else null
+    }
+
     fun stringOrNull(obj: JsonObject, name: String): String? = string(obj.get(name))
+
+    fun booleanOrNull(obj: JsonObject, name: String): Boolean? = boolean(obj.get(name))
 
     fun longOrNull(obj: JsonObject, name: String): Long? = long(obj.get(name))
 

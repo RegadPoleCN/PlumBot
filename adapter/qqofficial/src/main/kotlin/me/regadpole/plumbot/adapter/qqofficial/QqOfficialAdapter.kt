@@ -87,6 +87,12 @@ internal class QqOfficialAdapter(
         ) else QqOfficialFactory.metadata
 
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val groupState = QqOfficialGroupStateStore()
+    private val eventDeduper = QqOfficialEventDeduper(
+        ttlMillis = config.eventDedupeTtlMs,
+        maxEntries = config.eventDedupeMaxEntries
+    )
+    private val quickMenuCounts = java.util.concurrent.ConcurrentHashMap<String, Int>()
     @Volatile private var gatewayScope: CoroutineScope? = null
 
     override fun doStart() {
@@ -105,6 +111,9 @@ internal class QqOfficialAdapter(
         gatewayScope?.cancel()
         gatewayScope = null
         passiveWindow.clear()
+        groupState.clear()
+        eventDeduper.clear()
+        quickMenuCounts.clear()
         ioScope.cancel()
     }
 
@@ -219,6 +228,9 @@ internal class QqOfficialAdapter(
     override fun onDetached() {
         passiveWindow.clear()
         proactiveGuard.clear()
+        groupState.clear()
+        eventDeduper.clear()
+        quickMenuCounts.clear()
     }
 
     internal fun onGatewayState(state: QqOfficialGatewayState) {
@@ -247,7 +259,19 @@ internal class QqOfficialAdapter(
                 "INTERACTION_CREATE" -> handleInteraction(event)
                 "GROUP_MEMBER_ADD" -> dispatchMember(event, increase = true)
                 "GROUP_MEMBER_REMOVE" -> dispatchMember(event, increase = false)
-                else -> Unit
+                "GROUP_JOIN_REQUEST" -> handleJoinRequest(event)
+                "GROUP_ADD_ROBOT" -> handleGroupAddRobot(event)
+                "GROUP_DEL_ROBOT" -> handleGroupDelRobot(event)
+                "GROUP_BOT_RECV_SCOPE_CHANGE" -> handleRecvScopeChange(event)
+                "GROUP_BOT_PROACTIVE_MSG_CHANGE" -> handleProactiveMsgChange(event)
+                "GROUP_MEMBER_ROLE_CHANGE" -> handleMemberRoleChange(event)
+                "GROUP_BOT_PERMISSION_CHANGE" -> handleBotPermissionChange(event)
+                "C2C_MSG_RECEIVE" -> handleC2CAllowedChange(event, allowed = true)
+                "C2C_MSG_REJECT" -> handleC2CAllowedChange(event, allowed = false)
+                "FRIEND_ADD" -> handleFriendChange(event, added = true)
+                "FRIEND_DEL" -> handleFriendChange(event, added = false)
+                "GROUP_MSG_RECEIVE", "GROUP_MSG_REJECT" -> Unit
+                else -> context.log(LogLevel.DEBUG, "[QQ] 忽略事件：" + event.type)
             }
         } catch (e: CancellationException) {
             throw e
@@ -260,32 +284,61 @@ internal class QqOfficialAdapter(
         val data = event.data
         val groupOpenid = QqOfficialJson.stringOrNull(data, "group_openid") ?: return
         val author = data.getAsJsonObject("author") ?: return
+        if (QqOfficialJson.booleanOrNull(author, "bot") == true) return
         val memberOpenid = QqOfficialJson.stringOrNull(author, "member_openid")
             ?: QqOfficialJson.stringOrNull(author, "id")
             ?: return
         val messageId = QqOfficialJson.stringOrNull(data, "id")
-        if (!messageId.isNullOrBlank()) passiveWindow.remember(groupOpenid, messageId)
+        val messageType = QqOfficialJson.longOrNull(data, "message_type")
+        if (messageType != null && messageType != 0L) {
+            if (!messageId.isNullOrBlank()) passiveWindow.remember(groupOpenid, messageId)
+            return
+        }
+        if (!messageId.isNullOrBlank()) {
+            if (!eventDeduper.claim("group-msg:" + messageId)) return
+            passiveWindow.remember(groupOpenid, messageId)
+        }
         val content = QqOfficialJson.stringOrNull(data, "content").orEmpty()
-        if (content.isBlank()) return
-        // QQ 可能重复推送同一 msg_id；把平台 id 交给核心，文本指令才能按稳定 eventId 去重。
-        BotEventDispatcher.dispatchGroupMessage(content, groupOpenid, memberOpenid, messageId)
+        val cleaned = QQ_MENTION_PLACEHOLDER.replace(content, "").trim()
+        if (cleaned.isBlank()) return
+        BotEventDispatcher.dispatchGroupMessage(cleaned, groupOpenid, memberOpenid, messageId)
     }
 
     private fun handleC2CMessage(event: QqOfficialGatewayEvent) {
         val data = event.data
         val author = data.getAsJsonObject("author") ?: return
+        if (QqOfficialJson.booleanOrNull(author, "bot") == true) return
         val userOpenid = QqOfficialJson.stringOrNull(author, "user_openid")
             ?: QqOfficialJson.stringOrNull(author, "id")
             ?: return
         val messageId = QqOfficialJson.stringOrNull(data, "id")
         if (!messageId.isNullOrBlank()) passiveWindow.remember(userOpenid, messageId)
+        val content = QqOfficialJson.stringOrNull(data, "content").orEmpty()
+        if (config.c2cCommandsEnabled && content.isNotBlank()) {
+            // C10 将把 conversationKind 参数接到 BotUiCore.handleTextMessage；这里先完成窗口记录。
+        }
     }
 
-    private fun handleInteraction(event: QqOfficialGatewayEvent) {
+    private suspend fun handleInteraction(event: QqOfficialGatewayEvent) {
         val data = event.data
         val interactionId = QqOfficialJson.stringOrNull(data, "id") ?: return
+        val payload = data.getAsJsonObject("data")
         val type = QqOfficialJson.longOrNull(data, "type")
-        if (type != 11L && type != 12L) return
+            ?: payload?.let { QqOfficialJson.longOrNull(it, "type") }
+            ?: return
+        when (type) {
+            11L -> handleButtonInteraction(event, data, interactionId)
+            12L -> handleQuickMenuInteraction(data, interactionId)
+            in 13L..19L -> context.log(LogLevel.DEBUG, "[QQ] 忽略交互回调：type=" + type)
+            else -> context.log(LogLevel.DEBUG, "[QQ] 忽略交互回调：type=" + type)
+        }
+    }
+
+    private suspend fun handleButtonInteraction(
+        event: QqOfficialGatewayEvent,
+        data: JsonObject,
+        interactionId: String
+    ) {
         val groupOpenid = QqOfficialJson.stringOrNull(data, "group_openid")
         val userOpenid = QqOfficialJson.stringOrNull(data, "user_openid")
         val kind: ConversationKind
@@ -320,10 +373,23 @@ internal class QqOfficialAdapter(
                 rawConversationId = rawConversationId,
                 rawActorId = actor,
                 actionToken = extractActionToken(data).orEmpty(),
-                rawSourceMessageId = QqOfficialJson.stringOrNull(data, "message_id"),
+                rawSourceMessageId = extractSourceMessageId(data),
                 session = session
             )
         )
+    }
+
+    private suspend fun handleQuickMenuInteraction(data: JsonObject, interactionId: String) {
+        try {
+            messages.ackInteraction(interactionId, 0)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            context.log(LogLevel.DEBUG, "[QQ] 单聊快捷菜单 ACK 失败：" + (t.message ?: t.javaClass.simpleName))
+        }
+        val userOpenid = QqOfficialJson.stringOrNull(data, "user_openid") ?: "unknown"
+        val count = quickMenuCounts.merge(userOpenid, 1) { old, _ -> old + 1 } ?: 1
+        context.log(LogLevel.DEBUG, "[QQ] 单聊快捷菜单回调：user=" + userOpenid + " count=" + count)
     }
 
     private fun dispatchMember(event: QqOfficialGatewayEvent, increase: Boolean) {
@@ -332,16 +398,123 @@ internal class QqOfficialAdapter(
         val memberOpenid = QqOfficialJson.stringOrNull(data, "member_openid")
             ?: QqOfficialJson.stringOrNull(data, "op_member_openid")
             ?: return
+        val timestamp = QqOfficialJson.longOrNull(data, "timestamp")?.toString()
+            ?: QqOfficialJson.stringOrNull(data, "timestamp")
+            ?: event.eventId
+            ?: event.receivedAtMillis.toString()
+        if (!eventDeduper.claim(timestamp + ":" + groupOpenid + ":" + memberOpenid)) return
         if (increase) BotEventDispatcher.dispatchUserIncrease(groupOpenid, memberOpenid)
         else BotEventDispatcher.dispatchUserDecrease(groupOpenid, memberOpenid)
     }
 
-    private fun extractActionToken(data: JsonObject): String? {
+    private fun handleJoinRequest(event: QqOfficialGatewayEvent) {
+        val data = event.data
+        val groupOpenid = QqOfficialJson.stringOrNull(data, "group_openid") ?: return
+        val source = QqOfficialJson.stringOrNull(data, "apply_source") ?: "unknown"
+        val hasRiskTips = !QqOfficialJson.stringOrNull(data, "risk_tips").isNullOrBlank()
+        context.log(
+            LogLevel.INFO,
+            "[QQ] 入群申请：group=" + groupOpenid + " source=" + source + " hasRiskTips=" + hasRiskTips
+        )
+    }
+
+    private fun handleGroupAddRobot(event: QqOfficialGatewayEvent) {
+        val groupOpenid = QqOfficialJson.stringOrNull(event.data, "group_openid") ?: return
+        context.log(LogLevel.INFO, "[QQ] 机器人加入群：group=" + groupOpenid)
+        groupState.clearGroup(groupOpenid)
+        groupState.markPassiveWindowAvailable(groupOpenid)
+    }
+
+    private fun handleGroupDelRobot(event: QqOfficialGatewayEvent) {
+        val groupOpenid = QqOfficialJson.stringOrNull(event.data, "group_openid") ?: return
+        context.log(LogLevel.INFO, "[QQ] 机器人被移出群：group=" + groupOpenid)
+        passiveWindow.clearConversation(groupOpenid)
+        groupState.clearGroup(groupOpenid)
+        groupMemberCache.invalidate(groupOpenid)
+        refreshCache(groupOpenid)
+    }
+
+    private fun handleRecvScopeChange(event: QqOfficialGatewayEvent) {
+        val data = event.data
+        val groupOpenid = QqOfficialJson.stringOrNull(data, "group_openid") ?: return
+        val setting = QqOfficialJson.stringOrNull(data, "recv_msg_setting") ?: return
+        if (setting != "all" && setting != "only_mention" && setting != "mention_and_context") {
+            context.log(LogLevel.WARN, "[QQ] 未知群接收范围：" + setting)
+            return
+        }
+        groupState.setRecvMsgSetting(groupOpenid, setting)
+        context.log(
+            LogLevel.DEBUG,
+            "[QQ] 群接收范围变更：group=" + groupOpenid + " setting=" + setting +
+                " previous=" + (QqOfficialJson.stringOrNull(data, "previous_recv_msg_setting") ?: "unknown")
+        )
+    }
+
+    private fun handleProactiveMsgChange(event: QqOfficialGatewayEvent) {
+        val data = event.data
+        val groupOpenid = QqOfficialJson.stringOrNull(data, "group_openid") ?: return
+        val allowed = QqOfficialJson.booleanOrNull(data, "allow_proactive_msg") ?: return
+        groupState.setAllowProactive(groupOpenid, allowed)
+        proactiveGuard.onGroupBotProactiveMsgChange(groupOpenid, allowed)
+        context.log(LogLevel.DEBUG, "[QQ] 群主动消息开关变更：group=" + groupOpenid + " allowed=" + allowed)
+    }
+
+    private fun handleMemberRoleChange(event: QqOfficialGatewayEvent) {
+        val data = event.data
+        val groupOpenid = QqOfficialJson.stringOrNull(data, "group_openid") ?: return
+        val memberOpenid = QqOfficialJson.stringOrNull(data, "member_openid") ?: return
+        val role = QqOfficialJson.stringOrNull(data, "member_role") ?: return
+        if (groupState.botMemberOpenid(groupOpenid) == memberOpenid) {
+            groupState.setMemberRole(groupOpenid, role, parseQqOfficialAdminPermissions(data))
+            val state = groupState.snapshot(groupOpenid)
+            proactiveGuard.updateGroupFromBotState(groupOpenid, state?.memberRole, state?.allowsAtAll == true)
+            context.log(LogLevel.DEBUG, "[QQ] 机器人角色变更：group=" + groupOpenid + " role=" + role)
+        } else {
+            invalidateGroupMember(groupOpenid, memberOpenid)
+            context.log(LogLevel.DEBUG, "[QQ] 成员角色变更：group=" + groupOpenid + " member=" + memberOpenid + " role=" + role)
+        }
+    }
+
+    private fun handleBotPermissionChange(event: QqOfficialGatewayEvent) {
+        val data = event.data
+        val groupOpenid = QqOfficialJson.stringOrNull(data, "group_openid") ?: return
+        val changes = data.getAsJsonArray("changes") ?: return
+        for (element in changes) {
+            val change = element as? JsonObject ?: continue
+            val permission = QqOfficialJson.stringOrNull(change, "permission") ?: continue
+            val enabled = QqOfficialJson.booleanOrNull(change, "enabled") ?: continue
+            groupState.setAdminPermission(groupOpenid, permission, enabled)
+        }
+        val state = groupState.snapshot(groupOpenid)
+        proactiveGuard.updateGroupFromBotState(groupOpenid, state?.memberRole, state?.allowsAtAll == true)
+        context.log(LogLevel.DEBUG, "[QQ] 机器人权限变更：group=" + groupOpenid)
+    }
+
+    private fun handleC2CAllowedChange(event: QqOfficialGatewayEvent, allowed: Boolean) {
+        val openid = QqOfficialJson.stringOrNull(event.data, "openid") ?: return
+        groupState.setC2CAllowed(openid, allowed)
+        if (allowed) proactiveGuard.onC2CMsgReceive(openid) else proactiveGuard.onC2CMsgReject(openid)
+        context.log(LogLevel.DEBUG, "[QQ] 单聊主动消息许可变更：user=" + openid + " allowed=" + allowed)
+    }
+
+    private fun handleFriendChange(event: QqOfficialGatewayEvent, added: Boolean) {
+        val openid = QqOfficialJson.stringOrNull(event.data, "openid") ?: return
+        if (added) groupState.addFriend(openid) else groupState.removeFriend(openid)
+        context.log(LogLevel.DEBUG, "[QQ] 好友关系变更：user=" + openid + " added=" + added)
+    }
+
+    internal fun extractActionToken(data: JsonObject): String? {
         val payload = data.getAsJsonObject("data")
         val resolved = payload?.getAsJsonObject("resolved")
         return QqOfficialJson.stringOrNull(resolved ?: JsonObject(), "button_data")
             ?: QqOfficialJson.stringOrNull(payload ?: JsonObject(), "button_data")
             ?: QqOfficialJson.stringOrNull(data, "button_data")
+    }
+
+    internal fun extractSourceMessageId(data: JsonObject): String? {
+        val payload = data.getAsJsonObject("data") ?: return null
+        val resolved = payload.getAsJsonObject("resolved") ?: return null
+        return QqOfficialJson.stringOrNull(resolved, "message_id")
     }
 
     private suspend fun sendLogged(label: String, target: String, block: suspend () -> Unit) {
@@ -409,3 +582,5 @@ internal class QqOfficialInteractionSession(
         }
     }
 }
+
+private val QQ_MENTION_PLACEHOLDER = Regex("<@!?[A-Za-z0-9_-]+>|<@all>")
