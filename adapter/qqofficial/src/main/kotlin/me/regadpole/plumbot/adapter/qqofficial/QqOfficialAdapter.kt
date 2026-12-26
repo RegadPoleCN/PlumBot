@@ -65,7 +65,8 @@ internal class QqOfficialAdapter(
     private val messages: QqOfficialMessageApi,
     private val gatewayLoop: QqOfficialGatewayLoop,
     private val keyboardEnabled: Boolean = config.keyboardEnabled,
-    private val passiveWindow: QqOfficialPassiveWindow = QqOfficialPassiveWindow()
+    private val passiveWindow: QqOfficialPassiveWindow = QqOfficialPassiveWindow(),
+    private val proactiveGuard: QqOfficialProactiveGuard = QqOfficialProactiveGuard(config)
 ) : AbstractBotAdapter() {
 
     override val metadata: BotAdapterMetadata = QqOfficialFactory.metadata
@@ -119,28 +120,39 @@ internal class QqOfficialAdapter(
 
     internal fun groupNameFuture(groupId: String): CompletableFuture<String> = loadGroupName(groupId)
 
+    private fun leaseTarget(conversationId: String, maxReplies: Int): QqOfficialReplyTarget? {
+        val lease = passiveWindow.acquire(conversationId, maxReplies) ?: return null
+        return QqOfficialReplyTarget.PassiveMessage(lease.messageId, lease.seq)
+    }
+
     override fun sendGroupMsg(targetId: String, message: String) {
         if (message.isBlank()) return
-        val body = QqOfficialOutbound.buildText(message, passiveWindow.next(targetId) ?: QqOfficialReplyTarget.Active)
+        val body = QqOfficialOutbound.buildText(message, leaseTarget(targetId, QqOfficialPassiveWindow.GROUP_MAX_REPLIES) ?: QqOfficialReplyTarget.Active)
         ioScope.launch { sendLogged("群消息", "group:" + targetId) { messages.sendGroup(targetId, body) } }
     }
 
     override fun sendUserMsg(targetId: String, message: String) {
         if (message.isBlank()) return
-        val body = QqOfficialOutbound.buildText(message, passiveWindow.next(targetId) ?: QqOfficialReplyTarget.Active)
+        val body = QqOfficialOutbound.buildText(message, leaseTarget(targetId, QqOfficialPassiveWindow.C2C_MAX_REPLIES) ?: QqOfficialReplyTarget.Active)
         ioScope.launch { sendLogged("单聊消息", "user:" + targetId) { messages.sendC2C(targetId, body) } }
     }
 
     override fun sendGroupMsgAt(targetId: String, userId: String, message: String) {
         val content = "<qqbot-at-user id=\"" + escapeMarkdownAttribute(userId) + "\" /> " + message
-        val body = QqOfficialOutbound.buildMarkdown(content, passiveWindow.next(targetId) ?: QqOfficialReplyTarget.Active)
+        val body = QqOfficialOutbound.buildMarkdown(content, leaseTarget(targetId, QqOfficialPassiveWindow.GROUP_MAX_REPLIES) ?: QqOfficialReplyTarget.Active)
         ioScope.launch { sendLogged("群 @ 消息", "group:" + targetId) { messages.sendGroup(targetId, body) } }
     }
 
     override fun sendGroupMsgAtAll(targetId: String, message: String) {
+        if (message.isBlank()) return
+        val denied = proactiveGuard.checkAtAll(targetId)
+        if (denied != null) {
+            context.log(LogLevel.WARN, "[QQ] @全体被本地治理拦截：" + denied.description)
+            return
+        }
         val body = QqOfficialOutbound.buildMarkdown(
             "<qqbot-at-everyone /> " + message,
-            passiveWindow.next(targetId) ?: QqOfficialReplyTarget.Active
+            leaseTarget(targetId, QqOfficialPassiveWindow.GROUP_MAX_REPLIES) ?: QqOfficialReplyTarget.Active
         )
         ioScope.launch { sendLogged("群 @全体消息", "group:" + targetId) { messages.sendGroup(targetId, body) } }
     }
@@ -163,9 +175,10 @@ internal class QqOfficialAdapter(
         sendTo(target.kind, target.rawId, message)
 
     internal suspend fun sendTo(kind: ConversationKind, rawId: String, message: PlannedMessage): AdapterSendResult {
+        val limit = if (kind == ConversationKind.GROUP) QqOfficialPassiveWindow.GROUP_MAX_REPLIES else QqOfficialPassiveWindow.C2C_MAX_REPLIES
         val body = QqOfficialOutbound.build(
             message,
-            passiveWindow.next(rawId) ?: QqOfficialReplyTarget.Active,
+            leaseTarget(rawId, limit) ?: QqOfficialReplyTarget.Active,
             keyboardEnabled
         )
         try {
@@ -230,7 +243,7 @@ internal class QqOfficialAdapter(
             ?: QqOfficialJson.stringOrNull(author, "id")
             ?: return
         val messageId = QqOfficialJson.stringOrNull(data, "id")
-        if (!messageId.isNullOrBlank()) passiveWindow.remember(groupOpenid, messageId, 5)
+        if (!messageId.isNullOrBlank()) passiveWindow.remember(groupOpenid, messageId)
         val content = QqOfficialJson.stringOrNull(data, "content").orEmpty()
         if (content.isBlank()) return
         // QQ 可能重复推送同一 msg_id；把平台 id 交给核心，文本指令才能按稳定 eventId 去重。
@@ -244,7 +257,7 @@ internal class QqOfficialAdapter(
             ?: QqOfficialJson.stringOrNull(author, "id")
             ?: return
         val messageId = QqOfficialJson.stringOrNull(data, "id")
-        if (!messageId.isNullOrBlank()) passiveWindow.remember(userOpenid, messageId, 4)
+        if (!messageId.isNullOrBlank()) passiveWindow.remember(userOpenid, messageId)
     }
 
     private fun handleInteraction(event: QqOfficialGatewayEvent) {
