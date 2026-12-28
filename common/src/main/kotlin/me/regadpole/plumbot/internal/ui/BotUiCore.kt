@@ -98,10 +98,14 @@ object BotUiCore {
         byId.values.firstOrNull { it.adapter === adapter }
     }
 
+    /** True when callbacks from this adapter would currently reach an open BotUi runtime. */
+    fun canDispatchInteraction(adapter: BotUiAdapter): Boolean =
+        attachmentForAdapter(adapter) != null && runtime?.isOpen() == true
+
     /** Entry point for adapter click callbacks; non-blocking, the runtime owns the coroutine. */
-    fun handleInteraction(adapter: BotUiAdapter, interaction: InboundInteraction) {
-        val attachment = attachmentForAdapter(adapter) ?: return
-        runtime?.launchInteraction(attachment, interaction)
+    fun handleInteraction(adapter: BotUiAdapter, interaction: InboundInteraction): Boolean {
+        val attachment = attachmentForAdapter(adapter) ?: return false
+        return runtime?.launchInteraction(attachment, interaction) ?: false
     }
 
     /** Entry point for native command callbacks. */

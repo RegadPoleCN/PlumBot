@@ -268,6 +268,8 @@ internal class BotUiRuntime(
         }
     }
 
+    internal fun isOpen(): Boolean = !closed.get()
+
     fun close() {
         if (!closed.compareAndSet(false, true)) return
         try { lifecycleHook.close() } catch (_: Throwable) {}
@@ -325,13 +327,15 @@ internal class BotUiRuntime(
 
     // ----- inbound dispatch entry points used by BotUiCore -----
 
-    fun launchInteraction(attachment: BotUiCore.Attachment, inbound: InboundInteraction) {
-        if (closed.get()) return
+    /** True when the interaction was scheduled for processing; false after shutdown. */
+    fun launchInteraction(attachment: BotUiCore.Attachment, inbound: InboundInteraction): Boolean {
+        if (closed.get()) return false
         dispatcher.launch {
             try { interactionRuntime.handleInteraction(inbound, attachment.botInstanceId) }
             catch (e: CancellationException) { throw e }
             catch (_: Throwable) { }
         }
+        return true
     }
 
     /** 兼容内部调用：使用当前已挂接实例，生产路径应优先传 attachment。 */

@@ -237,6 +237,7 @@ class QqOfficialInboundEventTest {
         delay(80)
         assertTrue(h.messages.acks.isEmpty())
         assertTrue(h.messages.groupSends.isEmpty() && h.messages.userSends.isEmpty())
+        assertEquals(0, h.adapter.eventDeduper.size())
     }
 
     @Test
@@ -267,6 +268,7 @@ class QqOfficialInboundEventTest {
         delay(100)
         assertTrue(h.messages.acks.isEmpty())
         assertTrue(h.messages.groupSends.isEmpty())
+        assertEquals(0, h.adapter.eventDeduper.size())
     }
 
     @Test
@@ -276,5 +278,6 @@ class QqOfficialInboundEventTest {
         h.adapter.onGatewayEvent(gate("INTERACTION_CREATE", json("""{"id":"inter-3","type":12,"user_openid":"u1","data":{"type":12}}""")))
         awaitTrue { h.logs.any { it.contains("单聊快捷菜单 ACK 失败") } }
         assertTrue(messages.acks.isEmpty())
+        assertEquals(0, h.adapter.eventDeduper.size())
     }
 }

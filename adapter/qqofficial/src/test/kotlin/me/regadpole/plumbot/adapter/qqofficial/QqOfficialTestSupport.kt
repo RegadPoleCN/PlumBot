@@ -17,31 +17,31 @@ import java.nio.file.Path
 import java.nio.file.Paths
 
 internal class FakeQqOfficialMessages : QqOfficialMessageApi {
-    val groupSends = mutableListOf<Pair<String, JsonObject>>()
-    val userSends = mutableListOf<Pair<String, JsonObject>>()
-    val acks = mutableListOf<Pair<String, Int>>()
+    val groupSends = java.util.Collections.synchronizedList(mutableListOf<Pair<String, JsonObject>>())
+    val userSends = java.util.Collections.synchronizedList(mutableListOf<Pair<String, JsonObject>>())
+    val acks = java.util.Collections.synchronizedList(mutableListOf<Pair<String, Int>>())
     var groupResponse: JsonObject? = JsonObject().apply { addProperty("id", "m-1") }
     val groupResponseQueue = ArrayDeque<JsonObject?>()
     var userResponse: JsonObject? = JsonObject().apply { addProperty("id", "u-1") }
     var groupInfo: JsonObject? = null
-    val groupInfoCalls = mutableListOf<String>()
+    val groupInfoCalls = java.util.Collections.synchronizedList(mutableListOf<String>())
     val groupInfoFailures = ArrayDeque<Throwable>()
     var botStateResponse: JsonObject? = null
-    val botStateCalls = mutableListOf<String>()
+    val botStateCalls = java.util.Collections.synchronizedList(mutableListOf<String>())
     val botStateResponses = ArrayDeque<JsonObject?>()
     val botStateFailures = ArrayDeque<Throwable>()
     var memberListResponse: JsonObject? = null
-    val memberListCalls = mutableListOf<Triple<String, String?, Int?>>()
+    val memberListCalls = java.util.Collections.synchronizedList(mutableListOf<Triple<String, String?, Int?>>())
     val memberListResponses = ArrayDeque<JsonObject?>()
     val memberListFailures = ArrayDeque<Throwable>()
     var memberResponse: JsonObject? = null
-    val memberCalls = mutableListOf<Pair<String, String>>()
+    val memberCalls = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String>>())
     val memberResponses = ArrayDeque<JsonObject?>()
     val memberFailures = ArrayDeque<Throwable>()
-    val panelListCalls = mutableListOf<Triple<String, String?, Int?>>()
-    val panelCreateCalls = mutableListOf<JsonObject>()
-    val panelUpdateCalls = mutableListOf<Pair<String, JsonObject>>()
-    val menuPutCalls = mutableListOf<JsonObject>()
+    val panelListCalls = java.util.Collections.synchronizedList(mutableListOf<Triple<String, String?, Int?>>())
+    val panelCreateCalls = java.util.Collections.synchronizedList(mutableListOf<JsonObject>())
+    val panelUpdateCalls = java.util.Collections.synchronizedList(mutableListOf<Pair<String, JsonObject>>())
+    val menuPutCalls = java.util.Collections.synchronizedList(mutableListOf<JsonObject>())
     var panelListResponse: JsonObject? = JsonObject().apply {
         addProperty("is_end", true)
         add("records", com.google.gson.JsonArray())
@@ -53,22 +53,22 @@ internal class FakeQqOfficialMessages : QqOfficialMessageApi {
     val menuPutFailures = ArrayDeque<Throwable>()
     var sendFailure: Throwable? = null
     var ackFailure: Throwable? = null
-    val groupSendAttempts = mutableListOf<Pair<String, JsonObject>>()
-    val userSendAttempts = mutableListOf<Pair<String, JsonObject>>()
+    val groupSendAttempts = java.util.Collections.synchronizedList(mutableListOf<Pair<String, JsonObject>>())
+    val userSendAttempts = java.util.Collections.synchronizedList(mutableListOf<Pair<String, JsonObject>>())
     val groupSendFailures = ArrayDeque<Throwable>()
     val userSendFailures = ArrayDeque<Throwable>()
 
-    val groupUploadPrepares = mutableListOf<Pair<String, JsonObject>>()
-    val userUploadPrepares = mutableListOf<Pair<String, JsonObject>>()
-    val groupUploadPartFinishes = mutableListOf<Pair<String, JsonObject>>()
-    val userUploadPartFinishes = mutableListOf<Pair<String, JsonObject>>()
-    val groupFilesMerges = mutableListOf<Pair<String, JsonObject>>()
-    val userFilesMerges = mutableListOf<Pair<String, JsonObject>>()
-    val putPresignedCalls = mutableListOf<FakeQqOfficialPresignedCall>()
-    val mediaImagePrepares = mutableListOf<JsonObject>()
-    val mediaImageCompletes = mutableListOf<JsonObject>()
-    val mediaImageListCalls = mutableListOf<String?>()
-    val mediaImageDeletes = mutableListOf<String>()
+    val groupUploadPrepares = java.util.Collections.synchronizedList(mutableListOf<Pair<String, JsonObject>>())
+    val userUploadPrepares = java.util.Collections.synchronizedList(mutableListOf<Pair<String, JsonObject>>())
+    val groupUploadPartFinishes = java.util.Collections.synchronizedList(mutableListOf<Pair<String, JsonObject>>())
+    val userUploadPartFinishes = java.util.Collections.synchronizedList(mutableListOf<Pair<String, JsonObject>>())
+    val groupFilesMerges = java.util.Collections.synchronizedList(mutableListOf<Pair<String, JsonObject>>())
+    val userFilesMerges = java.util.Collections.synchronizedList(mutableListOf<Pair<String, JsonObject>>())
+    val putPresignedCalls = java.util.Collections.synchronizedList(mutableListOf<FakeQqOfficialPresignedCall>())
+    val mediaImagePrepares = java.util.Collections.synchronizedList(mutableListOf<JsonObject>())
+    val mediaImageCompletes = java.util.Collections.synchronizedList(mutableListOf<JsonObject>())
+    val mediaImageListCalls = java.util.Collections.synchronizedList(mutableListOf<String?>())
+    val mediaImageDeletes = java.util.Collections.synchronizedList(mutableListOf<String>())
 
     var uploadPrepareResponse: JsonObject? = null
     var uploadPartFinishResponse: JsonObject? = null

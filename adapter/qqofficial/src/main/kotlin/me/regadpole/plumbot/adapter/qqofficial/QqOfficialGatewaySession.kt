@@ -274,6 +274,9 @@ internal class QqOfficialEventDeduper(
 
     fun size(): Int = synchronized(entries) { entries.size }
 
+    /** Gives back a reservation whose callback was synchronously refused by the BotUi core. */
+    fun release(key: String): Boolean = synchronized(entries) { entries.remove(key) != null }
+
     fun clear() {
         synchronized(entries) { entries.clear() }
     }

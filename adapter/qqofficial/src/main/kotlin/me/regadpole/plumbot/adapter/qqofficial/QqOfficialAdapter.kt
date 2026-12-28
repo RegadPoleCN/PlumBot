@@ -75,8 +75,8 @@ internal class QqOfficialAdapter(
     private val messages: QqOfficialMessageApi,
     private val gatewayLoop: QqOfficialGatewayLoop,
     private val keyboardEnabled: Boolean = config.keyboardEnabled,
-    private val passiveWindow: QqOfficialPassiveWindow = QqOfficialPassiveWindow(),
-    private val proactiveGuard: QqOfficialProactiveGuard = QqOfficialProactiveGuard(config),
+    internal val passiveWindow: QqOfficialPassiveWindow = QqOfficialPassiveWindow(),
+    internal val proactiveGuard: QqOfficialProactiveGuard = QqOfficialProactiveGuard(config),
     internal val groupState: QqOfficialGroupStateStore = QqOfficialGroupStateStore(),
     private val sender: QqOfficialSender = QqOfficialSender(
         config = config,
@@ -120,11 +120,11 @@ internal class QqOfficialAdapter(
             null
         }
     private val isPreloaded = AtomicBoolean(false)
-    private val eventDeduper = QqOfficialEventDeduper(
+    internal val eventDeduper = QqOfficialEventDeduper(
         ttlMillis = config.eventDedupeTtlMs,
         maxEntries = config.eventDedupeMaxEntries
     )
-    private val quickMenuCounts = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    internal val quickMenuCounts = java.util.concurrent.ConcurrentHashMap<String, Int>()
     @Volatile private var gatewayScope: CoroutineScope? = null
 
     /** 与 Milky 相同：事件通道异步建立，基类 start() 的同步 preload 会太早；改由首次 ONLINE 触发。 */
@@ -563,6 +563,14 @@ internal class QqOfficialAdapter(
         val actor = QqOfficialJson.stringOrNull(data, "group_member_openid") ?: userOpenid ?: return
         val eventId = event.eventId?.takeIf { it.isNotBlank() }
             ?: ("INTERACTION_CREATE:" + interactionId)
+        // Reserve only a callback that BotUi can accept. Slack/ignore, unattached or closed
+        // runtimes, and malformed targets must not poison platform redelivery for the TTL.
+        if (!BotUiCore.canDispatchInteraction(this)) {
+            context.log(LogLevel.DEBUG, "[QQ] 交互回调无可用 BotUi 运行时：" + interactionId)
+            return
+        }
+        val dedupeKey = "interaction:" + interactionId
+        if (!eventDeduper.claim(dedupeKey)) return
         val session = QqOfficialInteractionSession(
             messages = messages,
             interactionId = interactionId,
@@ -572,7 +580,7 @@ internal class QqOfficialAdapter(
             keyboardEnabled = keyboardEnabled,
             sender = sender
         )
-        BotUiCore.handleInteraction(
+        val scheduled = BotUiCore.handleInteraction(
             this,
             InboundInteraction(
                 eventId = eventId,
@@ -585,15 +593,21 @@ internal class QqOfficialAdapter(
                 session = session
             )
         )
+        if (!scheduled) eventDeduper.release(dedupeKey)
     }
 
     private suspend fun handleQuickMenuInteraction(data: JsonObject, interactionId: String) {
+        val dedupeKey = "interaction:" + interactionId
+        if (!eventDeduper.claim(dedupeKey)) return
         try {
             messages.ackInteraction(interactionId, 0)
         } catch (e: CancellationException) {
+            eventDeduper.release(dedupeKey)
             throw e
         } catch (t: Throwable) {
+            eventDeduper.release(dedupeKey)
             context.log(LogLevel.DEBUG, "[QQ] 单聊快捷菜单 ACK 失败：" + t.javaClass.simpleName)
+            return
         }
         val userOpenid = QqOfficialJson.stringOrNull(data, "user_openid") ?: "unknown"
         val count = quickMenuCounts.merge(userOpenid, 1) { old, _ -> old + 1 } ?: 1

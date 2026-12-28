@@ -63,7 +63,16 @@ internal class QqOfficialSender(
 
     suspend fun sendImage(kind: ConversationKind, rawConversationId: String, image: AdapterImage): AdapterSendResult {
         ensureSupportedKind(kind)
-        val uploaded = uploadImage(kind, rawConversationId, image)
+        val uploaded = try {
+            uploadImage(kind, rawConversationId, image)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BotMessageSendException) {
+            throw e
+        } catch (t: Throwable) {
+            // 上传阶段失败时尚未发送任何消息，必须保持“明确失败”语义，交给旧接口返回 false。
+            throw BotMessageSendException("QQ 图片上传失败：" + describeFailure(t), t)
+        }
         return sendBodyWithReply(kind, rawConversationId, null) { target -> QqOfficialOutbound.buildMedia(uploaded.fileInfo, target) }
     }
 
