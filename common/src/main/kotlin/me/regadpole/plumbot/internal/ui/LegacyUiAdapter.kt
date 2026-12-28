@@ -8,9 +8,9 @@ package me.regadpole.plumbot.internal.ui
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.bot.IBot
 import me.regadpole.plumbot.api.exception.UiUnsupportedException
-import me.regadpole.plumbot.api.ui.ConversationKind
-import me.regadpole.plumbot.api.ui.UiCapabilities
-import me.regadpole.plumbot.api.ui.UiLimits
+import me.regadpole.plumbot.api.bot.ui.ConversationKind
+import me.regadpole.plumbot.api.bot.ui.UiCapabilities
+import me.regadpole.plumbot.api.bot.ui.UiLimits
 import me.regadpole.plumbot.bot.AbstractBotAdapter
 import me.regadpole.plumbot.bot.ui.spi.AdapterBlock
 import me.regadpole.plumbot.bot.ui.spi.AdapterSendResult

@@ -6,8 +6,8 @@
 package me.regadpole.plumbot.internal.ui
 
 import me.regadpole.plumbot.api.ExperimentalApi
-import me.regadpole.plumbot.api.ui.UiCapabilities
-import me.regadpole.plumbot.api.ui.UiLimits
+import me.regadpole.plumbot.api.bot.ui.UiCapabilities
+import me.regadpole.plumbot.api.bot.ui.UiLimits
 
 /**
  * Computes the effective capability snapshot for one send.

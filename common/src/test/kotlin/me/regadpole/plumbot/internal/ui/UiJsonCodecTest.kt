@@ -7,7 +7,7 @@ package me.regadpole.plumbot.internal.ui
 
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.exception.UiValidationException
-import me.regadpole.plumbot.api.ui.JsonValue
+import me.regadpole.plumbot.api.bot.ui.JsonValue
 import java.math.BigDecimal
 import kotlin.test.Test
 import kotlin.test.assertEquals

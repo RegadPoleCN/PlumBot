@@ -6,7 +6,7 @@
 package me.regadpole.plumbot.internal.ui
 
 import me.regadpole.plumbot.api.ExperimentalApi
-import me.regadpole.plumbot.api.ui.ActionBinding
+import me.regadpole.plumbot.api.bot.ui.ActionBinding
 import me.regadpole.plumbot.database.DatabaseProvider
 import java.sql.Connection
 import java.util.concurrent.ConcurrentHashMap

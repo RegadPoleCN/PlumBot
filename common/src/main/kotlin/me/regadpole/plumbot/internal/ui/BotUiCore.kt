@@ -7,8 +7,8 @@ package me.regadpole.plumbot.internal.ui
 
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.bot.IBot
-import me.regadpole.plumbot.api.ui.CommandSpec
-import me.regadpole.plumbot.api.ui.ConversationKind
+import me.regadpole.plumbot.api.bot.ui.CommandSpec
+import me.regadpole.plumbot.api.bot.ui.ConversationKind
 import me.regadpole.plumbot.bot.ui.spi.BotUiAdapter
 import me.regadpole.plumbot.bot.ui.spi.InboundInteraction
 import me.regadpole.plumbot.bot.ui.spi.InboundNativeCommand

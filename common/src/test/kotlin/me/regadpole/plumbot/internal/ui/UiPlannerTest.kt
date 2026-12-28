@@ -8,17 +8,17 @@ package me.regadpole.plumbot.internal.ui
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.exception.UiUnsupportedException
 import me.regadpole.plumbot.api.exception.UiValidationException
-import me.regadpole.plumbot.api.ui.Action
-import me.regadpole.plumbot.api.ui.ActionId
-import me.regadpole.plumbot.api.ui.ActionRow
-import me.regadpole.plumbot.api.ui.CommandId
-import me.regadpole.plumbot.api.ui.DeliveryMode
-import me.regadpole.plumbot.api.ui.Field
-import me.regadpole.plumbot.api.ui.ImageSource
-import me.regadpole.plumbot.api.ui.UiElement
-import me.regadpole.plumbot.api.ui.UiLimits
-import me.regadpole.plumbot.api.ui.UiMessage
-import me.regadpole.plumbot.api.ui.UiWarningCode
+import me.regadpole.plumbot.api.bot.ui.Action
+import me.regadpole.plumbot.api.bot.ui.ActionId
+import me.regadpole.plumbot.api.bot.ui.ActionRow
+import me.regadpole.plumbot.api.bot.ui.CommandId
+import me.regadpole.plumbot.api.bot.ui.DeliveryMode
+import me.regadpole.plumbot.api.bot.ui.Field
+import me.regadpole.plumbot.api.bot.ui.ImageSource
+import me.regadpole.plumbot.api.bot.ui.UiElement
+import me.regadpole.plumbot.api.bot.ui.UiLimits
+import me.regadpole.plumbot.api.bot.ui.UiMessage
+import me.regadpole.plumbot.api.bot.ui.UiWarningCode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -30,7 +30,7 @@ class UiPlannerTest {
     private val caps = testCapabilities()
     private val policy = UiPlannerPolicy(commandTrigger = { if (it.value == "plug:go") "go" else null })
 
-    private fun plan(m: UiMessage, c: me.regadpole.plumbot.api.ui.UiCapabilities = caps, p: UiPlannerPolicy = policy) =
+    private fun plan(m: UiMessage, c: me.regadpole.plumbot.api.bot.ui.UiCapabilities = caps, p: UiPlannerPolicy = policy) =
         UiPlanner.plan(m, c, p)
 
     @Test

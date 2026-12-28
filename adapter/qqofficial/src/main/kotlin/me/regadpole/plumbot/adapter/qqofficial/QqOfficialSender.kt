@@ -6,7 +6,7 @@ package me.regadpole.plumbot.adapter.qqofficial
 import com.google.gson.JsonObject
 import kotlinx.coroutines.CancellationException
 import me.regadpole.plumbot.api.exception.BotMessageSendException
-import me.regadpole.plumbot.api.ui.ConversationKind
+import me.regadpole.plumbot.api.bot.ui.ConversationKind
 import me.regadpole.plumbot.bot.ui.spi.AdapterBlock
 import me.regadpole.plumbot.bot.ui.spi.AdapterImage
 import me.regadpole.plumbot.bot.ui.spi.AdapterSendResult

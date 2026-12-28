@@ -6,8 +6,8 @@
 package me.regadpole.plumbot.internal.ui
 
 import me.regadpole.plumbot.api.ExperimentalApi
-import me.regadpole.plumbot.api.ui.ActionId
-import me.regadpole.plumbot.api.ui.CommandId
+import me.regadpole.plumbot.api.bot.ui.ActionId
+import me.regadpole.plumbot.api.bot.ui.CommandId
 
 /** Structured audit/diagnostic event names from §10.2 (never a place for secrets). */
 internal enum class UiAuditCode {

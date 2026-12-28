@@ -8,11 +8,11 @@ package me.regadpole.plumbot.bot.command
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.platform.LogLevel
 import me.regadpole.plumbot.api.platform.PlatformContext
-import me.regadpole.plumbot.api.ui.CommandAccess
-import me.regadpole.plumbot.api.ui.CommandArgumentMode
-import me.regadpole.plumbot.api.ui.CommandId
-import me.regadpole.plumbot.api.ui.CommandInvocation
-import me.regadpole.plumbot.api.ui.CommandSpec
+import me.regadpole.plumbot.api.bot.ui.CommandAccess
+import me.regadpole.plumbot.api.bot.ui.CommandArgumentMode
+import me.regadpole.plumbot.api.bot.ui.CommandId
+import me.regadpole.plumbot.api.bot.ui.CommandInvocation
+import me.regadpole.plumbot.api.bot.ui.CommandSpec
 import me.regadpole.plumbot.config.Messages
 import me.regadpole.plumbot.internal.ui.ActorRefImpl
 import me.regadpole.plumbot.internal.ui.ConversationRefImpl

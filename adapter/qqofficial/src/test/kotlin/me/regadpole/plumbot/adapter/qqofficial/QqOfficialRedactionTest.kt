@@ -9,7 +9,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import me.regadpole.plumbot.api.exception.BotMessageSendException
 import me.regadpole.plumbot.api.platform.PlatformConfig
-import me.regadpole.plumbot.api.ui.ConversationKind
+import me.regadpole.plumbot.api.bot.ui.ConversationKind
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.concurrent.CopyOnWriteArrayList

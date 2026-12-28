@@ -9,11 +9,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.exception.UiInteractionClosedException
-import me.regadpole.plumbot.api.ui.ActorRef
-import me.regadpole.plumbot.api.ui.ConversationRef
-import me.regadpole.plumbot.api.ui.InteractionContext
-import me.regadpole.plumbot.api.ui.SendResult
-import me.regadpole.plumbot.api.ui.UiMessage
+import me.regadpole.plumbot.api.bot.ui.ActorRef
+import me.regadpole.plumbot.api.bot.ui.ConversationRef
+import me.regadpole.plumbot.api.bot.ui.InteractionContext
+import me.regadpole.plumbot.api.bot.ui.SendResult
+import me.regadpole.plumbot.api.bot.ui.UiMessage
 import java.util.concurrent.atomic.AtomicReference
 
 /** Observable lifecycle of one response context (§8.4). */

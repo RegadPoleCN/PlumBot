@@ -14,22 +14,22 @@ import me.regadpole.plumbot.api.Plugin
 import me.regadpole.plumbot.api.exception.BotMessageSendException
 import me.regadpole.plumbot.api.exception.UiUnsupportedException
 import me.regadpole.plumbot.api.exception.UiValidationException
-import me.regadpole.plumbot.api.ui.Action
-import me.regadpole.plumbot.api.ui.ActionId
-import me.regadpole.plumbot.api.ui.ActionRow
-import me.regadpole.plumbot.api.ui.ActionSpec
-import me.regadpole.plumbot.api.ui.ActorRef
-import me.regadpole.plumbot.api.ui.CommandArgumentMode
-import me.regadpole.plumbot.api.ui.CommandId
-import me.regadpole.plumbot.api.ui.CommandSpec
-import me.regadpole.plumbot.api.ui.ConversationRef
-import me.regadpole.plumbot.api.ui.ConversationKind
-import me.regadpole.plumbot.api.ui.DeliveryMode
-import me.regadpole.plumbot.api.ui.ImageSource
-import me.regadpole.plumbot.api.ui.UiElement
-import me.regadpole.plumbot.api.ui.UiInteractionEvent
-import me.regadpole.plumbot.api.ui.UiMessage
-import me.regadpole.plumbot.api.ui.UiWarningCode
+import me.regadpole.plumbot.api.bot.ui.Action
+import me.regadpole.plumbot.api.bot.ui.ActionId
+import me.regadpole.plumbot.api.bot.ui.ActionRow
+import me.regadpole.plumbot.api.bot.ui.ActionSpec
+import me.regadpole.plumbot.api.bot.ui.ActorRef
+import me.regadpole.plumbot.api.bot.ui.CommandArgumentMode
+import me.regadpole.plumbot.api.bot.ui.CommandId
+import me.regadpole.plumbot.api.bot.ui.CommandSpec
+import me.regadpole.plumbot.api.bot.ui.ConversationRef
+import me.regadpole.plumbot.api.bot.ui.ConversationKind
+import me.regadpole.plumbot.api.bot.ui.DeliveryMode
+import me.regadpole.plumbot.api.bot.ui.ImageSource
+import me.regadpole.plumbot.api.bot.ui.UiElement
+import me.regadpole.plumbot.api.bot.ui.UiInteractionEvent
+import me.regadpole.plumbot.api.bot.ui.UiMessage
+import me.regadpole.plumbot.api.bot.ui.UiWarningCode
 import me.regadpole.plumbot.bot.BotEventDispatcher
 import me.regadpole.plumbot.internal.ui.ActorRefImpl
 import me.regadpole.plumbot.internal.ui.BotUiCore
@@ -95,7 +95,7 @@ private class QqIntegrationGrantStore : GrantStore {
         if (rec.state == GrantState.CONSUMED) return GrantConsumeResult.Failure(GrantConsumeFailure.ALREADY_CONSUMED, rec)
         if (rec.state == GrantState.REVOKED) return GrantConsumeResult.Failure(GrantConsumeFailure.REVOKED, rec)
         if (rec.state == GrantState.EXPIRED || now >= rec.expiresAt) return GrantConsumeResult.Failure(GrantConsumeFailure.EXPIRED, rec)
-        if (rec.usage == me.regadpole.plumbot.api.ui.ActionUsage.ONE_SHOT) {
+        if (rec.usage == me.regadpole.plumbot.api.bot.ui.ActionUsage.ONE_SHOT) {
             val next = rec.copy(state = GrantState.CONSUMED, useCount = rec.useCount + 1, lastUsedAt = now)
             rows[hash] = next
             return GrantConsumeResult.Success(next)
@@ -130,7 +130,7 @@ class QqOfficialBotUiIntegrationTest {
     private lateinit var store: QqIntegrationGrantStore
     private lateinit var runtime: BotUiRuntime
     private lateinit var plugin: QqIntegrationPlugin
-    private lateinit var ui: me.regadpole.plumbot.api.ui.BotUi
+    private lateinit var ui: me.regadpole.plumbot.api.bot.ui.BotUi
     private lateinit var messages: FakeQqOfficialMessages
     private lateinit var passiveWindow: QqOfficialPassiveWindow
     private lateinit var adapter: QqOfficialAdapter

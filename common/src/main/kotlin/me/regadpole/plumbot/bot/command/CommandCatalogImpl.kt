@@ -7,11 +7,11 @@ package me.regadpole.plumbot.bot.command
 
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.exception.UiValidationException
-import me.regadpole.plumbot.api.ui.CommandDescriptor
-import me.regadpole.plumbot.api.ui.CommandId
-import me.regadpole.plumbot.api.ui.CommandRegistration
-import me.regadpole.plumbot.api.ui.CommandSpec
-import me.regadpole.plumbot.api.ui.CommandArgumentMode
+import me.regadpole.plumbot.api.bot.ui.CommandDescriptor
+import me.regadpole.plumbot.api.bot.ui.CommandId
+import me.regadpole.plumbot.api.bot.ui.CommandRegistration
+import me.regadpole.plumbot.api.bot.ui.CommandSpec
+import me.regadpole.plumbot.api.bot.ui.CommandArgumentMode
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -30,7 +30,7 @@ internal data class CommandMatch(
  */
 internal class CommandCatalogImpl(
     private val onWarning: (String) -> Unit = {}
-) : me.regadpole.plumbot.api.ui.CommandCatalog {
+) : me.regadpole.plumbot.api.bot.ui.CommandCatalog {
 
     private data class TriggerKey(val caseInsensitive: Boolean, val normalized: String)
 

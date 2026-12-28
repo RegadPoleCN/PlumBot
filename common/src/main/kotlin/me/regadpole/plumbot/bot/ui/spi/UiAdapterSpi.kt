@@ -6,19 +6,19 @@
 package me.regadpole.plumbot.bot.ui.spi
 
 import me.regadpole.plumbot.api.ExperimentalApi
-import me.regadpole.plumbot.api.ui.ActorRef
-import me.regadpole.plumbot.api.ui.CommandId
-import me.regadpole.plumbot.api.ui.ConversationKind
-import me.regadpole.plumbot.api.ui.ConversationRef
-import me.regadpole.plumbot.api.ui.DeliveryMode
-import me.regadpole.plumbot.api.ui.UiCapabilities
-import me.regadpole.plumbot.api.ui.UiWarning
+import me.regadpole.plumbot.api.bot.ui.ActorRef
+import me.regadpole.plumbot.api.bot.ui.CommandId
+import me.regadpole.plumbot.api.bot.ui.ConversationKind
+import me.regadpole.plumbot.api.bot.ui.ConversationRef
+import me.regadpole.plumbot.api.bot.ui.DeliveryMode
+import me.regadpole.plumbot.api.bot.ui.UiCapabilities
+import me.regadpole.plumbot.api.bot.ui.UiWarning
 import java.io.File
 
 /*
  * Internal adapter SPI. This package is public only so separately built adapter modules can
  * implement it; plugins must not depend on it. The plugin-facing contract lives in
- * me.regadpole.plumbot.api.ui.
+ * me.regadpole.plumbot.api.bot.ui.
  */
 
 /** Adapter-side implementation of the Bot UI send contract. */

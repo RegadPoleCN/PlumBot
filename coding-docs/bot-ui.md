@@ -1,8 +1,8 @@
 # Bot UI 开发手册（实验性）
 
-Bot UI 是 `:api` 内 `me.regadpole.plumbot.api.ui` 包的结构化消息与交互接口：插件可以发送标题、字段、图片、按钮，注册指令与一次性/可重复动作，并接收按钮点击。它和旧 `PlumBotAPI` 发送方法**并存**：旧方法继续走 Legacy lane，不经过 Bot UI 的消息校验、能力规划与 grant 存储。
+Bot UI 是 `:api` 内 `me.regadpole.plumbot.api.bot.ui` 包的结构化消息与交互接口：插件可以发送标题、字段、图片、按钮，注册指令与一次性/可重复动作，并接收按钮点击。它和旧 `PlumBotAPI` 发送方法**并存**：旧方法继续走 Legacy lane，不经过 Bot UI 的消息校验、能力规划与 grant 存储。
 
-> 状态：所有 `api.ui` 类型都标注 `@ExperimentalApi`，需要 `@OptIn(ExperimentalApi::class)`；小版本可能调整。生产插件请在编译时固定 PlumBot 产物，并在升级后重新编译。
+> 状态：所有 `api.bot.ui` 类型都标注 `@ExperimentalApi`，需要 `@OptIn(ExperimentalApi::class)`；小版本可能调整。生产插件请在编译时固定 PlumBot 产物，并在升级后重新编译。
 
 ## 1. 能做什么，不能做什么
 
@@ -311,4 +311,4 @@ QQ 官方额外约束：
 | 文本指令没反应 | `bot-ui.builtin-command-owner` 是否为 `catalog`；触发名是否被内置命令遮蔽；prefix 是否正确 |
 | 旧按钮在插件升级后失效 | 插件版本或 `ActionSpec.revision` 变了；这是有意的 `ACTION_CHANGED`，重新发送消息 |
 
-相关源码：[`BotUi.kt`](../api/src/main/kotlin/me/regadpole/plumbot/api/ui/BotUi.kt)、[`UiMessage.kt`](../api/src/main/kotlin/me/regadpole/plumbot/api/ui/UiMessage.kt)、[`UiModels.kt`](../api/src/main/kotlin/me/regadpole/plumbot/api/ui/UiModels.kt)、[`config.yml`](../common/src/main/resources/config.yml)。
+相关源码：[`BotUi.kt`](../api/src/main/kotlin/me/regadpole/plumbot/api/bot/ui/BotUi.kt)、[`UiMessage.kt`](../api/src/main/kotlin/me/regadpole/plumbot/api/bot/ui/UiMessage.kt)、[`UiModels.kt`](../api/src/main/kotlin/me/regadpole/plumbot/api/bot/ui/UiModels.kt)、[`config.yml`](../common/src/main/resources/config.yml)。

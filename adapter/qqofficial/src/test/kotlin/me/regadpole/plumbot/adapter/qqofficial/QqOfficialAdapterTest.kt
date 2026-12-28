@@ -10,7 +10,7 @@ import me.regadpole.plumbot.api.bot.BotCapability
 import me.regadpole.plumbot.api.exception.BotMessageSendException
 import me.regadpole.plumbot.api.exception.UiUnsupportedException
 import me.regadpole.plumbot.api.platform.PlatformContext
-import me.regadpole.plumbot.api.ui.ConversationKind
+import me.regadpole.plumbot.api.bot.ui.ConversationKind
 import me.regadpole.plumbot.bot.ui.spi.AdapterAction
 import me.regadpole.plumbot.bot.ui.spi.AdapterActionRow
 import me.regadpole.plumbot.bot.ui.spi.AdapterBlock

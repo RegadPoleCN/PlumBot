@@ -6,12 +6,12 @@
 package me.regadpole.plumbot.internal.ui
 
 import me.regadpole.plumbot.api.ExperimentalApi
-import me.regadpole.plumbot.api.ui.ActionBinding
-import me.regadpole.plumbot.api.ui.ActionId
-import me.regadpole.plumbot.api.ui.ActionUsage
-import me.regadpole.plumbot.api.ui.CommandAccess
-import me.regadpole.plumbot.api.ui.CommandId
-import me.regadpole.plumbot.api.ui.ConversationKind
+import me.regadpole.plumbot.api.bot.ui.ActionBinding
+import me.regadpole.plumbot.api.bot.ui.ActionId
+import me.regadpole.plumbot.api.bot.ui.ActionUsage
+import me.regadpole.plumbot.api.bot.ui.CommandAccess
+import me.regadpole.plumbot.api.bot.ui.CommandId
+import me.regadpole.plumbot.api.bot.ui.ConversationKind
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64

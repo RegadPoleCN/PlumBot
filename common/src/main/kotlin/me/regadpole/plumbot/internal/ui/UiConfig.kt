@@ -7,7 +7,7 @@ package me.regadpole.plumbot.internal.ui
 
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.platform.PlatformConfig
-import me.regadpole.plumbot.api.ui.UiLimits
+import me.regadpole.plumbot.api.bot.ui.UiLimits
 import java.util.Locale
 
 /** Built-in command pipeline owner (§7.3). The final default is the catalog path. */

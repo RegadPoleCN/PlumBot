@@ -6,8 +6,8 @@
 package me.regadpole.plumbot.internal.ui
 
 import me.regadpole.plumbot.api.ExperimentalApi
-import me.regadpole.plumbot.api.ui.ConversationKind
-import me.regadpole.plumbot.api.ui.UiLimits
+import me.regadpole.plumbot.api.bot.ui.ConversationKind
+import me.regadpole.plumbot.api.bot.ui.UiLimits
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

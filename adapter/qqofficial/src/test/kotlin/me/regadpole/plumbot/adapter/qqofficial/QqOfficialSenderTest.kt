@@ -9,7 +9,7 @@ import com.google.gson.JsonObject
 import kotlinx.coroutines.runBlocking
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.exception.BotMessageSendException
-import me.regadpole.plumbot.api.ui.ConversationKind
+import me.regadpole.plumbot.api.bot.ui.ConversationKind
 import me.regadpole.plumbot.bot.ui.spi.AdapterAction
 import me.regadpole.plumbot.bot.ui.spi.AdapterActionRow
 import me.regadpole.plumbot.bot.ui.spi.AdapterBlock

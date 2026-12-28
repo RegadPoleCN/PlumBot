@@ -8,17 +8,17 @@ package me.regadpole.plumbot.internal.ui
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.exception.UiUnsupportedException
 import me.regadpole.plumbot.api.exception.UiValidationException
-import me.regadpole.plumbot.api.ui.Action
-import me.regadpole.plumbot.api.ui.ActionRow
-import me.regadpole.plumbot.api.ui.CommandId
-import me.regadpole.plumbot.api.ui.DeliveryMode
-import me.regadpole.plumbot.api.ui.Field
-import me.regadpole.plumbot.api.ui.ImageSource
-import me.regadpole.plumbot.api.ui.UiCapabilities
-import me.regadpole.plumbot.api.ui.UiElement
-import me.regadpole.plumbot.api.ui.UiMessage
-import me.regadpole.plumbot.api.ui.UiWarning
-import me.regadpole.plumbot.api.ui.UiWarningCode
+import me.regadpole.plumbot.api.bot.ui.Action
+import me.regadpole.plumbot.api.bot.ui.ActionRow
+import me.regadpole.plumbot.api.bot.ui.CommandId
+import me.regadpole.plumbot.api.bot.ui.DeliveryMode
+import me.regadpole.plumbot.api.bot.ui.Field
+import me.regadpole.plumbot.api.bot.ui.ImageSource
+import me.regadpole.plumbot.api.bot.ui.UiCapabilities
+import me.regadpole.plumbot.api.bot.ui.UiElement
+import me.regadpole.plumbot.api.bot.ui.UiMessage
+import me.regadpole.plumbot.api.bot.ui.UiWarning
+import me.regadpole.plumbot.api.bot.ui.UiWarningCode
 
 /** Lookup supplied by the command catalog: the effective (conflict-free) text trigger for a command. */
 internal data class UiPlannerPolicy(

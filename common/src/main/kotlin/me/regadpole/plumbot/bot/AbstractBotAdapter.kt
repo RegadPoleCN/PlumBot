@@ -30,7 +30,7 @@ import me.regadpole.plumbot.listener.DefaultBotHandler
 import me.regadpole.plumbot.api.platform.LogLevel
 import me.regadpole.plumbot.api.platform.PlatformContext
 import me.regadpole.plumbot.api.platform.logRateLimited
-import me.regadpole.plumbot.api.ui.UiCapabilities
+import me.regadpole.plumbot.api.bot.ui.UiCapabilities
 import me.regadpole.plumbot.bot.ui.spi.AdapterSendResult
 import me.regadpole.plumbot.bot.ui.spi.BotUiAdapter
 import me.regadpole.plumbot.bot.ui.spi.PlannedMessage

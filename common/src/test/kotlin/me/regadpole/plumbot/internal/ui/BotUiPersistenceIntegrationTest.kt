@@ -13,7 +13,7 @@ import me.regadpole.plumbot.api.database.Binding
 import me.regadpole.plumbot.api.database.IDatabase
 import me.regadpole.plumbot.api.exception.BotMessageSendException
 import me.regadpole.plumbot.api.exception.UiValidationException
-import me.regadpole.plumbot.api.ui.*
+import me.regadpole.plumbot.api.bot.ui.*
 import me.regadpole.plumbot.bot.ui.spi.*
 import me.regadpole.plumbot.bot.ui.spi.PlannedMessage as AdapterPlannedMessage
 import me.regadpole.plumbot.testing.FakeBot

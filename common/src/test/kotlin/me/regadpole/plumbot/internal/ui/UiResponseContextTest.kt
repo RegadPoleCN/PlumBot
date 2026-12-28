@@ -14,10 +14,10 @@ import kotlinx.coroutines.runBlocking
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.exception.BotMessageSendException
 import me.regadpole.plumbot.api.exception.UiInteractionClosedException
-import me.regadpole.plumbot.api.ui.ConversationKind
-import me.regadpole.plumbot.api.ui.DeliveryMode
-import me.regadpole.plumbot.api.ui.SendResult
-import me.regadpole.plumbot.api.ui.UiMessage
+import me.regadpole.plumbot.api.bot.ui.ConversationKind
+import me.regadpole.plumbot.api.bot.ui.DeliveryMode
+import me.regadpole.plumbot.api.bot.ui.SendResult
+import me.regadpole.plumbot.api.bot.ui.UiMessage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

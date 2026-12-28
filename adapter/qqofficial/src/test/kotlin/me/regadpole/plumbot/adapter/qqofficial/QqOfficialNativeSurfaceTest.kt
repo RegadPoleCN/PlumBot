@@ -15,7 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import me.regadpole.plumbot.api.ExperimentalApi
-import me.regadpole.plumbot.api.ui.CommandId
+import me.regadpole.plumbot.api.bot.ui.CommandId
 import me.regadpole.plumbot.bot.ui.spi.NativeCommandProjection
 import kotlin.test.Test
 import kotlin.test.assertEquals

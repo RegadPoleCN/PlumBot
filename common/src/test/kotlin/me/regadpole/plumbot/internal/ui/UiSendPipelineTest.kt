@@ -10,13 +10,13 @@ import kotlinx.coroutines.runBlocking
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.exception.BotMessageSendException
 import me.regadpole.plumbot.api.exception.UiValidationException
-import me.regadpole.plumbot.api.ui.DeliveryMode
-import me.regadpole.plumbot.api.ui.UiCapabilities
-import me.regadpole.plumbot.api.ui.ImageSource
-import me.regadpole.plumbot.api.ui.UiElement
-import me.regadpole.plumbot.api.ui.UiMessage
-import me.regadpole.plumbot.api.ui.UiWarning
-import me.regadpole.plumbot.api.ui.UiWarningCode
+import me.regadpole.plumbot.api.bot.ui.DeliveryMode
+import me.regadpole.plumbot.api.bot.ui.UiCapabilities
+import me.regadpole.plumbot.api.bot.ui.ImageSource
+import me.regadpole.plumbot.api.bot.ui.UiElement
+import me.regadpole.plumbot.api.bot.ui.UiMessage
+import me.regadpole.plumbot.api.bot.ui.UiWarning
+import me.regadpole.plumbot.api.bot.ui.UiWarningCode
 import me.regadpole.plumbot.bot.ui.spi.AdapterBlock
 import me.regadpole.plumbot.bot.ui.spi.AdapterSendResult
 import me.regadpole.plumbot.bot.ui.spi.BotUiAdapter
@@ -52,7 +52,7 @@ class UiSendPipelineTest {
     }
 
     private fun handle(): UiConversationHandle {
-        val ref = ConversationRefImpl("bot-1", me.regadpole.plumbot.api.ui.ConversationKind.GROUP, "g-1")
+        val ref = ConversationRefImpl("bot-1", me.regadpole.plumbot.api.bot.ui.ConversationKind.GROUP, "g-1")
         return UiConversationHandle(ref, ref.kind, "g-1", "bot-1")
     }
 

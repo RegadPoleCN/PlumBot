@@ -7,17 +7,17 @@ package me.regadpole.plumbot.internal.ui
 
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.exception.UiValidationException
-import me.regadpole.plumbot.api.ui.Action
-import me.regadpole.plumbot.api.ui.ActorRef
-import me.regadpole.plumbot.api.ui.ActionBinding
-import me.regadpole.plumbot.api.ui.ActionId
-import me.regadpole.plumbot.api.ui.ActionRow
-import me.regadpole.plumbot.api.ui.ActionSpec
-import me.regadpole.plumbot.api.ui.CommandId
-import me.regadpole.plumbot.api.ui.ImageSource
-import me.regadpole.plumbot.api.ui.UiCapabilities
-import me.regadpole.plumbot.api.ui.UiElement
-import me.regadpole.plumbot.api.ui.UiMessage
+import me.regadpole.plumbot.api.bot.ui.Action
+import me.regadpole.plumbot.api.bot.ui.ActorRef
+import me.regadpole.plumbot.api.bot.ui.ActionBinding
+import me.regadpole.plumbot.api.bot.ui.ActionId
+import me.regadpole.plumbot.api.bot.ui.ActionRow
+import me.regadpole.plumbot.api.bot.ui.ActionSpec
+import me.regadpole.plumbot.api.bot.ui.CommandId
+import me.regadpole.plumbot.api.bot.ui.ImageSource
+import me.regadpole.plumbot.api.bot.ui.UiCapabilities
+import me.regadpole.plumbot.api.bot.ui.UiElement
+import me.regadpole.plumbot.api.bot.ui.UiMessage
 
 /** Inputs the planner supplies to structural validation for one send. */
 internal class UiValidationContext(
@@ -65,7 +65,7 @@ internal object UiValidator {
         )
     }
 
-    private fun validateElement(element: UiElement, index: Int, limits: me.regadpole.plumbot.api.ui.UiLimits): UiElement {
+    private fun validateElement(element: UiElement, index: Int, limits: me.regadpole.plumbot.api.bot.ui.UiLimits): UiElement {
         val path = "elements[$index]"
         return when (element) {
             is UiElement.Text -> {
@@ -110,7 +110,7 @@ internal object UiValidator {
         }
     }
 
-    private fun validateAction(action: Action, path: String, context: UiValidationContext, limits: me.regadpole.plumbot.api.ui.UiLimits): Action {
+    private fun validateAction(action: Action, path: String, context: UiValidationContext, limits: me.regadpole.plumbot.api.bot.ui.UiLimits): Action {
         validateLabel(action.label, "$path.label", limits)
         return when (action) {
             is Action.Link -> {
@@ -132,7 +132,7 @@ internal object UiValidator {
         }
     }
 
-    private fun validateLabel(label: String, path: String, limits: me.regadpole.plumbot.api.ui.UiLimits) {
+    private fun validateLabel(label: String, path: String, limits: me.regadpole.plumbot.api.bot.ui.UiLimits) {
         if (label.isBlank()) invalid(path, "按钮文字不能为空白")
         if (label.length > limits.maxButtonLabelLength) invalid(path, "按钮文字超过 maxButtonLabelLength")
         if (hasForbiddenControl(label, allowLineBreaks = false)) invalid(path, "按钮文字含控制字符")

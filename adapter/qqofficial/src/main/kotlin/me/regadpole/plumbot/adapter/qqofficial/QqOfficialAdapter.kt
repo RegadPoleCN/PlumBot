@@ -27,9 +27,9 @@ import me.regadpole.plumbot.api.exception.BotMessageSendException
 import me.regadpole.plumbot.api.platform.LogLevel
 import me.regadpole.plumbot.api.platform.PlatformContext
 import me.regadpole.plumbot.api.platform.logRateLimited
-import me.regadpole.plumbot.api.ui.ConversationKind
-import me.regadpole.plumbot.api.ui.UiCapabilities
-import me.regadpole.plumbot.api.ui.UiLimits
+import me.regadpole.plumbot.api.bot.ui.ConversationKind
+import me.regadpole.plumbot.api.bot.ui.UiCapabilities
+import me.regadpole.plumbot.api.bot.ui.UiLimits
 import me.regadpole.plumbot.config.getGroups
 import me.regadpole.plumbot.bot.AbstractBotAdapter
 import me.regadpole.plumbot.bot.BotEventDispatcher

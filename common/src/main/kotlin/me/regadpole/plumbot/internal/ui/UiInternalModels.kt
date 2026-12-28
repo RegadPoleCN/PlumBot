@@ -6,10 +6,10 @@
 package me.regadpole.plumbot.internal.ui
 
 import me.regadpole.plumbot.api.ExperimentalApi
-import me.regadpole.plumbot.api.ui.ActorRef
-import me.regadpole.plumbot.api.ui.ConversationKind
-import me.regadpole.plumbot.api.ui.ConversationRef
-import me.regadpole.plumbot.api.ui.MessageRef
+import me.regadpole.plumbot.api.bot.ui.ActorRef
+import me.regadpole.plumbot.api.bot.ui.ConversationKind
+import me.regadpole.plumbot.api.bot.ui.ConversationRef
+import me.regadpole.plumbot.api.bot.ui.MessageRef
 import java.security.MessageDigest
 
 /**

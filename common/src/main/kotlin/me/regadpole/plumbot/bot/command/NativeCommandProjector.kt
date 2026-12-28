@@ -6,10 +6,10 @@
 package me.regadpole.plumbot.bot.command
 
 import me.regadpole.plumbot.api.ExperimentalApi
-import me.regadpole.plumbot.api.ui.CommandAccess
-import me.regadpole.plumbot.api.ui.CommandArgumentMode
-import me.regadpole.plumbot.api.ui.CommandId
-import me.regadpole.plumbot.api.ui.CommandSpec
+import me.regadpole.plumbot.api.bot.ui.CommandAccess
+import me.regadpole.plumbot.api.bot.ui.CommandArgumentMode
+import me.regadpole.plumbot.api.bot.ui.CommandId
+import me.regadpole.plumbot.api.bot.ui.CommandSpec
 import me.regadpole.plumbot.bot.ui.spi.NativeCommandConstraints
 import me.regadpole.plumbot.bot.ui.spi.NativeCommandProjection
 import java.security.MessageDigest

@@ -3,7 +3,7 @@
 
 @file:OptIn(ExperimentalApi::class)
 
-package me.regadpole.plumbot.api.ui
+package me.regadpole.plumbot.api.bot.ui
 
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.ListenerHandle

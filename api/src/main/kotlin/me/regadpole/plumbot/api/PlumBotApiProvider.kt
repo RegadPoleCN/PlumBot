@@ -25,19 +25,19 @@ object PlumBotApiProvider {
     }
 
     @Volatile
-    private var botUiResolver: ((Plugin) -> me.regadpole.plumbot.api.ui.BotUi?)? = null
+    private var botUiResolver: ((Plugin) -> me.regadpole.plumbot.api.bot.ui.BotUi?)? = null
 
     @ExperimentalApi
     @JvmStatic
-    fun getBotUi(plugin: Plugin): me.regadpole.plumbot.api.ui.BotUi =
+    fun getBotUi(plugin: Plugin): me.regadpole.plumbot.api.bot.ui.BotUi =
         botUiResolver?.invoke(plugin) ?: error("BotUi 尚未初始化！请确保 PlumBot 已正确加载且处于已启用状态。")
 
     @ExperimentalApi
     @JvmStatic
-    fun getBotUiOrNull(plugin: Plugin): me.regadpole.plumbot.api.ui.BotUi? = botUiResolver?.invoke(plugin)
+    fun getBotUiOrNull(plugin: Plugin): me.regadpole.plumbot.api.bot.ui.BotUi? = botUiResolver?.invoke(plugin)
 
     @ExperimentalApi
-    fun registerBotUi(resolver: (Plugin) -> me.regadpole.plumbot.api.ui.BotUi?) {
+    fun registerBotUi(resolver: (Plugin) -> me.regadpole.plumbot.api.bot.ui.BotUi?) {
         botUiResolver = resolver
     }
 

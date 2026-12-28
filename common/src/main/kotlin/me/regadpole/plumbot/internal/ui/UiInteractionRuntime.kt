@@ -9,20 +9,20 @@ import kotlinx.coroutines.CancellationException
 import me.regadpole.plumbot.api.ExperimentalApi
 import me.regadpole.plumbot.api.exception.UiInteractionClosedException
 import me.regadpole.plumbot.api.exception.UiValidationException
-import me.regadpole.plumbot.api.ui.ActionId
-import me.regadpole.plumbot.api.ui.ActionSpec
-import me.regadpole.plumbot.api.ui.ActorRef
-import me.regadpole.plumbot.api.ui.CommandAccess
-import me.regadpole.plumbot.api.ui.CommandId
-import me.regadpole.plumbot.api.ui.CommandInvocation
-import me.regadpole.plumbot.api.ui.CommandSource
-import me.regadpole.plumbot.api.ui.ConversationKind
-import me.regadpole.plumbot.api.ui.ConversationRef
-import me.regadpole.plumbot.api.ui.InteractionContext
-import me.regadpole.plumbot.api.ui.JsonValue
-import me.regadpole.plumbot.api.ui.SendResult
-import me.regadpole.plumbot.api.ui.UiInteractionEvent
-import me.regadpole.plumbot.api.ui.UiMessage
+import me.regadpole.plumbot.api.bot.ui.ActionId
+import me.regadpole.plumbot.api.bot.ui.ActionSpec
+import me.regadpole.plumbot.api.bot.ui.ActorRef
+import me.regadpole.plumbot.api.bot.ui.CommandAccess
+import me.regadpole.plumbot.api.bot.ui.CommandId
+import me.regadpole.plumbot.api.bot.ui.CommandInvocation
+import me.regadpole.plumbot.api.bot.ui.CommandSource
+import me.regadpole.plumbot.api.bot.ui.ConversationKind
+import me.regadpole.plumbot.api.bot.ui.ConversationRef
+import me.regadpole.plumbot.api.bot.ui.InteractionContext
+import me.regadpole.plumbot.api.bot.ui.JsonValue
+import me.regadpole.plumbot.api.bot.ui.SendResult
+import me.regadpole.plumbot.api.bot.ui.UiInteractionEvent
+import me.regadpole.plumbot.api.bot.ui.UiMessage
 import me.regadpole.plumbot.bot.ui.spi.InboundInteraction
 import me.regadpole.plumbot.bot.ui.spi.UiInteractionSession
 import java.util.concurrent.CopyOnWriteArrayList
@@ -262,7 +262,7 @@ internal class UiInteractionRuntime(
         }
         if (startedAt >= record.expiresAt) return reject(inbound, UiRejectionReason.EXPIRED, record = record)
 
-        if (record.binding == me.regadpole.plumbot.api.ui.ActionBinding.REQUESTER_ONLY &&
+        if (record.binding == me.regadpole.plumbot.api.bot.ui.ActionBinding.REQUESTER_ONLY &&
             record.requesterRawUserId != inbound.rawActorId
         ) {
             return reject(inbound, UiRejectionReason.BINDING_MISMATCH, record = record)
@@ -427,7 +427,7 @@ private class UiInteractionEventImpl(
     override val actor: ActorRef,
     override val actionId: ActionId,
     override val payload: JsonValue?,
-    override val message: me.regadpole.plumbot.api.ui.MessageRef?,
+    override val message: me.regadpole.plumbot.api.bot.ui.MessageRef?,
     override val eventId: String,
     override val context: InteractionContext
 ) : UiInteractionEvent
